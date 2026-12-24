@@ -60,6 +60,12 @@ internal readonly record struct MarketingPeriod(string Kind, DateOnly Start)
 
 internal readonly record struct PerformanceRange(Guid PlanId, Guid OwnerId, DateOnly Start, DateOnly End);
 
+internal readonly record struct WonAmounts(decimal Performance, decimal GrossProfit)
+{
+    public static WonAmounts operator +(WonAmounts a, WonAmounts b) =>
+        new(a.Performance + b.Performance, a.GrossProfit + b.GrossProfit);
+}
+
 internal readonly record struct ProjectProgress(int? ActualStage, DateOnly? FollowUpDate)
 {
     public static ProjectProgress From(SalesProject project, DateOnly start, DateOnly end) => new(project.Stage,
@@ -74,7 +80,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
     internal sealed record WonProject(Guid Id, Guid OwnerId, Guid CustomerId, string Name, string Code,
         DateOnly CompletedDate, Guid[] PlanIds, string? QuotesJson)
     {
-        public decimal? ApprovedAmount()
+        public WonAmounts? ApprovedAmounts()
         {
             if (QuotesJson == null) return null;
             List<ProjectQuote>? quotes;
@@ -88,7 +94,8 @@ internal sealed class MarketingPlanService(AppDbContext db)
                 return null;
             }
             if (quotes == null || quotes.Any(q => q == null || q.Steps == null || q.Steps.Any(s => s == null))) return null;
-            return SalesProjectRules.ApprovedQuote(new() { Quotes = quotes }) is { Total: > 0 } quote ? quote.Total : null;
+            return SalesProjectRules.ApprovedQuote(new() { Quotes = quotes }) is { Total: > 0, CostTotal: >= 0 } quote
+                ? new WonAmounts(quote.Total, quote.Total - quote.CostTotal) : null;
         }
     }
 
@@ -110,14 +117,14 @@ internal sealed class MarketingPlanService(AppDbContext db)
             """);
     }
 
-    internal async Task<Dictionary<Guid, decimal>> PerformanceTotals(PerformanceRange[] ranges, CancellationToken token)
+    internal async Task<Dictionary<Guid, WonAmounts>> PerformanceTotals(PerformanceRange[] ranges, CancellationToken token)
     {
-        var totals = ranges.ToDictionary(r => r.PlanId, _ => 0m);
+        var totals = ranges.ToDictionary(r => r.PlanId, _ => default(WonAmounts));
         if (ranges.Length == 0) return totals;
         await foreach (var win in Wins(ranges).AsAsyncEnumerable().WithCancellation(token))
         {
-            if (win.ApprovedAmount() is not decimal amount) continue;
-            foreach (var id in win.PlanIds) totals[id] += amount;
+            if (win.ApprovedAmounts() is not { } amounts) continue;
+            foreach (var id in win.PlanIds) totals[id] += amounts;
         }
         return totals;
     }
@@ -136,8 +143,8 @@ internal sealed class MarketingPlanService(AppDbContext db)
         var entries = await db.MarketingPlans.AsNoTracking().Where(p => p.UserId == userId)
             .OrderByDescending(p => p.Start).ThenByDescending(p => p.Kind)
             .Select(p => new MarketingPlanEntry(p.Id, p.Kind, p.Start, new MarketingPeriod(p.Kind, p.Start).End,
-                p.Version, p.OpportunityCount, p.OpportunityAmount, p.PerformanceGoal,
-                null, null, p.ReviewedAt))
+                p.Version, p.OpportunityCount, p.OpportunityAmount, p.PerformanceGoal, p.GrossProfitGoal,
+                null, null, null, p.ReviewedAt))
             .ToArrayAsync(token);
         var live = entries.Where(e => e.Version != 0).ToArray();
         if (live.Length == 0) return entries;
@@ -153,12 +160,13 @@ internal sealed class MarketingPlanService(AppDbContext db)
                 AND p."CreatedAt" >= ranges.start_utc AND p."CreatedAt" < ranges.until_utc
             GROUP BY ranges.id
             """).ToDictionaryAsync(row => row.Id, row => row.Amount, token);
-        var performance = await PerformanceTotals(
+        var totals = await PerformanceTotals(
             live.Select(e => new PerformanceRange(e.Id, userId, e.Start, e.End)).ToArray(), token);
         return entries.Select(e => e.Version == 0 ? e : e with
         {
             CompletedAmount = amounts.GetValueOrDefault(e.Id),
-            CompletedPerformance = performance[e.Id]
+            CompletedPerformance = totals[e.Id].Performance,
+            CompletedGrossProfit = totals[e.Id].GrossProfit
         }).ToArray();
     }
 
@@ -219,6 +227,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
         plan.OpportunityCount = items.Length;
         plan.OpportunityAmount = input.OpportunityAmount ?? items.Sum(o => o.Amount);
         plan.PerformanceGoal = input.PerformanceGoal!.Value;
+        plan.GrossProfitGoal = input.GrossProfitGoal;
         var next = new MarketingTargets(items, projects, targets.ToArray());
         if (plan.ReviewedAt != null && !SameWork(previous, next)) plan.ReviewedAt = null;
         plan.Write(next);
@@ -279,13 +288,14 @@ internal sealed class MarketingPlanService(AppDbContext db)
             .Select(p => new MarketingOpportunity(p.Id, p.Name, p.OpportunityAmount, BusinessDate.FromInstant(p.CreatedAt)))
             .ToArrayAsync(token);
 
-        decimal? performance = plan.Version == 0 ? null :
+        WonAmounts? totals = plan.Version == 0 ? null :
             (await PerformanceTotals([new(plan.Id, plan.UserId, plan.Start, end)], token))[plan.Id];
         var targets = plan.Read();
         var projects = await Projects(targets.Projects, plan.Start, end, token);
         var progress = await BreakthroughProgress.Load(db, targets.Breakthroughs, plan.Start, end, token);
         return new(plan.Id, plan.Kind, plan.Start, end, plan.Version, plan.OpportunityCount, plan.OpportunityAmount,
-            plan.PerformanceGoal, performance, opportunities, targets.OpportunityItems, projects,
+            plan.PerformanceGoal, plan.GrossProfitGoal, totals?.Performance, totals?.GrossProfit,
+            opportunities, targets.OpportunityItems, projects,
             [.. targets.Breakthroughs.Select(b => new MarketingBreakthrough(
                 b.CustomerId, b.CustomerName, b.Contacts, b.Description, progress.Latest(b)))], plan.ReviewedAt,
             BusinessDate.FromInstant(plan.CreatedAt) > end);

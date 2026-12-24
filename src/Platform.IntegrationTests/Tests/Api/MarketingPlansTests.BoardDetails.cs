@@ -25,7 +25,7 @@ public sealed partial class MarketingPlansTests
         var json = await client.GetFromJsonAsync<JsonElement>(url, Token);
         Only(json, "kind", "start", "end", "dimension", "items");
         string[] fields = ["type", "userId", "userName", "id", "name", "code", "customerName", "date", "completed"];
-        if (dimension is "opportunities" or "performance") fields = [.. fields, "amount"];
+        if (dimension is "opportunities" or "performance" or "grossProfit") fields = [.. fields, "amount"];
         foreach (var item in json.GetProperty("items").EnumerateArray()) Only(item, fields);
         var details = json.Deserialize<MarketingBoardDetails>(JsonSerializerOptions.Web)!;
         Assert.Equal(kind, details.Kind);
@@ -106,20 +106,28 @@ public sealed partial class MarketingPlansTests
         {
             await Expect(HttpStatusCode.Forbidden, viewer.GetAsync(DetailsWeek + cross + "&dimension=breakthroughs", Token));
             await Expect(HttpStatusCode.Forbidden, viewer.GetAsync(DetailsWeek + cross + "&dimension=performance", Token));
+            await Expect(HttpStatusCode.Forbidden, viewer.GetAsync(DetailsWeek + cross + "&dimension=grossProfit", Token));
         }
         Assert.Empty(await Details(client, team, "breakthroughs"));
         Assert.Empty(await Details(client, direct, "opportunities"));
         Assert.Empty(await Details(client, direct, "performance"));
+        Assert.Empty(await Details(client, direct, "grossProfit"));
         await Expect(HttpStatusCode.Created, member.Client.PostAsJsonAsync(EntriesUrl, new { Week.Kind, Week.Date }, Token));
         Assert.Empty(await Details(client, team, "opportunities"));
         Assert.Empty(await Details(member.Client, "personal", "opportunities"));
         Assert.Empty(await Details(client, team, "performance"));
         Assert.Empty(await Details(member.Client, "personal", "performance"));
-        Assert.Null((await Get(member.Client)).Plan!.CompletedPerformance);
+        Assert.Empty(await Details(client, team, "grossProfit"));
+        Assert.Empty(await Details(member.Client, "personal", "grossProfit"));
+        var pending = (await Get(member.Client)).Plan!;
+        Assert.Null(pending.CompletedPerformance);
+        Assert.Null(pending.CompletedGrossProfit);
         var entry = Assert.Single((await Entries(member.Client)).Items, p => p.Kind == "week");
         Assert.Null(entry.CompletedPerformance);
+        Assert.Null(entry.CompletedGrossProfit);
         var filled = await Save(member.Client, Week with { Version = 0, Breakthroughs = [Breakthrough(customer, buyer)] }, entry.Id);
         Assert.Equal(12.34m, filled.CompletedPerformance);
+        Assert.Equal(4.34m, filled.CompletedGrossProfit);
         var opportunity = Assert.Single(await Details(client, direct, "opportunities"));
         Assert.Equal(member.Id, opportunity.UserId);
         Assert.Equal(1m, opportunity.Amount);
@@ -139,6 +147,8 @@ public sealed partial class MarketingPlansTests
         Assert.Equal(0m, seller.Week.Metrics.Performance.AmountGoal);
         Assert.Equal(opportunity, Assert.Single(await Details(peer.Client, direct, "opportunities")));
         Assert.Equal(performance, Assert.Single(await Details(peer.Client, direct, "performance")));
+        var profit = performance with { Type = "grossProfit", Amount = 4.34m };
+        Assert.Equal(profit, Assert.Single(await Details(peer.Client, direct, "grossProfit")));
         Assert.Equal(breakthrough, Assert.Single(await Details(peer.Client, direct, "execution")));
         Assert.Empty(await Details(peer.Client, "personal", "breakthroughs"));
         Assert.Equal(breakthrough, Assert.Single(await Details(peer.Client, direct, "breakthroughs")));
@@ -156,10 +166,13 @@ public sealed partial class MarketingPlansTests
         foreach (var viewer in new[] { client, admin.Client, peer.Client })
             await Expect(HttpStatusCode.Forbidden, viewer.GetAsync(DetailsWeek + direct + "&dimension=execution", Token));
         await Expect(HttpStatusCode.Forbidden, peer.Client.GetAsync(DetailsWeek + direct + "&dimension=performance", Token));
+        await Expect(HttpStatusCode.Forbidden, peer.Client.GetAsync(DetailsWeek + direct + "&dimension=grossProfit", Token));
+        Assert.Empty(await Details(client, team, "grossProfit"));
         Assert.Empty(await Details(client, team, "performance"));
         Assert.Empty(await Details(client, team, "execution"));
         var moved = $"team&groupId={child.Id}&memberId={member.Id}";
         Assert.Equal(performance, Assert.Single(await Details(client, moved, "performance")));
+        Assert.Equal(profit, Assert.Single(await Details(client, moved, "grossProfit")));
         Assert.Equal(breakthrough, Assert.Single(await Details(client, moved, "breakthroughs")));
         await Expect(HttpStatusCode.Forbidden, peer.Client.GetAsync(DetailsWeek + moved + "&dimension=breakthroughs", Token));
         Assert.Equal(peer.Id, Assert.Single((await Overview(peer.Client)).Members).UserId);
@@ -172,6 +185,7 @@ public sealed partial class MarketingPlansTests
         foreach (var viewer in new[] { client, admin.Client, peer.Client })
             await Expect(HttpStatusCode.Forbidden, viewer.GetAsync(DetailsWeek + moved + "&dimension=breakthroughs", Token));
         await Expect(HttpStatusCode.Forbidden, client.GetAsync(DetailsWeek + moved + "&dimension=performance", Token));
+        await Expect(HttpStatusCode.Forbidden, client.GetAsync(DetailsWeek + moved + "&dimension=grossProfit", Token));
         Assert.DoesNotContain((await Overview(peer.Client)).Members, p => p.UserId == member.Id);
         var active = $"team&groupId={child.Id}&memberId={admin.Id}";
         Assert.Equal(childCustomer.FullName, Assert.Single(await Details(peer.Client, active, "breakthroughs")).Name);
@@ -180,6 +194,7 @@ public sealed partial class MarketingPlansTests
         await Expect(HttpStatusCode.Forbidden, peer.Client.GetAsync(OverviewWeek, Token));
         await Expect(HttpStatusCode.Forbidden, peer.Client.GetAsync(DetailsWeek + active + "&dimension=breakthroughs", Token));
         await Expect(HttpStatusCode.Forbidden, peer.Client.GetAsync(DetailsWeek + active + "&dimension=performance", Token));
+        await Expect(HttpStatusCode.Forbidden, peer.Client.GetAsync(DetailsWeek + active + "&dimension=grossProfit", Token));
         await Expect(HttpStatusCode.Forbidden, client.GetAsync(DetailsWeek + team + "&dimension=execution", Token));
         using var revoke = await admin.Client.DeleteAsync(grant, Token);
         revoke.EnsureSuccessStatusCode();
@@ -268,11 +283,16 @@ public sealed partial class MarketingPlansTests
         Assert.Equal([opportunities[0] with { Type = "performance", Amount = 2.75m }, carryOver], performance);
         Assert.Equal(carryOver, Assert.Single(await Details(client, direct, "performance")));
         Assert.Equal(carryOver, Assert.Single(await Details(sales.Client, "personal", "performance")));
+        var profits = await Details(client, team, "grossProfit");
+        var carryProfit = carryOver with { Type = "grossProfit", Amount = 882.25m };
+        Assert.Equal([opportunities[0] with { Type = "grossProfit", Amount = -5.25m }, carryProfit], profits);
+        Assert.Equal(carryProfit, Assert.Single(await Details(client, direct, "grossProfit")));
         foreach (var kind in new[] { "month", "quarter", "year" })
         {
             Assert.Equal(next.Id, Assert.Single(await Details(client, team, "opportunities", kind)).Id);
             // The colleague won in January but has no filled 2025 plan for these periods.
             Assert.Equal(carryOver, Assert.Single(await Details(client, team, "performance", kind)));
+            Assert.Equal(carryProfit, Assert.Single(await Details(client, team, "grossProfit", kind)));
             foreach (var dimension in new[] { "projects", "breakthroughs", "execution" })
                 await Expect(HttpStatusCode.BadRequest, client.GetAsync(
                     $"{DetailsUrl}?kind={kind}&date=2025-01-01&scope={team}&dimension={dimension}", Token));
@@ -331,6 +351,7 @@ public sealed partial class MarketingPlansTests
             Assert.Equal(metrics.Opportunities.Count, actual.Length);
             Assert.Equal(metrics.Opportunities.Amount, actual.Sum(p => p.Amount));
             Assert.Equal(metrics.Performance.Amount, performance.Where(p => p.UserId == user.UserId).Sum(p => p.Amount));
+            Assert.Equal(metrics.GrossProfit.Amount, profits.Where(p => p.UserId == user.UserId).Sum(p => p.Amount));
             Assert.Equal(metrics.Projects.Goal, planned.Length);
             Assert.Equal(metrics.Projects.Count, planned.Count(p => p.Completed));
             var visits = breakthroughs.Where(p => p.UserId == user.UserId).ToArray();

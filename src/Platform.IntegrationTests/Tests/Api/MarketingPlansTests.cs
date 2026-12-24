@@ -28,10 +28,10 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
     private static DateOnly BeijingToday => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8));
     private static readonly int[] StandardPath = [1, 2, 3, 4, 5, 6];
     private static readonly int[] SimplifiedPath = [1, 4, 6];
-    private static MarketingPlanInput Week => new("week", "2025-01-01", PerformanceGoal: 0,
+    private static MarketingPlanInput Week => new("week", "2025-01-01", PerformanceGoal: 0, GrossProfitGoal: 1,
         OpportunityItems: [], Projects: [], Breakthroughs: []);
     private static MarketingPlanInput NonWeekly(string kind, string date, decimal opportunityAmount, decimal performanceGoal) =>
-        new(kind, date, opportunityAmount, performanceGoal, Projects: [], Breakthroughs: []);
+        new(kind, date, opportunityAmount, performanceGoal, GrossProfitGoal: 1, Projects: [], Breakthroughs: []);
     private static MarketingOpportunityInput Opportunity(Customer customer, string name = "新增商机", long amount = 10_000) =>
         new(customer.Id, name, "确认需求", amount);
     private static MarketingProjectInput Promotion(SalesProject project, int targetStage = 7) =>
@@ -63,12 +63,16 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         else Assert.InRange(goal, 0m, 9_999_999_999.99m);
         Assert.Equal(decimal.Round(goal, 2), goal);
         Assert.Equal(pending ? JsonValueKind.Null : JsonValueKind.Number, plan.GetProperty("completedPerformance").ValueKind);
+        var profitGoal = plan.GetProperty("grossProfitGoal").GetInt64();
+        if (pending) Assert.Equal(0L, profitGoal);
+        else Assert.InRange(profitGoal, 1L, 9_999_999_999L);
+        Assert.Equal(pending ? JsonValueKind.Null : JsonValueKind.Number, plan.GetProperty("completedGrossProfit").ValueKind);
     }
 
     private static MarketingPlanEntry ReadEntry(JsonElement item)
     {
         Only(item, "id", "kind", "start", "end", "version", "opportunityCount", "opportunityAmount", "performanceGoal",
-            "completedAmount", "completedPerformance", "reviewedAt");
+            "grossProfitGoal", "completedAmount", "completedPerformance", "completedGrossProfit", "reviewedAt");
         AssertPerformanceFields(item);
         Assert.Equal(JsonValueKind.Number, item.GetProperty("opportunityCount").ValueKind);
         Assert.Equal(JsonValueKind.Number, item.GetProperty("opportunityAmount").ValueKind);
@@ -99,7 +103,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         foreach (var owner in owners)
             foreach (var (kind, month) in new[] { ("year", 1), ("quarter", 10), ("month", 12) })
                 db.MarketingPlans.Add(new() { UserId = owner.Id, Kind = kind, Start = new(2024, month, 1), Version = 1,
-                    PerformanceGoal = 0, OpportunityAmount = 0 });
+                    PerformanceGoal = 0, GrossProfitGoal = 1, OpportunityAmount = 0 });
         await db.SaveChangesAsync(Token);
     }
 
@@ -117,7 +121,8 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
     private static void AssertPlanShape(JsonElement plan)
     {
         Only(plan, "id", "kind", "start", "end", "version", "opportunityCount", "opportunityAmount", "performanceGoal",
-            "completedPerformance", "opportunities", "opportunityItems", "projects", "breakthroughs", "reviewedAt", "lateEntry");
+            "grossProfitGoal", "completedPerformance", "completedGrossProfit", "opportunities", "opportunityItems", "projects",
+            "breakthroughs", "reviewedAt", "lateEntry");
         AssertPerformanceFields(plan);
         var items = plan.GetProperty("opportunityItems");
         Assert.Equal(items.GetArrayLength(), plan.GetProperty("opportunityCount").GetInt32());
@@ -197,11 +202,11 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
             OpportunityAmount = amount, CreatedAt = created
         };
 
-    private static ProjectQuote Quote(decimal total, string status = "approved") => new()
+    private static ProjectQuote Quote(decimal total, string status = "approved", decimal cost = 8) => new()
     {
-        Status = status, Total = total, CostTotal = 8, Pricing = new("discount", 0, 0, 0, 0, new(1, 1, 0.5m)),
+        Status = status, Total = total, CostTotal = cost, Pricing = new("discount", 0, 0, 0, 0, new(1, 1, 0.5m)),
         Partners = [new("集成商", 500, "现场交付")],
-        Lines = [new(1, "项目服务", "service", "含税报价", "", 1, "项", 8, 16, total, total, "6%", "")],
+        Lines = [new(1, "项目服务", "service", "含税报价", "", 1, "项", cost, cost * 2, total, total, "6%", "")],
         Steps = status == "draft" ? [] : [new() { Status = "approved" },
             new() { Status = status == "withdrawn" ? "approved" : status }]
     };
@@ -232,12 +237,12 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         project.Write(content);
     }
 
-    private static void Complete(SalesProject project, DateOnly date, decimal total, string result = "won")
+    private static void Complete(SalesProject project, DateOnly date, decimal total, string result = "won", decimal cost = 8)
     {
         project.Stage = 7;
         project.Result = result;
         project.CompletedDate = date;
-        AddQuotes(project, Quote(total));
+        AddQuotes(project, Quote(total, cost: cost));
     }
 
     private static CustomerContact ProjectContact(SalesProject project) => new()
@@ -250,7 +255,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
             new { version, date, content = "他人登记项目进度", project.ContactIds }, Token));
 
     [Fact]
-    public async Task EmptyEntriesRequireProjectAccessAndOnlyOneFirstFillCanSaveExplicitZeroGoals()
+    public async Task EmptyEntriesRequireProjectAccessAndOnlyOneFirstFillCanSaveTargets()
     {
         using var anonymous = factory.CreateClient();
         await Expect(HttpStatusCode.Unauthorized, anonymous.GetAsync(EntriesUrl, Token));
@@ -272,7 +277,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         using var duplicate = Assert.Single(creates, r => r.StatusCode == HttpStatusCode.Conflict);
         var entry = ReadEntry(await created.Content.ReadFromJsonAsync<JsonElement>(Token));
         Assert.Equal(new MarketingPlanEntry(entry.Id, "week", new(2024, 12, 30), new(2025, 1, 5), 0, 0, 0,
-            PerformanceGoal: 0, CompletedAmount: null, CompletedPerformance: null), entry);
+            PerformanceGoal: 0, GrossProfitGoal: 0, CompletedAmount: null, CompletedPerformance: null, CompletedGrossProfit: null), entry);
         Assert.Equal(entry, Assert.Single((await Entries(client)).Items, p => p.Kind == "week"));
         Assert.Empty((await Entries(admin.Client)).Items);
         await Expect(HttpStatusCode.Conflict, client.PostAsJsonAsync(Url, Week, Token));
@@ -294,8 +299,10 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         using var updated = Assert.Single(edits, r => r.StatusCode == HttpStatusCode.OK);
         using var stale = Assert.Single(edits, r => r.StatusCode == HttpStatusCode.Conflict);
         Assert.Equal(1, (await updated.Content.ReadFromJsonAsync<MarketingPlanModel>(Token))!.Version);
-        Assert.Equal(entry with { Version = 1, CompletedAmount = 0m, CompletedPerformance = 0m },
-            Assert.Single((await Entries(client)).Items, p => p.Kind == "week"));
+        Assert.Equal(entry with
+        {
+            Version = 1, GrossProfitGoal = 1, CompletedAmount = 0m, CompletedPerformance = 0m, CompletedGrossProfit = 0m
+        }, Assert.Single((await Entries(client)).Items, p => p.Kind == "week"));
 
         using var revoke = await admin.Client.DeleteAsync(grant, Token);
         revoke.EnsureSuccessStatusCode();
@@ -335,8 +342,13 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         foreach (var entry in pending.AsEnumerable().Reverse())
         {
             var input = entry.Kind == "week" ? Week with { Date = date } : NonWeekly(entry.Kind, date, 0, 0);
-            var filled = await Save(client, input with { Version = 0 }, entry.Id);
+            await Expect(HttpStatusCode.BadRequest, client.PutAsJsonAsync($"{Url}/{entry.Id}",
+                input with { Version = 0, GrossProfitGoal = 0 }, Token));
+            var filled = await Save(client, input with { Version = 0, GrossProfitGoal = 9_999_999_999 }, entry.Id);
             Assert.Equal(1, filled.Version);
+            Assert.Equal(9_999_999_999L, filled.GrossProfitGoal);
+            var edited = await Save(client, input with { Version = filled.Version }, entry.Id);
+            Assert.Equal(1L, edited.GrossProfitGoal);
             Assert.Null((await Get(client, entry.Kind, date)).ParentAmount);
         }
         Assert.Equal(0m, (await Get(client, "quarter", date)).ParentAmount);
@@ -368,20 +380,21 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         var week = ReadEntry(await created.Content.ReadFromJsonAsync<JsonElement>(Token));
         var start = new DateOnly(2024, 1, 1);
         Assert.Equal(new MarketingPlanEntry(week.Id, "week", start, new(2024, 1, 7), 0, 0, 0,
-            PerformanceGoal: 0, CompletedAmount: null, CompletedPerformance: null), week);
+            PerformanceGoal: 0, GrossProfitGoal: 0, CompletedAmount: null, CompletedPerformance: null, CompletedGrossProfit: null), week);
         var latest = await Save(client, Week with { Date = "2024-01-08", PerformanceGoal = 12.34m,
             OpportunityItems = [Opportunity(customer, "甲"), Opportunity(customer, "乙"), Opportunity(customer, "丙")] });
         await Expect(HttpStatusCode.Conflict, client.PostAsJsonAsync(EntriesUrl, new { Week.Kind, date = "2024-01-14" }, Token));
         Assert.Equal([
             new MarketingPlanEntry(latest.Id, "week", latest.Start, latest.End, 1, 3, 30_000,
-                PerformanceGoal: 12.34m, CompletedAmount: 2, CompletedPerformance: 0),
+                PerformanceGoal: 12.34m, GrossProfitGoal: 1, CompletedAmount: 2, CompletedPerformance: 0, CompletedGrossProfit: 0),
             new MarketingPlanEntry(year.Id, "year", start, new(2024, 12, 31), 1, 0, 100,
-                PerformanceGoal: 90, CompletedAmount: 15, CompletedPerformance: 0),
+                PerformanceGoal: 90, GrossProfitGoal: 1, CompletedAmount: 15, CompletedPerformance: 0, CompletedGrossProfit: 0),
             week,
             new MarketingPlanEntry(quarter.Id, "quarter", start, new(2024, 3, 31), 1, 0, 30,
-                PerformanceGoal: 25, CompletedAmount: 7, CompletedPerformance: 0),
+                PerformanceGoal: 25, GrossProfitGoal: 1, CompletedAmount: 7, CompletedPerformance: 0, CompletedGrossProfit: 0),
             new MarketingPlanEntry(month.Id, "month", start, new(2024, 1, 31), 1, 0, 10,
-                PerformanceGoal: 8, CompletedAmount: 3, CompletedPerformance: 0)], (await Entries(client)).Items);
+                PerformanceGoal: 8, GrossProfitGoal: 1, CompletedAmount: 3, CompletedPerformance: 0, CompletedGrossProfit: 0)
+        ], (await Entries(client)).Items);
     }
 
     [Fact]
@@ -451,7 +464,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var start = new DateOnly(BeijingToday.Year + 1, 1, 1);
-        var plan = new MarketingPlan { UserId = owner.Id, Kind = "year", Start = start, Version = 1 };
+        var plan = new MarketingPlan { UserId = owner.Id, Kind = "year", Start = start, Version = 1, GrossProfitGoal = 1 };
         db.MarketingPlans.Add(plan);
         await db.SaveChangesAsync(Token);
 
@@ -512,7 +525,8 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
     {
         var weekly = input.Kind == "week";
         Task Reject(JsonObject body) => Expect(HttpStatusCode.BadRequest, owner.Client.PostAsJsonAsync(Url, body, Token));
-        foreach (var field in new[] { "performanceGoal", "projects", "breakthroughs", weekly ? "opportunityItems" : "opportunityAmount" })
+        foreach (var field in new[] { "performanceGoal", "grossProfitGoal", "projects", "breakthroughs",
+            weekly ? "opportunityItems" : "opportunityAmount" })
         {
             var body = JsonSerializer.SerializeToNode(input, JsonSerializerOptions.Web)!.AsObject();
             Assert.True(body.Remove(field));
@@ -520,14 +534,21 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
             body[field] = null;
             await Reject(body);
         }
-        foreach (var field in new[] { "opportunityCount", "completedAmount", "completedPerformance", "userId", "projectIds",
-            "channelIds", "tasks", "ratio", weekly ? "opportunityAmount" : "opportunityItems" })
+        var invalidProfit = JsonSerializer.SerializeToNode(input, JsonSerializerOptions.Web)!.AsObject();
+        foreach (var raw in new[] { "\"1\"", "0", "-1", "1.0", "1.01", "1e2", "10000000000" })
+        {
+            invalidProfit["grossProfitGoal"] = JsonNode.Parse(raw);
+            await Reject(invalidProfit);
+        }
+        foreach (var field in new[] { "opportunityCount", "completedAmount", "completedPerformance", "completedGrossProfit",
+            "userId", "projectIds", "channelIds", "tasks", "ratio", weekly ? "opportunityAmount" : "opportunityItems" })
         {
             var body = JsonSerializer.SerializeToNode(input, JsonSerializerOptions.Web)!.AsObject();
             body[field] = field switch
             {
                 "opportunityItems" or "opportunityAmount" => null,
-                "opportunityCount" or "completedAmount" or "completedPerformance" => JsonValue.Create(0), "ratio" => JsonValue.Create(50),
+                "opportunityCount" or "completedAmount" or "completedPerformance" or "completedGrossProfit" => JsonValue.Create(0),
+                "ratio" => JsonValue.Create(50),
                 "userId" => JsonValue.Create(owner.Id), _ => new JsonArray()
             };
             await Reject(body);
@@ -537,13 +558,17 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
     private static async Task RejectInvalidPerformanceEdits(HttpClient client, string url, MarketingPlanInput edit)
     {
         await Expect(HttpStatusCode.BadRequest, client.PutAsJsonAsync(url, edit with { PerformanceGoal = null }, Token));
-        var body = JsonSerializer.SerializeToNode(edit, JsonSerializerOptions.Web)!.AsObject();
-        body["completedPerformance"] = 5;
-        await Expect(HttpStatusCode.BadRequest, client.PutAsJsonAsync(url, body, Token));
+        await Expect(HttpStatusCode.BadRequest, client.PutAsJsonAsync(url, edit with { GrossProfitGoal = 0 }, Token));
+        foreach (var field in new[] { "completedPerformance", "completedGrossProfit" })
+        {
+            var body = JsonSerializer.SerializeToNode(edit, JsonSerializerOptions.Web)!.AsObject();
+            body[field] = 5;
+            await Expect(HttpStatusCode.BadRequest, client.PutAsJsonAsync(url, body, Token));
+        }
     }
 
     [Fact]
-    public async Task NonWeeklyPlansRequireBothAmountsAndWorkArraysAndRejectOpportunityInputsAndLegacyFields()
+    public async Task NonWeeklyPlansRequireAllAmountsAndWorkArraysAndRejectOpportunityInputsAndLegacyFields()
     {
         using var sales = await Login();
         var client = sales.Client;
@@ -566,8 +591,10 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
             await RejectInvalidTargetFields(sales, input);
             foreach (var amount in new object[] { "1", -0.01m, 0.001m, 10000000000m })
             {
-                await Reject(new { kind, date, opportunityAmount = amount, input.PerformanceGoal, input.Projects, input.Breakthroughs });
-                await Reject(new { kind, date, input.OpportunityAmount, performanceGoal = amount, input.Projects, input.Breakthroughs });
+                await Reject(new { kind, date, opportunityAmount = amount, input.PerformanceGoal, input.GrossProfitGoal,
+                    input.Projects, input.Breakthroughs });
+                await Reject(new { kind, date, input.OpportunityAmount, performanceGoal = amount, input.GrossProfitGoal,
+                    input.Projects, input.Breakthroughs });
             }
 
             var plan = await Save(client, input);
@@ -581,7 +608,8 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
             await Expect(HttpStatusCode.BadRequest, client.PutAsJsonAsync(url, new { kind, date, opportunityAmount = 2, plan.Version }, Token));
             await Expect(HttpStatusCode.BadRequest, client.PutAsJsonAsync(url, edit with { OpportunityItems = [] }, Token));
             await Expect(HttpStatusCode.BadRequest, client.PutAsJsonAsync(url, new { kind, date, plan.Version,
-                input.OpportunityAmount, input.PerformanceGoal, input.Projects, input.Breakthroughs, opportunityCount = 1 }, Token));
+                input.OpportunityAmount, input.PerformanceGoal, input.GrossProfitGoal, input.Projects, input.Breakthroughs,
+                opportunityCount = 1 }, Token));
             Assert.Equal(plan.Version, (await Get(client, kind, date)).Plan!.Version);
         }
     }
@@ -661,6 +689,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         Assert.Null((await Get(other.Client)).Plan);
         var entries = (await Entries(client)).Items;
         Assert.Equal(543.21m, plan.CompletedPerformance);
+        Assert.Equal(535.21m, plan.CompletedGrossProfit);
         Assert.Equal(543.21m, Assert.Single(entries, e => e.Id == plan.Id).CompletedPerformance);
         Assert.Equal(0m, Assert.Single(entries, e => e.Kind == "month").CompletedPerformance);
         Assert.Equal(10_000_000_011m, Assert.Single(entries, e => e.Id == plan.Id).CompletedAmount);
@@ -689,6 +718,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         Assert.Equal(plan.Version, refreshed.Version);
         var updated = (await Entries(client)).Items;
         Assert.Equal(0m, refreshed.CompletedPerformance);
+        Assert.Equal(0m, refreshed.CompletedGrossProfit);
         Assert.Equal(0m, Assert.Single(updated, e => e.Id == plan.Id).CompletedPerformance);
         Assert.Equal(0m, Assert.Single(updated, e => e.Id == month.Id).CompletedPerformance);
         Assert.Equal(48m, Assert.Single(updated, e => e.Id == plan.Id).CompletedAmount);
@@ -937,7 +967,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         Assert.Equal(stored.ReviewedAt, entry.ReviewedAt);
         var unchanged = await Save(client, input with { Version = saved.Version }, saved.Id);
         Assert.Equal(stored.ReviewedAt, unchanged.ReviewedAt);
-        var amounts = input with { Version = unchanged.Version, PerformanceGoal = 50,
+        var amounts = input with { Version = unchanged.Version, PerformanceGoal = 50, GrossProfitGoal = 27,
             OpportunityItems = [Opportunity(customer, amount: 20_000)] };
         var edited = await Save(client, amounts, saved.Id);
         Assert.Equal(stored.ReviewedAt, edited.ReviewedAt);
@@ -948,7 +978,9 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         await db.Entry(stored).ReloadAsync(Token);
         Assert.Null(stored.ReviewedAt);
         Assert.Equal(reviewJson, stored.ReviewJson);
-        Assert.Equal([1L, 2L, 3L], JsonNode.Parse(stored.Revisions)!.AsArray().Select(r => r!["version"]!.GetValue<long>()));
+        var revisions = JsonNode.Parse(stored.Revisions)!.AsArray();
+        Assert.Equal([1L, 2L, 3L], revisions.Select(r => r!["version"]!.GetValue<long>()));
+        Assert.Equal([1L, 1L, 27L], revisions.Select(r => r!["grossProfitGoal"]!.GetValue<long>()));
     }
 
     [Fact]
@@ -1085,6 +1117,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
             new { kind = "year", Week.Date, projects = Array.Empty<object>() }, new { Week.Kind, Week.Date, reviewedAt = "2025-01-06" },
             new { Week.Kind, Week.Date, userId = sales.Id }, new { Week.Kind, Week.Date, version = 0 },
             new { Week.Kind, Week.Date, completedAmount = 5 }, new { Week.Kind, Week.Date, completedPerformance = 5 },
+            new { Week.Kind, Week.Date, completedGrossProfit = 5 }, new { Week.Kind, Week.Date, Week.GrossProfitGoal },
             new { Week.Kind, Week.Date, Week.PerformanceGoal }, Week
         ];
         foreach (var body in invalidEntries)
@@ -1094,7 +1127,8 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         await RejectInvalidTargetFields(sales, Week);
         object[] invalid =
         [
-            new { Week.Kind, Week.Date, performanceGoal = "1", Week.OpportunityItems, Week.Projects, Week.Breakthroughs },
+            new { Week.Kind, Week.Date, performanceGoal = "1", Week.GrossProfitGoal,
+                Week.OpportunityItems, Week.Projects, Week.Breakthroughs },
             Week with { Kind = "day" }, Week with { Date = "2025-02-29" }, Week with { Date = "0001-01-01" },
             Week with { OpportunityAmount = 0 }, Week with { OpportunityAmount = 1, PerformanceGoal = null },
             Week with { PerformanceGoal = -0.01m }, Week with { PerformanceGoal = 10000000000m },
@@ -1103,7 +1137,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         ];
         foreach (var body in invalid) await Expect(HttpStatusCode.BadRequest, client.PostAsJsonAsync(Url, body, Token));
         Assert.Null((await Get(client)).Plan);
-        var plan = await Save(client, new { Week.Kind, Week.Date, performanceGoal = 0.01m,
+        var plan = await Save(client, new { Week.Kind, Week.Date, performanceGoal = 0.01m, Week.GrossProfitGoal,
             Week.OpportunityItems, Week.Projects, Week.Breakthroughs });
         var edit = Week with { Version = plan.Version };
         var url = $"{Url}/{plan.Id}";
@@ -1111,7 +1145,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         await Expect(HttpStatusCode.BadRequest, client.PutAsJsonAsync(url, edit with { PerformanceGoal = 0.001m }, Token));
         await Expect(HttpStatusCode.BadRequest, client.PutAsJsonAsync(url, edit with { OpportunityAmount = 1 }, Token));
         await Expect(HttpStatusCode.BadRequest, client.PutAsJsonAsync(url,
-            new { edit.Kind, edit.Date, edit.Version, edit.PerformanceGoal, edit.OpportunityItems,
+            new { edit.Kind, edit.Date, edit.Version, edit.PerformanceGoal, edit.GrossProfitGoal, edit.OpportunityItems,
                 edit.Projects, edit.Breakthroughs, opportunityCount = 1 }, Token));
         var unchanged = (await Get(client)).Plan!;
         Assert.Equal(plan.Version, unchanged.Version);
@@ -1361,6 +1395,11 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
                 AND table_name = 'MarketingPlans' AND column_name = 'PerformanceGoal'
                 AND data_type = 'numeric' AND is_nullable = 'NO') AS "Value"
             """).SingleAsync(Token));
+        Assert.True(await db.Database.SqlQueryRaw<bool>("""
+            SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
+                AND table_name = 'MarketingPlans' AND column_name = 'GrossProfitGoal'
+                AND data_type = 'bigint' AND is_nullable = 'NO') AS "Value"
+            """).SingleAsync(Token));
         var wonIndex = await db.Database.SqlQueryRaw<string>("""
             SELECT indexdef AS "Value" FROM pg_indexes WHERE schemaname = current_schema()
                 AND tablename = 'SalesProjects' AND indexname = 'IX_SalesProjects_OwnerId_CompletedDate'
@@ -1379,7 +1418,8 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
 
         foreach (var (kind, month, day) in new[] { ("year", 4, 1), ("quarter", 2, 1), ("quarter", 4, 2),
             ("month", 1, 2), ("week", 1, 1), ("day", 1, 1) })
-            await Reject(new() { Kind = kind, Start = new(2025, month, day), Version = 1 }, "CK_MarketingPlans_Period");
+            await Reject(new() { Kind = kind, Start = new(2025, month, day), Version = 1, GrossProfitGoal = 1 },
+                "CK_MarketingPlans_Period");
 
         static string Work(int current, int target, string path) => $$"""
             {"opportunityItems":[],"projects":[{"id":"00000000-0000-0000-0000-000000000001",
@@ -1394,27 +1434,31 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
         {
             foreach (var invalid in new[] { -0.01m, 0.001m, 10000000000m })
             {
-                await Reject(new() { Kind = kind, Start = start, Version = 1, PerformanceGoal = invalid });
-                await Reject(new() { Kind = kind, Start = start, Version = 1, OpportunityAmount = invalid });
+                await Reject(new() { Kind = kind, Start = start, Version = 1, GrossProfitGoal = 1, PerformanceGoal = invalid });
+                await Reject(new() { Kind = kind, Start = start, Version = 1, GrossProfitGoal = 1, OpportunityAmount = invalid });
             }
-            await Reject(new() { Kind = kind, Start = start, Version = 1, OpportunityCount = 1 });
-            await Reject(new() { Kind = kind, Start = start, Version = 1, Content = opportunity });
-            await Reject(new() { Kind = kind, Start = start, Version = -1 });
+            foreach (var invalid in new[] { -1L, 0L, 10_000_000_000L })
+                await Reject(new() { Kind = kind, Start = start, Version = 1, GrossProfitGoal = invalid });
+            await Reject(new() { Kind = kind, Start = start, Version = 1, GrossProfitGoal = 1, OpportunityCount = 1 });
+            await Reject(new() { Kind = kind, Start = start, Version = 1, GrossProfitGoal = 1, Content = opportunity });
+            await Reject(new() { Kind = kind, Start = start, Version = -1, GrossProfitGoal = 1 });
+            await Reject(new() { Kind = kind, Start = start, Version = 0, GrossProfitGoal = 1 });
             await Reject(new() { Kind = kind, Start = start, Version = 0, PerformanceGoal = 1 });
             await Reject(new() { Kind = kind, Start = start, Version = 0, OpportunityAmount = 1 });
             await Reject(new() { Kind = kind, Start = start, Version = 0, OpportunityCount = 1 });
             await Reject(new() { Kind = kind, Start = start, Version = 0, Content = Work(1, 4, "[1,4,6]") });
-            if (kind != "week") await Reject(new() { Kind = kind, Start = start, Version = 1, OpportunityCount = 1, Content = opportunity });
+            if (kind != "week") await Reject(new() { Kind = kind, Start = start, Version = 1, GrossProfitGoal = 1,
+                OpportunityCount = 1, Content = opportunity });
         }
         foreach (var invalid in new[]
         {
             Work(1, 4, "[1,4]"), Work(1, 6, "[1,4,6,7]"), Work(7, 7, "[1,4,6]"),
             Work(6, 4, "[1,4,6]"), Work(1, 5, "[1,4,6]"), Work(1, 8, "[1,2,3,4,5,6]")
         })
-            await Reject(new() { Kind = "week", Start = start, Version = 1, Content = invalid });
-        await Reject(new() { Kind = "week", Start = start, Version = 1, OpportunityAmount = 1 });
-        await Reject(new() { Kind = "week", Start = start, Version = 1, OpportunityCount = -1 });
-        await Reject(new() { Kind = "week", Start = start, Version = 1, OpportunityCount = 101 });
+            await Reject(new() { Kind = "week", Start = start, Version = 1, GrossProfitGoal = 1, Content = invalid });
+        await Reject(new() { Kind = "week", Start = start, Version = 1, GrossProfitGoal = 1, OpportunityAmount = 1 });
+        await Reject(new() { Kind = "week", Start = start, Version = 1, GrossProfitGoal = 1, OpportunityCount = -1 });
+        await Reject(new() { Kind = "week", Start = start, Version = 1, GrossProfitGoal = 1, OpportunityCount = 101 });
         foreach (var (items, total) in new (string Items, decimal Total)[]
         {
             ("[{}]", 0), ("""[{"amount":null}]""", 0), ("""[{"amount":"10000"}]""", 10_000),
@@ -1425,7 +1469,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
             ("""[{"amount":9999990000},{"amount":10000}]""", 10_000_000_000m)
         })
         {
-            await Reject(new() { Kind = "week", Start = start, Version = 1, OpportunityAmount = total,
+            await Reject(new() { Kind = "week", Start = start, Version = 1, GrossProfitGoal = 1, OpportunityAmount = total,
                 OpportunityCount = JsonNode.Parse(items)!.AsArray().Count,
                 Content = $$"""{"opportunityItems":{{items}},"projects":[],"breakthroughs":[]}""" });
         }
@@ -1439,7 +1483,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
             JsonSerializer.Serialize(new { opportunityItems = Array.Empty<object>(), projects = overflow, breakthroughs = Array.Empty<object>() }),
             JsonSerializer.Serialize(new { opportunityItems = Array.Empty<object>(), projects = Array.Empty<object>(), breakthroughs = overflow })
         })
-            await Reject(new() { Kind = "month", Start = start, Version = 1, Content = content });
+            await Reject(new() { Kind = "month", Start = start, Version = 1, GrossProfitGoal = 1, Content = content });
     }
 
     [Fact]

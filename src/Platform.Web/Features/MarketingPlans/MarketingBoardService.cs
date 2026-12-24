@@ -27,7 +27,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
 
     private sealed record BoardPerson(Guid Id, string Name);
     private sealed record BoardPlan(Guid Id, Guid UserId, string Kind, DateOnly Start, long Version, DateTimeOffset? ReviewedAt,
-        int OpportunityCount, decimal OpportunityAmount, decimal PerformanceGoal, string Content);
+        int OpportunityCount, decimal OpportunityAmount, decimal PerformanceGoal, long GrossProfitGoal, string Content);
 
     private static string DisplayName(string realName, string? userName)
     {
@@ -91,15 +91,16 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         // The board always computes live results. Do not load members' private reviews or revision histories.
         var plans = await range.At(year).Concat(range.At(quarter)).Concat(range.At(month)).Concat(range.At(week))
             .Select(p => new BoardPlan(p.Id, p.UserId, p.Kind, p.Start, p.Version, p.ReviewedAt,
-                p.OpportunityCount, p.OpportunityAmount, p.PerformanceGoal, p.Kind == "week" ? p.Content : MarketingPlan.EmptyContent))
+                p.OpportunityCount, p.OpportunityAmount, p.PerformanceGoal, p.GrossProfitGoal,
+                p.Kind == "week" ? p.Content : MarketingPlan.EmptyContent))
             .ToArrayAsync(token);
-        var performance = await planService.PerformanceTotals(plans.Where(p => p.Version != 0)
+        var totals = await planService.PerformanceTotals(plans.Where(p => p.Version != 0)
             .Select(p => new PerformanceRange(p.Id, p.UserId, p.Start, periods[p.Kind].End)).ToArray(), token);
         var summaries = new Dictionary<(Guid UserId, string Kind), MarketingBoardSummary>();
         foreach (var batch in plans.GroupBy(p => p.Kind))
         {
             var filled = batch.Where(p => p.Version != 0).ToArray();
-            var metrics = await Metrics(filled, periods[batch.Key], performance, token);
+            var metrics = await Metrics(filled, periods[batch.Key], totals, token);
             foreach (var plan in batch)
                 summaries[(plan.UserId, plan.Kind)] = plan.Version == 0
                     ? new("pending", null, plan.ReviewedAt) : new("filled", metrics[plan.UserId], plan.ReviewedAt);
@@ -124,10 +125,11 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
     }
 
     private async Task<Dictionary<Guid, MarketingBoardMetrics>> Metrics(BoardPlan[] plans, MarketingPeriod period,
-        IReadOnlyDictionary<Guid, decimal> performance, CancellationToken token)
+        IReadOnlyDictionary<Guid, WonAmounts> totals, CancellationToken token)
     {
         if (plans.Length == 0) return [];
-        MarketingBoardPerformance Performance(BoardPlan plan) => new(performance[plan.Id], plan.PerformanceGoal);
+        MarketingBoardPerformance Performance(BoardPlan plan) => new(totals[plan.Id].Performance, plan.PerformanceGoal);
+        MarketingBoardPerformance GrossProfit(BoardPlan plan) => new(totals[plan.Id].GrossProfit, plan.GrossProfitGoal);
         var query = Opportunities(plans.Select(p => p.UserId).ToArray(), period);
         if (period.Kind != "week")
         {
@@ -135,7 +137,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
                 .ToDictionaryAsync(g => g.OwnerId, g => g.Amount, token);
             // Keep the metrics shape without counting weekly work or opportunities.
             return plans.ToDictionary(p => p.UserId, p => new MarketingBoardMetrics(
-                new(0, 0, amounts.GetValueOrDefault(p.UserId), p.OpportunityAmount), Performance(p),
+                new(0, 0, amounts.GetValueOrDefault(p.UserId), p.OpportunityAmount), Performance(p), GrossProfit(p),
                 new(0, 0), new(0, 0)));
         }
 
@@ -155,7 +157,8 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
             var actual = opportunities.GetValueOrDefault(plan.UserId);
             var target = targets[plan.UserId];
             return new MarketingBoardMetrics(
-                new(actual?.Count ?? 0, plan.OpportunityCount, actual?.Amount ?? 0, plan.OpportunityAmount), Performance(plan),
+                new(actual?.Count ?? 0, plan.OpportunityCount, actual?.Amount ?? 0, plan.OpportunityAmount),
+                Performance(plan), GrossProfit(plan),
                 new(target.Projects.Count(p => projects.GetValueOrDefault(p.Id).Completed(p)), target.Projects.Length),
                 new(target.Breakthroughs.Count(b => breakthroughs.Latest(b) != null), target.Breakthroughs.Length));
         });
@@ -169,7 +172,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         var items = dimension switch
         {
             "opportunities" => await OpportunityDetails(range, period, token),
-            "performance" => await PerformanceDetails(range, period, token),
+            "performance" or "grossProfit" => await PerformanceDetails(range, period, dimension, token),
             _ => await WorkDetails(range, period, dimension, token)
         };
         return new(period.Kind, period.Start, period.End, dimension, items);
@@ -191,7 +194,8 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         return items.ToArray();
     }
 
-    private async Task<MarketingBoardDetail[]> PerformanceDetails(BoardRange range, MarketingPeriod period, CancellationToken token)
+    private async Task<MarketingBoardDetail[]> PerformanceDetails(BoardRange range, MarketingPeriod period, string dimension,
+        CancellationToken token)
     {
         var ranges = await range.FilledPlans(period)
             .Select(p => new PerformanceRange(p.Id, p.UserId, p.Start, period.End)).ToArrayAsync(token);
@@ -205,9 +209,9 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         await foreach (var row in wins.AsAsyncEnumerable().WithCancellation(token))
         {
             var p = row.Project;
-            if (p.ApprovedAmount() is decimal amount)
-                items.Add(new("performance", p.OwnerId, names[p.OwnerId], p.Id, p.Name, p.Code, row.FullName,
-                    amount, p.CompletedDate, true));
+            if (p.ApprovedAmounts() is { } amounts)
+                items.Add(new(dimension, p.OwnerId, names[p.OwnerId], p.Id, p.Name, p.Code, row.FullName,
+                    dimension == "grossProfit" ? amounts.GrossProfit : amounts.Performance, p.CompletedDate, true));
         }
         return items.ToArray();
     }
@@ -239,7 +243,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         {
             Id = p.Id, UserId = p.UserId, Kind = p.Kind, Start = p.Start, Version = p.Version,
             Content = p.Content, ReviewJson = p.ReviewJson, OpportunityCount = p.OpportunityCount,
-            OpportunityAmount = p.OpportunityAmount, PerformanceGoal = p.PerformanceGoal
+            OpportunityAmount = p.OpportunityAmount, PerformanceGoal = p.PerformanceGoal, GrossProfitGoal = p.GrossProfitGoal
         }).ToDictionaryAsync(p => p.UserId, token);
         var targets = plans.ToDictionary(pair => pair.Key, pair => pair.Value.Read());
         var projects = await SelectedProjects(targets.Values.SelectMany(t => t.Projects).Select(p => p.Id).Distinct().ToArray(), period, token);
@@ -266,8 +270,8 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
             // Reuse the editor's version, identity, unique-claim and eligibility checks. Neither the review
             // nor its free text, contact list or private opportunity titles belong in the response.
             var evidence = new PlanEvidence(new(plan.Id, plan.Kind, plan.Start, period.End, plan.Version,
-                plan.OpportunityCount, plan.OpportunityAmount, plan.PerformanceGoal, null, [], target.OpportunityItems,
-                promotions, visits), byOwner[user.Id].ToArray());
+                plan.OpportunityCount, plan.OpportunityAmount, plan.PerformanceGoal, plan.GrossProfitGoal, null, null,
+                [], target.OpportunityItems, promotions, visits), byOwner[user.Id].ToArray());
             var decisions = PlanReviewRules.Reuse(evidence, plan.ReadReview())?.ToDictionary(d => (d.Kind, d.Index));
             void Add(string type, int index, string name, string? customer, DateOnly? date, string? category)
             {

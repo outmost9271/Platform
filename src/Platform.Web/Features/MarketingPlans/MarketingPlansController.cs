@@ -57,7 +57,7 @@ public sealed partial class MarketingPlansController(AppDbContext db, IAntiforge
         [FromQuery] string dimension, [FromQuery] Guid? groupId, [FromQuery] Guid? memberId, CancellationToken token)
     {
         if (MarketingPeriod.From(kind, date) is not { } period) return InvalidPeriod();
-        var validDimension = dimension is "opportunities" or "performance" or "completion" ||
+        var validDimension = dimension is "opportunities" or "performance" or "grossProfit" or "completion" ||
             (period.Kind == "week" && dimension is ("projects" or "breakthroughs" or "execution"));
         if (!validDimension || Request.Query.Any(p => p.Key is not ("kind" or "date" or "scope" or "dimension" or "groupId" or "memberId") ||
                 p.Value.Count != 1 || string.IsNullOrWhiteSpace(p.Value[0])) ||
@@ -171,7 +171,7 @@ public sealed partial class MarketingPlansController(AppDbContext db, IAntiforge
         if (await SaveChanges(token) is { } conflict) return conflict;
         object result = input == null
             ? new MarketingPlanEntry(plan.Id, plan.Kind, plan.Start, period.End, plan.Version,
-                plan.OpportunityCount, plan.OpportunityAmount, plan.PerformanceGoal, null, null)
+                plan.OpportunityCount, plan.OpportunityAmount, plan.PerformanceGoal, plan.GrossProfitGoal, null, null, null)
             : await plans.Details(plan, period.End, token);
         await transaction.CommitAsync(token);
         return StatusCode(id == null ? StatusCodes.Status201Created : StatusCodes.Status200OK, result);

@@ -179,7 +179,7 @@ public sealed partial class CustomerModulesTests
         db.CustomerContacts.Add(new() { CustomerId = customer.Id, Id = sameId.Id, Name = "负责人", Phones = ["13800138000"] });
         foreach (var kind in new[] { "year", "quarter", "month" })
             db.MarketingPlans.Add(new() { UserId = owner.Id, Kind = kind, Start = new(2024, 1, 1), Version = 1,
-                PerformanceGoal = 0, OpportunityAmount = 0 });
+                PerformanceGoal = 0, GrossProfitGoal = 1, OpportunityAmount = 0 });
         await db.SaveChangesAsync(Token);
 
         sales.DefaultRequestHeaders.Add("X-CSRF-TOKEN", (await Read<CustomerDetailsModel>(sales, url)).RequestToken);
@@ -187,7 +187,7 @@ public sealed partial class CustomerModulesTests
             "在跟项目", customer.Id, [free.Id], owner.Id, 100, "committed", "initialContact", BeijingToday, [active.Id]), Token);
         project.EnsureSuccessStatusCode();
         using var week = await sales.PostAsJsonAsync("/api/marketing-plans",
-            new MarketingPlanInput("week", "2024-01-01", PerformanceGoal: 0, OpportunityItems: [], Projects: [],
+            new MarketingPlanInput("week", "2024-01-01", PerformanceGoal: 0, GrossProfitGoal: 1, OpportunityItems: [], Projects: [],
                 Breakthroughs: [new(customer.Id, [sameId.Id], "拜访负责人")]), Token);
         week.EnsureSuccessStatusCode();
         var plan = (await week.Content.ReadFromJsonAsync<MarketingPlanModel>(Token))!;

@@ -16,7 +16,7 @@ public sealed class PlanEvidenceServiceTests
 
     private static PlanReview Saved()
     {
-        var plan = new MarketingPlanModel(Guid.NewGuid(), "week", Start, Start.AddDays(6), 1, 2, 20_000, 0, 0,
+        var plan = new MarketingPlanModel(Guid.NewGuid(), "week", Start, Start.AddDays(6), 1, 2, 20_000, 0, 1, 0, 0,
             [new(Project, "扩容", 500, Start)], [First, Second],
             [new(Project, "扩容", FollowUpDate: null, CurrentStage: 1, TargetStage: 6, StagePath: [1, 4, 6],
                 Description: "立项", ActualStage: 1, Completed: false)],
@@ -40,6 +40,20 @@ public sealed class PlanEvidenceServiceTests
         Assert.Equal(second.EvidenceKey, latest.EvidenceKey);
         Assert.Equal(latest.EvidenceKey, latest.Input!.EvidenceKey);
         Assert.Null(PlanReviewRules.Validate(latest.Evidence, latest.Input));
+    }
+
+    [Fact]
+    public void GrossProfitChangesInvalidateTheEvidenceKeyButKeepWorkDecisions()
+    {
+        var saved = Saved();
+        var plan = saved.Evidence.Plan;
+        var previous = PlanEvidenceService.Preview(saved.Evidence, saved);
+        foreach (var changed in new[] { plan with { GrossProfitGoal = 2 }, plan with { CompletedGrossProfit = -0.01m } })
+        {
+            var latest = PlanEvidenceService.Preview(saved.Evidence with { Plan = changed }, saved);
+            Assert.NotEqual(saved.EvidenceKey, latest.EvidenceKey);
+            Assert.Equal(previous.Input!.Decisions, latest.Input!.Decisions);
+        }
     }
 
     [Fact]

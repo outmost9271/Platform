@@ -33,12 +33,13 @@ internal static class MarketingPlanSchema
         AND "Version" >= 0
         AND CASE
             WHEN "Version" = 0 THEN
-                "PerformanceGoal" = 0 AND "OpportunityCount" = 0 AND "OpportunityAmount" = 0
+                "PerformanceGoal" = 0 AND "GrossProfitGoal" = 0 AND "OpportunityCount" = 0 AND "OpportunityAmount" = 0
                 AND "Content"::jsonb = '{{MarketingPlan.EmptyContent}}'::jsonb
             WHEN jsonb_typeof("Content"::jsonb -> 'opportunityItems') = 'array'
                 AND jsonb_typeof("Content"::jsonb -> 'projects') = 'array'
                 AND jsonb_typeof("Content"::jsonb -> 'breakthroughs') = 'array' THEN
-                "Content"::jsonb - ARRAY['opportunityItems', 'projects', 'breakthroughs'] = '{}'::jsonb
+                "GrossProfitGoal" BETWEEN 1 AND 9999999999
+                AND "Content"::jsonb - ARRAY['opportunityItems', 'projects', 'breakthroughs'] = '{}'::jsonb
                 AND NOT jsonb_path_exists("Content"::jsonb, '$.*[*] ? (@.type() != "object")')
                 AND "OpportunityCount" BETWEEN 0 AND {{MaxItems}}
                 AND "OpportunityCount" = jsonb_array_length("Content"::jsonb -> 'opportunityItems')
