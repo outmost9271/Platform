@@ -104,13 +104,13 @@ export function sameDraft(a: BidDraft, b: BidDraft) {
   return a.note === b.note && a.pricing.mode === b.pricing.mode && a.pricing.total === b.pricing.total &&
     categories.every(key => a.pricing[key] === b.pricing[key] && a.pricing.rates[key] === b.pricing.rates[key]) &&
     a.companyIssue === b.companyIssue && a.winningTier === b.winningTier && sameRoles(a.companyRoles, b.companyRoles) &&
-    a.partners.length === b.partners.length && a.partners.every(({ name, amount, roles, issue }, i) =>
-      name === b.partners[i].name && amount === b.partners[i].amount && issue === b.partners[i].issue && sameRoles(roles, b.partners[i].roles)) &&
+    a.partners.length === b.partners.length && a.partners.every(({ channelId, amount, roles, issue }, i) =>
+      channelId === b.partners[i].channelId && amount === b.partners[i].amount && issue === b.partners[i].issue && sameRoles(roles, b.partners[i].roles)) &&
     a.lines.length === b.lines.length && a.lines.every((line, i) =>
       (Object.keys(line) as (keyof BidLine)[]).every(key => key === 'key' || line[key] === b.lines[i][key]))
 }
 
-export function validateSheet(draft: BidDraft, text: BidText) {
+export function validateSheet(draft: BidDraft, text: BidText, availableChannels?: ReadonlySet<string>) {
   const { rows: calculated, pricing, errors: pricingErrors, rateErrors, ...summary } = calculatePricing(draft, text)
   if (draft.companyIssue) {
     summary.total = null
@@ -150,7 +150,7 @@ export function validateSheet(draft: BidDraft, text: BidText) {
     }
     return { errors, unitPrice, cost: cost === null ? null : Number(cost) / 100, amount }
   })
-  const { chain, partners, valid: chainValid } = contractChain(draft, total, text)
+  const { chain, partners, valid: chainValid } = contractChain(draft, total, text, availableChannels)
   const countError = !rows.length || rows.length > 100 ? text('请配置 1 至 100 条物料', 'Configure 1 to 100 items.') : undefined
   const totalError = total !== null && (total <= 0 || total > 1_000_000_000_000)
     ? text('报价总额须大于零且不超过一万亿元', 'The total must be above zero and at most CNY 1 trillion.')

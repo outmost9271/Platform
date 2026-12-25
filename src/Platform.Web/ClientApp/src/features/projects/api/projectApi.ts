@@ -93,10 +93,16 @@ export interface QuoteLine {
   remark: string
 }
 
-export interface QuotePartner {
-  name: string
+export interface QuotePartnerInput {
+  /** Null preserves a masked reference at its existing position. */
+  channelId: string | null
   amount: number
   roles: string[]
+}
+
+export interface QuotePartner extends QuotePartnerInput {
+  /** Snapshot resolved by the server, never accepted as part of a write. */
+  name: string | null
 }
 
 export interface ApprovalStep {

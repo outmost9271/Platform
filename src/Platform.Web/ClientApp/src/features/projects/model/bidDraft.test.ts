@@ -15,6 +15,10 @@ const quote: ProjectQuote = {
   customerName: '', approvalRouteId: null, approvalRouteName: null,
 }
 
+function savedQuote(input: NonNullable<ReturnType<typeof validateSheet>['input']>): ProjectQuote {
+  return { ...quote, ...input, partners: input.partners.map(item => ({ ...item, name: item.channelId && `渠道 ${item.channelId}` })) }
+}
+
 function check(values: Partial<typeof line>) {
   return validateSheet({ ...draft, lines: [{ ...line, ...values }] }, text)
 }
@@ -34,7 +38,7 @@ describe('代理商定价', () => {
     expect(report.input?.lines[0]).not.toHaveProperty('listPrice')
     expect(report).not.toHaveProperty('listTotal')
     expect(report.input?.pricing.rates.service).toBe(0.2)
-    expect(validateSheet(draftFromSheet({ ...quote, ...report.input! }), text).input).toEqual(report.input)
+    expect(validateSheet(draftFromSheet(savedQuote(report.input!)), text).input).toEqual(report.input)
     expect(sameDraft(calculated, { ...calculated, pricing: pricingFor('0.5') })).toBe(false)
   })
 
@@ -58,27 +62,39 @@ describe('代理商定价', () => {
   })
 
   it('下游逐层以前一层成交价为成本，不覆盖我司报价，拒绝重复或不完整的渠道', () => {
-    const first = { name: '甲', amount: '1.25', roles: ['集成总包', '商务推进'] }
-    const second = { name: '乙', amount: '1.2', roles: ['实施交付'] }
+    const first = { channelId: 'a', name: '甲', amount: '1.25', roles: ['集成总包', '商务推进'] }
+    const second = { channelId: 'b', name: '乙', amount: '1.2', roles: ['实施交付'] }
     const source = { ...draft, partners: [first, second], companyRoles: ['售前支持'], winningTier: 2 }
     const report = validateSheet(source, text)
     expect(report.total).toBe(1)
     expect(report.chain.map(p => p.profit)).toEqual([{ amount: 0.25, margin: '20.00%' }, { amount: -0.05, margin: '-4.17%' }])
     expect(report.input?.partners[1].amount).toBe(1.2)
     expect(report.input?.partners[0].roles).toEqual(first.roles)
-    expect(validateSheet(draftFromSheet({ ...quote, ...report.input! }), text).input).toEqual(report.input)
-    for (const partners of [[first, first], [{ ...first, roles: [] }], [{ ...first, amount: '0' }],
+    expect(validateSheet(draftFromSheet(savedQuote(report.input!)), text).input).toEqual(report.input)
+    expect(report.input?.partners[0]).toEqual({ channelId: 'a', amount: 1.25, roles: first.roles })
+    expect(validateSheet(source, text, new Set(['a'])).chain[1].errors.channelId).toContain('失效')
+    expect(validateSheet(source, text, new Set(['a'])).input).toBeNull()
+    expect(validateSheet(source, text, new Set(['b', 'a'])).input).toEqual(report.input)
+    expect(sameDraft(source, { ...source, partners: [{ ...first, name: '更名' }, second] })).toBe(true)
+    expect(sameDraft(source, { ...source, partners: [{ ...first, channelId: 'c' }, second] })).toBe(false)
+    for (const partners of [[first, { ...second, channelId: 'a' }], [{ ...first, channelId: '' }], [{ ...first, roles: [] }], [{ ...first, amount: '0' }],
       [{ ...first, roles: ['集成总包', '集成总包'] }], [{ ...first, roles: ['未知'] }],
-      Array.from({ length: 5 }, (_, i) => ({ ...first, name: String(i) }))]) {
+      Array.from({ length: 5 }, (_, i) => ({ ...first, channelId: String(i), name: String(i) }))]) {
       expect(validateSheet({ ...draft, partners }, text).input).toBeNull()
     }
     expect(sameDraft(source, draft)).toBe(false)
+  })
+
+  it('无渠道权限时按原位保留多个隐藏引用，不把名称写回请求', () => {
+    const masked = { channelId: null, name: null, roles: ['实施交付'], amount: '1.5' }
+    const result = validateSheet({ ...draft, partners: [masked, { ...masked, amount: '2' }] }, text)
+    expect(result.input?.partners).toEqual([{ channelId: null, roles: masked.roles, amount: 1.5 }, { channelId: null, roles: masked.roles, amount: 2 }])
   })
 })
 
 describe('签约层级与三项联算', () => {
   const source = { ...draft, companyRoles: ['售前支持'], winningTier: 2, partners: [
-    { name: '甲', amount: '1.25', roles: ['过单垫资'] }, { name: '乙', amount: '2', roles: ['中标投标', '售后维保'] },
+    { channelId: 'a', name: '甲', amount: '1.25', roles: ['过单垫资'] }, { channelId: 'b', name: '乙', amount: '2', roles: ['中标投标', '售后维保'] },
   ] }
   function edit(current: BidDraft, tier: number, field: DealField, raw: string) {
     const report = validateSheet(current, text)
@@ -114,7 +130,7 @@ describe('签约层级与三项联算', () => {
       expect(result.total).toBe(1)
       expect(result.chain[0].profit).toEqual({ amount: -0.2, margin: '-25.00%' })
       expect(result.chain[1].purchase).toBe(0.8)
-      expect(result.input?.partners[0]).toEqual({ name: '甲', amount: 0.8, roles: ['过单垫资'] })
+      expect(result.input?.partners[0]).toEqual({ channelId: 'a', amount: 0.8, roles: ['过单垫资'] })
     }
     expect(validateSheet(edit(source, 1, 'margin', '30'), text).chain[0].sale).toBe(1.43)
   })
@@ -160,7 +176,7 @@ describe('分类与总价报价', () => {
     expect(result.input?.lines.map(row => row.amount)).toEqual([0.51, 0, 1.55, 0.5])
     expect(result.total).toBe(2.56)
     expect(priceByMargin(source, 'gateway', '20', text).pricing).toEqual({ ...source.pricing, gateway: '2' })
-    expect(validateSheet(draftFromSheet({ ...quote, ...result.input! }), text).input).toEqual(result.input)
+    expect(validateSheet(draftFromSheet(savedQuote(result.input!)), text).input).toEqual(result.input)
     expect(replaceProducts(source, [source.lines[1]]).pricing.gateway).toBe('0')
     const switched = switchPricing(source, result, 'discount')
     expect(switched.pricing).toEqual({ ...defaultPricing(), rates })

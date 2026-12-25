@@ -8,7 +8,7 @@ import { formatMoney } from '@Shared/utils/currency'
 import type { ProjectDetail, ProjectQuote } from '../api/projectApi'
 import type { BidDraft, BidReport } from '../model/bidDraft'
 import { replaceProducts } from '../model/quotePricing'
-import { ContractChain } from './ContractChain'
+import { ContractChain, type QuoteChannels } from './ContractChain'
 import { QuotePricing } from './QuotePricing'
 import { QuoteProducts } from './QuoteProducts'
 import styles from './BidDesk.module.css'
@@ -63,8 +63,8 @@ function OverviewFigures({ report }: { report: BidReport }) {
   </>
 }
 
-export function BidSheet({ project, quote, onImport, ...props }: SheetProps & {
-  project: ProjectDetail; quote: ProjectQuote; onImport?: () => void
+export function BidSheet({ project, quote, channels, onImport, ...props }: SheetProps & {
+  project: ProjectDetail; quote: ProjectQuote; channels: QuoteChannels; onImport?: () => void
 }) {
   const text = useBilingualText()
   const { draft, report, change, attempted } = props
@@ -108,6 +108,6 @@ export function BidSheet({ project, quote, onImport, ...props }: SheetProps & {
       </Stack> :
         <Text size="sm" className={styles.prose} c={draft.note ? undefined : 'dimmed'}>{draft.note || text('未填写', 'Not provided')}</Text>}
     </section>
-    <section id="quote-chain" tabIndex={-1} className={styles.section}><ContractChain {...props} customer={customer} /></section>
+    <section id="quote-chain" tabIndex={-1} className={styles.section}><ContractChain {...props} customer={customer} channels={channels} /></section>
   </>
 }

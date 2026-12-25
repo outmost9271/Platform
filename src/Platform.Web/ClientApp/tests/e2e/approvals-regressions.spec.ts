@@ -325,8 +325,12 @@ test('review-comments', { tag: '@评审页长客户名和环节名可折行；�
 })
 
 test('import-quote', { tag: '@导入采购单价后独立填写原厂折扣率，不反算原价或改变销售报价、毛利和合同链' }, async ({ page }) => {
-  const project = await setup(page, 'owner')
+  const project = await setup(page, 'owner', true)
   const quote = project.content.quotes[0]
+  await page.route('**/api/channels/options', route => route.fulfill({ json: [
+    { id: '01900000-0000-7000-8001-000000000011', fullName: '渠道甲' },
+    { id: '01900000-0000-7000-8001-000000000012', fullName: '渠道乙' },
+  ] }))
   const sheet = utils.aoa_to_sheet([
     ['项目', '名称', '产品说明', '数量', '单位', '单价（元）', '小计（元）', '适用税率（%）', '备注'],
     ['1', '设备 A-1'], ['1.1', '主机', '硬件', 2, '台', 80, 160, '13%'], ['1.2', '网络服务费', '升级', 1, '年', 40, 40, '6%'],
@@ -385,7 +389,10 @@ test('import-quote', { tag: '@导入采购单价后独立填写原厂折扣率�
   const chain = page.getByRole('table', { name: '利润分配' })
   await expect(chain.getByRole('radio', { name: '我司出货 · 中标方' })).toBeChecked()
   await page.getByRole('button', { name: '新增渠道' }).click()
-  await chain.getByLabel('与客户签约 · 渠道', { exact: true }).fill('渠道甲')
+  const reseller = chain.getByRole('combobox', { name: '与客户签约 · 渠道', exact: true })
+  await reseller.fill('甲')
+  await page.getByRole('option', { name: '渠道甲' }).click()
+  await expect(reseller).toHaveValue('渠道甲')
   await chain.getByLabel('与客户签约 · 角色分工').click()
   for (const role of ['实施交付', '中标投标']) await page.getByRole('option', { name: role }).click()
   await page.keyboard.press('Escape')
@@ -399,6 +406,39 @@ test('import-quote', { tag: '@导入采购单价后独立填写原厂折扣率�
   await expect(chain.getByLabel('与客户签约 · 成交金额')).toHaveValue('312.50')
   await page.getByRole('button', { name: '提交审批' }).click()
   await expect(page.getByRole('dialog', { name: '提交报价审批？' })).toContainText('250.00')
+})
+
+test('quote-channel-reference', { tag: '@合同链从渠道档案重选失效引用，排除其他层已选项，保存只提交编号' }, async ({ page }) => {
+  const project = await setup(page, 'owner', true)
+  const quote = project.content.quotes[0]
+  const directory = [{ id: 'a', fullName: '渠道甲新全称' }, { id: 'b', fullName: '渠道乙' }]
+  quote.partners = [
+    { channelId: 'a', name: '渠道甲旧全称', roles: ['过单垫资'], amount: 130 },
+    { channelId: 'removed', name: '旧渠道', roles: ['实施交付'], amount: 155 },
+  ]
+  quote.winningTier = 2
+  await page.route('**/api/channels/options', route => route.fulfill({ json: directory }))
+  await page.route(`**${api}/${project.id}/quotes/${quote.id}`, route => {
+    const { partners, winningTier } = route.request().postDataJSON()
+    expect(winningTier).toBe(2)
+    expect(partners).toEqual([
+      { channelId: 'a', amount: 130, roles: ['过单垫资'] }, { channelId: 'b', amount: 155, roles: ['实施交付'] },
+    ])
+    quote.partners = quote.partners.map((item, i) => ({ ...item, channelId: directory[i].id, name: directory[i].fullName }))
+    project.version++
+    return route.fulfill({ json: project })
+  })
+  await page.goto(`/projects/${project.id}?view=quote&quoteId=${quote.id}`)
+  const chain = page.getByRole('table', { name: '利润分配' })
+  await expect(chain.getByText('渠道已失效，请重新选择或移除此行')).toBeVisible()
+  await expect(chain.getByRole('combobox', { name: '二级渠道 · 渠道', exact: true })).toHaveValue('渠道甲新全称')
+  const end = chain.getByRole('combobox', { name: '与客户签约 · 渠道', exact: true })
+  await end.click()
+  await expect(page.getByRole('option', { name: '渠道甲新全称' })).toHaveCount(0)
+  await page.getByRole('option', { name: '渠道乙' }).click()
+  await page.getByRole('button', { name: '保存报价' }).click()
+  await expect(page.getByText('报价已保存', { exact: true })).toBeVisible()
+  await expect(end).toHaveValue('渠道乙')
 })
 
 test('unit-price-validation', { tag: '@报价漏填时保存和提交均定位到单价，明确的零元行可随正额报价保存并提交' }, async ({ page }) => {

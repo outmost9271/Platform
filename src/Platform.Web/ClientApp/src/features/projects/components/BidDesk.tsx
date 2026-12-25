@@ -8,6 +8,7 @@ import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
 import { BidReview, useBidChain } from './BidReview'
 import { BidSheet, QuoteShortcuts } from './BidSheet'
+import { useQuoteChannels } from './ContractChain'
 import { defaultPricing } from '../model/quotePricing'
 import { ImportQuote } from './ImportQuote'
 import { BidList, type BidListPosition } from './BidList'
@@ -18,7 +19,7 @@ import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { formatMoney } from '@Shared/utils/currency'
 import { createConflictReload, isApprovalSettingsChanged, projectsBaseUrl, writeProjects } from '../api/projectApi'
-import { getApiErrorMessage, isConflictError, isForbiddenError, isNotFoundError, isUnauthorizedError } from '@Shared/api/httpError'
+import { getApiErrorMessage, isConflictError, isForbiddenError, isHttpStatus, isNotFoundError, isUnauthorizedError } from '@Shared/api/httpError'
 import type { ProjectDetail, ProjectMetadata, ProjectQuote } from '../api/projectApi'
 import styles from './BidDesk.module.css'
 
@@ -66,7 +67,9 @@ export default function BidDesk({
   }, [quoteId])
   const original = quote ? draftFromSheet(quote) : null
   const draft = canEdit ? changes ?? original : original
-  const report = draft ? validateSheet(draft, text) : null
+  const channels = useQuoteChannels(meta.canReadChannels && project.channels !== null, canEdit)
+  const channelLookupBlocked = !!draft?.partners.length && channels.blocked
+  const report = draft ? validateSheet(draft, text, channels.ids) : null
   const hasDraftChanges = canEdit && changes !== null
   const dirty = hasDraftChanges || opinion !== ''
   const locked = dirty || importing || Boolean(busy || conflict || confirm)
@@ -137,6 +140,7 @@ export default function BidDesk({
   }
 
   function validateInput() {
+    if (channelLookupBlocked) return false
     if (report?.input) return true
     setAttempted(true)
     requestAnimationFrame(() => {
@@ -156,7 +160,7 @@ export default function BidDesk({
     if (inFlight.current || conflict) return
     if ((command === 'create' && !canCreate) || (command === 'copy' && (!canCopy || dirty))) return
     if (command === 'save' && (!canEdit || !validateInput())) return
-    if (command === 'submit' && (!canSubmit || !preview.ready || preview.version !== confirm?.approvalVersion)) return
+    if (command === 'submit' && (!canSubmit || channelLookupBlocked || !preview.ready || preview.version !== confirm?.approvalVersion)) return
     if ((command === 'delete' && !canEdit) || (command === 'withdraw' && !canWithdraw)) return
     const baseVersion = inputVersion.current ?? project.version
     let version = baseVersion
@@ -237,6 +241,9 @@ export default function BidDesk({
       } else if (isConflictError(error)) {
         setConflict({ version, saved, reloadFailed: false })
       } else {
+        if ((command === 'save' || command === 'submit') && draft?.partners.length && (isHttpStatus(error, 400) || isForbiddenError(error))) {
+          channels.retry()
+        }
         const prefix = saved ? text('报价已保存，提交审批未完成。', 'Quote saved. Submission not confirmed. ') : ''
         setFailure(prefix + failureMessage(error))
       }
@@ -312,7 +319,7 @@ export default function BidDesk({
               {dirty && <Badge size="lg" color="orange">{text('未保存', 'Unsaved')}</Badge>}
               {quote && <QuoteShortcuts />}
             </WorkspaceToolbar>
-            {quote && draft && report ? <BidSheet key={sheetKey} project={project} quote={quote} draft={draft} report={report}
+            {quote && draft && report ? <BidSheet key={sheetKey} project={project} quote={quote} draft={draft} report={report} channels={channels}
               attempted={attempted} change={canEdit ? updateDraft : undefined}
               onImport={canEdit && !conflict ? () => setImporting(true) : undefined} />
               : <Empty appearance="panel" title={text('未找到指定报价单', 'Quote not found')} />}
@@ -343,10 +350,10 @@ export default function BidDesk({
                 onClick={() => confirmLeave(() => { resetInput(); setSheetKey(value => value + 1) })}>{text('撤销更改', 'Discard changes')}</Button>}
               <Button type="button"
                 leftSection={<Icon path={mdiContentSaveOutline} size={0.85} aria-hidden />}
-                disabled={Boolean(conflict)} loading={busy === 'save'}
+                disabled={Boolean(conflict) || channelLookupBlocked} loading={busy === 'save'}
                 onClick={() => { void run('save') }}>{saveLabel}</Button>
               {canSubmit && <Button type="button" variant="default" aria-haspopup="dialog" onClick={() => ask('submit')}
-                loading={busy === 'submit'} disabled={!preview.ready || Boolean(conflict)}>{submitLabel}</Button>}
+                loading={busy === 'submit'} disabled={!preview.ready || Boolean(conflict) || channelLookupBlocked}>{submitLabel}</Button>}
             </Group>
           </Group>}
         </>}
@@ -361,19 +368,20 @@ export default function BidDesk({
         }} />}
       {confirm && quote && <BidConfirmation command={confirm.command} quote={quote} draftTotal={report?.total}
         route={preview.version === confirm.approvalVersion && preview.ready ? preview.chain.route?.name : undefined}
+        invalidQuote={!report?.input || channelLookupBlocked}
         dirty={dirty} busy={Boolean(busy)} cancel={() => setConfirm(null)} proceed={() => { void run(confirm.command) }} />}
     </div>
   )
 }
 
-function BidConfirmation({ command, quote, draftTotal, route, dirty, busy, cancel, proceed }: {
-  command: Confirmation; quote: ProjectQuote; draftTotal?: number | null; route?: string
+function BidConfirmation({ command, quote, draftTotal, route, invalidQuote, dirty, busy, cancel, proceed }: {
+  command: Confirmation; quote: ProjectQuote; draftTotal?: number | null; route?: string; invalidQuote: boolean
   dirty: boolean; busy: boolean; cancel: () => void; proceed: () => void
 }) {
   const text = useBilingualText()
   const submit = command === 'submit'
   const deleting = command === 'delete'
-  const stale = submit && !route
+  const stale = submit && (!route || invalidQuote)
   const title = submit ? text('提交报价审批？', 'Submit for approval?')
     : deleting ? text('删除报价单？', 'Delete quote?') : text('撤回报价单？', 'Withdraw quote?')
   const label = submit ? text('确认提交', 'Confirm submission')
@@ -391,7 +399,9 @@ function BidConfirmation({ command, quote, draftTotal, route, dirty, busy, cance
     onClose={() => { if (!busy) cancel() }} title={title}>
     <Stack gap="md">
       <Text fw={600}>{quote.code} · {formatMoney(submit ? draftTotal ?? quote.total : quote.total)}</Text>
-      {stale ? <Alert color="orange" role="alert">{text('审批路线已失效，请取消并核对最新预览。', 'Cancel and check the latest approval preview.')}</Alert>
+      {stale ? <Alert color="orange" role="alert">{invalidQuote
+        ? text('请取消并核对合同链中的渠道。', 'Cancel and check the selected resellers.')
+        : text('审批路线已失效，请取消并核对最新预览。', 'Cancel and check the latest approval preview.')}</Alert>
         : <Text size="sm" className={styles.prose}>{description}</Text>}
       {!submit && dirty && <Text size="sm" c="red">{text('未保存的修改将丢失。', 'Unsaved changes will be lost.')}</Text>}
       <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={cancel} cancelDisabled={busy}

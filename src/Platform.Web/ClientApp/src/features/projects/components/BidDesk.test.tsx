@@ -66,16 +66,24 @@ describe('独立报价单', () => {
   })
 
   it('合同链从我司出货开始，逐行增加渠道，末行签约，所有层级独立选分工和单选中标方', () => {
-    const single = render()
+    const actor = { ...meta, canReadChannels: true }
+    const visible = { ...project, channels: [] }
+    const single = render(draft, actor, visible)
     expect(single).toContain('新增渠道')
     expect(single).not.toMatch(/下游渠道层数|渠道贡献|签约方|采购金额|与客户签约/)
-    const multi = { ...draft, partners: ['甲', '乙', '丙'].map(name => ({ name, amount: 300, roles: ['商务推进', '售后维保'] })), winningTier: 2 }
-    const html = render(multi)
+    const multi = { ...draft, partners: ['甲', '乙', '丙'].map((name, i) => ({ channelId: String(i), name, amount: 300, roles: ['商务推进', '售后维保'] })), winningTier: 2 }
+    const html = render(multi, actor, visible)
+    expect(html).toContain('搜索并选择渠道')
+    expect(html).toContain('aria-label="二级渠道 · 渠道"')
     expect(html).toContain('签约层级')
     for (const tier of ['我司出货', '二级渠道', '三级渠道', '与客户签约']) {
       for (const field of ['中标方', '角色分工', '成交金额', '毛利金额', '毛利率']) expect(html).toContain(`aria-label="${tier} · ${field}"`)
     }
-    const readonly = render(multi, { ...meta, userId: 'other' })
+    const masked = render(multi)
+    expect(masked).toContain('无查看权限')
+    expect(masked).not.toMatch(/新增渠道|删除第 1 家渠道|搜索并选择渠道|>丙</)
+    const readonly = render(multi, { ...actor, userId: 'other' }, visible)
+    expect(readonly).toContain('>丙<')
     expect(readonly).not.toMatch(/新增渠道|删除第 1 家渠道|aria-label="三级渠道 · 毛利率"/)
     expect(readonly).toContain('商务推进、售后维保')
     expect(readonly.match(/>中标</g)).toHaveLength(1)

@@ -1,4 +1,4 @@
-import type { QuotePartner } from '../api/projectApi'
+import type { QuotePartner, QuotePartnerInput } from '../api/projectApi'
 import type { BidDraft } from './bidDraft'
 import { computeGrossProfit, saleByMargin, saleByProfit } from './quoteMath'
 import { decimal, defaultPricing } from './quotePricing'
@@ -71,22 +71,25 @@ function validRoles(roles: string[]) {
   return roles.every(role => Object.hasOwn(chainRoles, role)) && new Set(roles).size === roles.length
 }
 
-export function contractChain(draft: ChainDraft, total: number | null, text: Text) {
+export function contractChain(draft: ChainDraft, total: number | null, text: Text, available?: ReadonlySet<string>) {
   const { companyRoles, winningTier } = draft
-  const names = new Set<string>()
-  const partners: QuotePartner[] = []
+  const selected = new Set<string>()
+  const partners: QuotePartnerInput[] = []
   let purchase = total
-  const chain = draft.partners.map(({ name, amount, roles, issue }) => {
-    const errors: Partial<Record<keyof QuotePartner, string>> = {}
-    const normalized = name.trim().toLowerCase()
-    if (!normalized || name.length > 200) errors.name = text('请填写渠道名称，最多 200 字', 'Enter a name, up to 200 characters.')
-    else if (names.has(normalized)) errors.name = text('渠道名称重复', 'Duplicate channel.')
-    names.add(normalized)
+  const chain = draft.partners.map(({ channelId, name, amount, roles, issue }) => {
+    const errors: Partial<Record<keyof QuotePartnerInput, string>> = {}
+    // Masked references remain in their original slots. A newly added, unselected row has an empty ID.
+    if (available || channelId !== null || name !== null) {
+      if (!channelId) errors.channelId = text('请选择渠道', 'Select a reseller.')
+      else if (selected.has(channelId)) errors.channelId = text('渠道不能重复', 'Reseller already selected.')
+      else if (available && !available.has(channelId)) errors.channelId = text('渠道已失效，请重新选择或移除此行', 'Reselect the reseller or remove this row.')
+      if (channelId) selected.add(channelId)
+    }
     if (!roles.length || !validRoles(roles)) errors.roles = text('请选择角色分工', 'Select at least one role.')
     const value = decimal(amount, 2)
     const sale = !issue && validAmount(value) ? value : null
     if (sale === null) errors.amount = issue ? dealError(issue, text) : text('请填写有效的成交金额', 'Enter a valid sale amount.')
-    else partners.push({ name: name.trim(), amount: sale, roles })
+    else partners.push({ channelId, amount: sale, roles })
     const row = { errors, purchase, sale, profit: sale !== null && purchase !== null ? computeGrossProfit(sale, purchase) : null }
     purchase = sale
     return row
