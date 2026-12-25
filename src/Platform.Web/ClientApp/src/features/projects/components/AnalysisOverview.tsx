@@ -70,7 +70,7 @@ function AnalysisRings({ goals }: { goals: AnalysisKey[] }) {
 export function AnalysisOverview({ goals, project, meta }: { goals: AnalysisKey[]; project: ProjectDetail; meta: ProjectMetadata }) {
   const text = useBilingualText()
   const stageText = useStageText()
-  const { statuses } = useProjectLabels()
+  const { statusLabel } = useProjectLabels()
   const { approved, latestSaved } = projectQuotes(project.content.quotes)
   const products = Array.from(new Set((approved ?? latestSaved)?.lines.map(line => line.product.trim()).filter(Boolean)))
   return <Stack gap="sm">
@@ -79,7 +79,7 @@ export function AnalysisOverview({ goals, project, meta }: { goals: AnalysisKey[
       <div>{text('客户：', 'Customer: ')}<strong>{project.customerName}</strong></div>
       <div>{meta.canReadChannels && project.channels ? <>{text('渠道：', 'Channels: ')}<strong>{project.channels.map(c => c.fullName).join(text('、', ', ')) || '—'}</strong></> :
         <>{text('负责销售：', 'Owner: ')}<strong>{project.ownerName}</strong></>}</div>
-      <Badge color={project.projectStatus === 'highRisk' ? 'red' : 'orange'} size="lg">{statuses[project.projectStatus]}</Badge>
+      <Badge color={project.projectStatus === 'highRisk' ? 'red' : 'orange'} size="lg">{statusLabel(project)}</Badge>
       <div>{text('预算或资金情况：', 'Budget / funding: ')}<strong>{project.content.budget || '—'}</strong></div>
       <div>{text('商机金额：', 'Opportunity: ')}<strong>{formatMoney(project.opportunityAmount)}</strong></div>
       <Badge size="lg">{stageText(getStageName(meta.stages, project.stage, text('已完结', 'Closed')))}</Badge>

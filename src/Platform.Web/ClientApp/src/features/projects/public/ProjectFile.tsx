@@ -21,6 +21,7 @@ import BidDesk from '../components/BidDesk'
 import type { BidListPosition } from '../components/BidList'
 import ProjectAnalysis from '../components/ProjectAnalysis'
 import ProjectEntry from '../components/ProjectEntry'
+import { ProjectName } from '../components/ProjectName'
 import { AddFollowUp, FollowUpList } from '../components/ProjectFollowUps'
 import ProjectJourney from '../components/ProjectJourney'
 import { useProjectLabels, useProjectResults } from '../model/projectLabels'
@@ -66,7 +67,7 @@ function ProjectFacts({ project, canReadChannels }: { project: ProjectDetail; ca
   const text = useBilingualText()
   const separator = text('、', ', ')
   const channels = canReadChannels && project.channels?.map(({ fullName }) => fullName).join(separator)
-  const { statuses, types } = useProjectLabels()
+  const { statusLabel, types } = useProjectLabels()
   function fact(icon: string, label: string, value: string, className?: string) {
     return <div className={className}>
       <dt><Icon path={icon} size={0.72} aria-hidden />{label}</dt>
@@ -79,7 +80,7 @@ function ProjectFacts({ project, canReadChannels }: { project: ProjectDetail; ca
       {fact(mdiOfficeBuildingOutline, text('客户', 'Customer'), project.customerName)}
       {fact(mdiCardAccountDetailsOutline, text('联系人', 'Contacts'), project.contacts.map(({ name }) => name).join(separator))}
       {fact(mdiAccountTieOutline, text('负责销售', 'Sales owner'), project.ownerName)}
-      {fact(mdiFlagOutline, text('项目状态', 'Project status'), statuses[project.projectStatus])}
+      {fact(mdiFlagOutline, text('项目状态', 'Project status'), statusLabel(project))}
       {fact(mdiTagOutline, text('项目类型', 'Project type'), types[project.projectType])}
       {fact(mdiCashMultiple, text('商机金额（元）', 'Opportunity amount (CNY)'), formatMoney(project.opportunityAmount), css.amount)}
       {fact(mdiCalendarClockOutline, text('预签时间', 'Expected signing date'), project.expectedSigningDate)}
@@ -211,7 +212,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   </>
   return <Stack gap="md" className={css.file}>
     <IconTabs aria-label={text('项目详情', 'Project details')} tabs={tabs} active={active}
-      aside={<div className={css.heading}>{returned}<Title order={1}>{project.name}</Title></div>}
+      aside={<div className={css.heading}>{returned}<Title order={1}><ProjectName project={project} /></Title></div>}
       onTabChange={(_, key) => { if (view !== key) changeView(key) }}>
       {view !== 'analysis' && <WorkspaceToolbar className={css.summary} actions={projectActions}>
         <ProjectFacts project={project} canReadChannels={meta.canReadChannels} />

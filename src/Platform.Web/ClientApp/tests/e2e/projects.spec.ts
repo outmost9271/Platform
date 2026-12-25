@@ -67,7 +67,7 @@ async function setup(page: Page, stage = 1) {
   }
   const project: ProjectDetail = {
     id: projectId, code: 'XM123456789ABC', name: '回归验证项目', stage, result: 'open', opportunityAmount: 100,
-    projectStatus: 'sprint', projectType: 'initialContact', expectedSigningDate: date,
+    projectStatus: 'sprint', isImportant: false, isLowRisk: false, projectType: 'initialContact', expectedSigningDate: date,
     stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: stage === 1 ? ['initialContact', 'under100k', 'renewal'] : ['initialContact'],
     createdAt: Date.parse(`${date}T02:00:00Z`), updatedAt: Date.parse(`${date}T02:00:00Z`), ownerId, ownerName: '王晓', customerId,
     customerName: '回归验证客户', contacts: [{ id: 'contact', name: '客户代表' }], channels: [], completedDate: null,
@@ -223,7 +223,8 @@ test('team-filters', { tag: '@项目阶段按团队统计，筛选和分页在�
 })
 
 test('project-views', { tag: '@旧看板地址显示项目列表，列表与分组看板切换保留筛选' }, async ({ page }) => {
-  await setup(page)
+  const { project } = await setup(page)
+  project.isImportant = true
   const metrics = { count: 1, opportunityAmount: 100, openAmount: 100, contractAmount: 0, highRisk: 0, overdue: 0, unfollowed: 0, pending: 0 }
   const summaries: URLSearchParams[] = []
   await page.route(url => url.pathname === `${api}/board`, route => {
@@ -234,14 +235,14 @@ test('project-views', { tag: '@旧看板地址显示项目列表，列表与分�
   await page.goto('/projects?view=board')
   const list = page.getByRole('list', { name: '项目列表' })
   const removed = page.getByRole('button', { name: '项目看板', exact: true })
-  await expect(list).toBeVisible()
+  await expect(list.getByRole('img', { name: '重要项目' })).toBeVisible()
   await expect(removed).toHaveCount(0)
   await expect(page).not.toHaveTitle(/项目看板/)
   expect(summaries).toHaveLength(0)
   await page.getByRole('button', { name: /需求识别.*1/ }).click()
   await page.getByRole('button', { name: '分组看板', exact: true }).click()
   await expect(page).toHaveURL('/projects?view=grouped')
-  await expect(page.getByRole('region', { name: '冲刺项目' })).toBeVisible()
+  await expect(page.getByRole('region', { name: '冲刺项目' }).getByRole('img', { name: '重要项目' })).toBeVisible()
   await expect(removed).toHaveCount(0)
   expect(summaries[0].get('stage')).toBe('1')
   expect(summaries[0].has('page')).toBe(false)
@@ -399,7 +400,18 @@ test('create-project', { tag: '@建档搜索并多选联系人和客户渠道，
     await expect(form.getByText(message)).toBeVisible()
   }
   expect(writes).toHaveLength(0)
+  const important = form.getByRole('switch', { name: '重要项目' })
+  const lowRisk = form.getByRole('switch', { name: '低风险' })
+  await expect(important).not.toBeChecked()
+  await expect(lowRisk).toHaveCount(0)
+  await important.press('Space')
+  await select('项目状态', '冲刺')
+  await expect(lowRisk).not.toBeChecked()
+  await lowRisk.press('Space')
+  await expect(lowRisk).toBeChecked()
   await select('项目状态', '必签')
+  await expect(lowRisk).toHaveCount(0)
+  await expect(important).toBeChecked()
   await select('项目类型', '10W以下')
   await form.getByRole('button', { name: /预签时间/ }).click()
   await page.getByRole('button', { name: date, exact: true }).click()
@@ -417,8 +429,9 @@ test('create-project', { tag: '@建档搜索并多选联系人和客户渠道，
   await expect(page.getByRole('heading', { name: '需求识别' })).toBeVisible()
   expect(writes).toEqual([{ action: '', input: {
     name: project.name, customerId, contactIds: ['engineer', 'contact'], channelIds: ['east', 'west'], ownerId: 'other', opportunityAmount: 128,
-    projectStatus: 'committed', projectType: 'under100k', expectedSigningDate: date,
+    projectStatus: 'committed', isImportant: true, isLowRisk: false, projectType: 'under100k', expectedSigningDate: date,
   } }])
+  await expect(page.getByRole('heading', { level: 1 }).getByRole('img', { name: '重要项目' })).toBeVisible()
   const timeline = page.getByRole('navigation', { name: '项目阶段' })
   await expect(timeline.getByRole('button')).toHaveCount(3)
   await expect(timeline.getByRole('button', { name: /^2\s*引导采购/ })).toBeDisabled()
@@ -433,6 +446,27 @@ test('create-project', { tag: '@建档搜索并多选联系人和客户渠道，
   await refreshWithSavedQuote(page, project)
   await expect(timeline.getByRole('checkbox', { name: '客户需求明确' })).toBeEnabled()
   await expect(page.getByLabel('预算或资金情况')).toHaveValue('')
+})
+
+test('project-flags', { tag: '@编辑冲刺项目回显低风险和重要星标，取消后保存并移除星标' }, async ({ page }) => {
+  const { project, writes } = await setup(page)
+  project.isImportant = true
+  project.isLowRisk = true
+  await page.goto(`/projects/${projectId}`)
+  const facts = page.getByLabel('项目基本信息')
+  await expect(facts).toContainText('冲刺 · 低风险')
+  await page.getByRole('button', { name: '编辑项目资料' }).click()
+  const form = page.getByRole('dialog', { name: '编辑项目资料' })
+  for (const name of ['重要项目', '低风险']) {
+    const flag = form.getByRole('switch', { name })
+    await expect(flag).toBeChecked()
+    await flag.press('Space')
+  }
+  await form.getByRole('button', { name: '保存修改' }).click()
+  await expect(form).toHaveCount(0)
+  expect(writes).toMatchObject([{ action: `/${projectId}/basic`, input: { input: { isImportant: false, isLowRisk: false } } }])
+  await expect(page.getByRole('img', { name: '重要项目' })).toHaveCount(0)
+  await expect(facts).not.toContainText('低风险')
 })
 
 test('edit-links', { tag: '@编辑回显并可逐个移除、全部清空，联系人至少一位，渠道可提交空数组' }, async ({ page }) => {

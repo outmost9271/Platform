@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changeOutcome, chooseCustomer, initialIdentity, projectChoices, projectInput, projectQuotes, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback, validSignedAmount } from './workflow'
+import { changeOutcome, chooseCustomer, chooseProjectStatus, initialIdentity, projectChoices, projectInput, projectQuotes, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback, validSignedAmount } from './workflow'
 import { emptyFilters, filterErrors, projectPeriods, projectQuery, selectStage } from './projectFilters'
 import type { ProjectDetail, ProjectMetadata, ProjectQuote } from '../api/projectApi'
 
@@ -17,7 +17,7 @@ const project: ProjectDetail = {
   id: 'p', version: 3, name: '项目', code: 'P', stage: 1, result: 'open', customerId: 'client', customerName: '客户',
   contacts: [{ id: 'second', name: '李工' }, { id: 'first', name: '周工' }],
   channels: [{ id: 'west', fullName: '西岭科技' }, { id: 'east', fullName: '东海信息' }],
-  ownerId: 'me', ownerName: '我', opportunityAmount: 123,
+  ownerId: 'me', ownerName: '我', opportunityAmount: 123, isImportant: false, isLowRisk: false,
   projectStatus: 'sprint', projectType: 'renewal', expectedSigningDate: '2027-04-01',
   stagePath: [1, 4, 6], allowedProjectTypes: ['initialContact', 'under100k', 'renewal'],
   createdAt: 0, updatedAt: 0, completedDate: null, stageReady: false, canComplete: false,
@@ -46,7 +46,7 @@ describe('项目建档与阶段边界', () => {
     const blank = initialIdentity(meta)
     expect(blank).toEqual({
       name: '', customerId: '', contacts: [], channels: [], ownerId: 'me',
-      projectStatus: null, projectType: null, expectedSigningDate: null, opportunityAmount: '',
+      projectStatus: null, projectType: null, expectedSigningDate: null, opportunityAmount: '', isImportant: false, isLowRisk: false,
     })
     expect(projectInput(blank, true)).toBeNull()
   })
@@ -55,7 +55,18 @@ describe('项目建档与阶段边界', () => {
     const draft = { ...initialIdentity(meta), name: '新项目', customerId: 'client', opportunityAmount: '1', ...selection }
     expect(projectInput(draft, true)).toBeNull()
     expect(projectInput({ ...draft, contacts: [project.contacts[0]] }, true))
-      .toEqual({ name: '新项目', ownerId: 'me', customerId: 'client', contactIds: ['second'], channelIds: [], opportunityAmount: 1, ...selection })
+      .toEqual({ name: '新项目', ownerId: 'me', customerId: 'client', contactIds: ['second'], channelIds: [],
+        opportunityAmount: 1, isImportant: false, isLowRisk: false, ...selection })
+  })
+  it('冲刺项目回显两个标记，切换状态只清除低风险，切回冲刺不恢复', () => {
+    const draft = initialIdentity(meta, { ...project, isImportant: true, isLowRisk: true })
+    expect(projectInput(draft, true)).toMatchObject({ isImportant: true, isLowRisk: true })
+    expect(projectInput({ ...draft, isImportant: false }, true)).toMatchObject({ isImportant: false, isLowRisk: true })
+    for (const status of ['committed', 'highRisk'] as const) {
+      const changed = chooseProjectStatus(draft, status)
+      expect(projectInput(changed, true)).toMatchObject({ projectStatus: status, isImportant: true, isLowRisk: false })
+      expect(chooseProjectStatus(changed, 'sprint').isLowRisk).toBe(false)
+    }
   })
   it('管理员编辑他人的项目时保留原负责销售', () => {
     const draft = initialIdentity({ ...meta, isAdmin: true }, { ...project, ownerId: 'other' })
@@ -96,6 +107,7 @@ describe('项目建档与阶段边界', () => {
     expect(projectInput(draft, true)).toEqual({
       name: project.name, customerId: 'client', contactIds: ['second', 'first'], channelIds: ['west', 'east'], ownerId: 'me',
       opportunityAmount: 123, projectStatus: 'sprint', projectType: 'renewal', expectedSigningDate: '2027-04-01',
+      isImportant: false, isLowRisk: false,
     })
     expect(projectInput({ ...draft, channels: [] }, true)?.channelIds).toEqual([])
   })

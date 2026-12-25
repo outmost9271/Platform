@@ -18,6 +18,7 @@ import { leadingSigningMonths, selectSigningMonth, type ProjectBoardData, type P
 import type { ProjectFilters } from '../model/projectFilters'
 import { useProjectLabels, useProjectResults } from '../model/projectLabels'
 import { projectResultColors } from '../public/customerRecords'
+import { ProjectName } from './ProjectName'
 import css from './GroupedBoard.module.css'
 
 interface Props {
@@ -132,7 +133,7 @@ function Lane({ lane, metrics, steps, link, today, expanded, toggle, detailed }:
             return <li key={item.id}>
               <Link to={`/projects/${encodeURIComponent(item.id)}`} {...link} className={`${css.row} ${css.record}`}>
                 <div>
-                  <Text data-record-title size="sm" truncate title={item.name}>{item.name}</Text>
+                  <Text data-record-title size="sm" truncate title={item.name}><ProjectName project={item} /></Text>
                   <Text size="xs" c="dimmed" truncate title={detailed ? item.customerName : undefined}>
                     {detailed ? item.customerName : `${item.ownerName} · ${stage}`}
                   </Text>

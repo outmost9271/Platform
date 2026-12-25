@@ -19,6 +19,7 @@ import { useProjectLanes, type GroupedPosition } from '../hooks/useProjectLanes'
 import type { ProjectBoardData } from '../model/projectBoard'
 import { getStageName, useProjectLabels, useProjectResults, useStageText } from '../model/projectLabels'
 import ProjectEntry from '../components/ProjectEntry'
+import { ProjectName } from '../components/ProjectName'
 import { emptyFilters, projectQuery, selectStage, type ProjectFilters } from '../model/projectFilters'
 import { formatDateTime } from '@Shared/utils/businessDate'
 import { isResourceUnavailable } from '@Shared/api/httpError'
@@ -146,7 +147,7 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
         {list.data?.items.map((item) => <li key={item.id}>
           <Link className={`${css.line} ${css.record}`} to={`/projects/${encodeURIComponent(item.id)}`} {...list.link}>
             <div>
-              <Text data-record-title size="sm" fw={600} lineClamp={2} title={item.name}>{item.name}</Text>
+              <Text data-record-title size="sm" fw={600} lineClamp={2} title={item.name}><ProjectName project={item} /></Text>
               <Text size="xs" c="dimmed"><span className={css.code}>{item.code}</span>
                 {item.analysisCount > 0 && text(` · 分析存档 ${item.analysisCount} 次`, ` · ${item.analysisCount} archived`)}
               </Text>

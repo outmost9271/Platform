@@ -25,7 +25,8 @@ async function setup(page: Page, reviewer = false) {
   const steps = [{ label: '初审', userId: 'reviewer' }, { label: '复核', userId: 'sales' }]
   const project: ProjectDetail = {
     ...base, id, code: 'XM001', name: projectName, stage: 4, result: 'open', createdAt: timestamp, updatedAt: timestamp,
-    opportunityAmount: 9999999999, projectStatus: 'highRisk', projectType: 'initialContact', expectedSigningDate: date,
+    opportunityAmount: 9999999999, projectStatus: 'highRisk', isImportant: false, isLowRisk: false,
+    projectType: 'initialContact', expectedSigningDate: date,
     stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: ['initialContact'],
     contacts: [{ id: 'contact', name: '联系人' }], channels: [],
     completedDate: null, version: 1, stageReady: false, canComplete: false,
