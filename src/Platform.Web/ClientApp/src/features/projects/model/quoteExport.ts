@@ -1,10 +1,13 @@
 import type { ContractRow, ProjectQuote, QuoteLine } from '../api/projectApi'
 import type { BidReport } from './bidDraft'
+import type { QuoteImport } from './quoteWorkbook'
 
 export const quoteFilename = '05_合同产品清单.xlsx'
+export const columnWidths = [8, 34, 34, 12, 12, 16, 16, 16, 45]
 export const quoteHeadings = ['项目', '名称', '产品说明', '数量', '单位', '单价（元）', '小计（元）', '适用税率（%）', '备注']
 export type SalesRow = ContractRow & { unitPrice?: number; amount?: number }
 export interface ExternalQuote {
+  hasLayout: boolean
   rows: SalesRow[]
   total: number
 }
@@ -48,7 +51,30 @@ export function externalQuote(quote: ProjectQuote, draft?: BidReport): ExternalQ
     cents += Math.round(amount * 100)
   }
   if (index !== lines.length || cents !== Math.round(total * 100)) return null
-  return { rows, total }
+  return { rows, total, hasLayout: !!data.contractRows }
+}
+
+// Recover the original non-price rows for older quotes without reimporting cost or resetting any edits.
+// Never match by row count alone: a misplaced price can be more damaging than a failed export.
+export function applyContractLayout(quote: ExternalQuote, source: QuoteImport): ExternalQuote | null {
+  const prices: Pick<SalesRow, 'unitPrice' | 'amount'>[] = []
+  let product = '', group = 0
+  for (const row of quote.rows) {
+    if (row.kind === 'group') {
+      product = row.name.trim()
+      group++
+    }
+    if (row.kind !== 'item') continue
+    const item = source.lines[prices.length]
+    if (!item || item.groupKey !== group || item.product !== product || item.name !== row.name.trim() ||
+        item.specification !== row.specification.trim() || item.unit !== row.unit.trim() || Number(item.quantity) !== Number(row.quantity) ||
+        item.taxRate !== row.taxRate.trim()) return null
+    prices.push({ unitPrice: row.unitPrice, amount: row.amount })
+  }
+  if (prices.length !== source.lines.length) return null
+  let index = 0
+  const rows = source.contractRows.map(row => row.kind === 'item' ? { ...row, ...prices[index++] } : row)
+  return { rows, total: quote.total, hasLayout: true }
 }
 
 // Cached display for viewers that do not evaluate the template's Chinese currency formula.

@@ -4,7 +4,7 @@ import { read, utils, write } from 'xlsx'
 import type { ProjectQuote } from '../api/projectApi'
 import { draftFromSheet, validateSheet } from './bidDraft'
 import { exportQuoteWorkbook, templateUrl } from './exportQuoteWorkbook'
-import { capitalAmount, externalQuote, quoteFilename, quoteHeadings, type ExternalQuote } from './quoteExport'
+import { applyContractLayout, capitalAmount, columnWidths, externalQuote, quoteFilename, quoteHeadings, type ExternalQuote } from './quoteExport'
 import { defaultPricing, replaceProducts } from './quotePricing'
 import { parseQuoteWorkbook } from './quoteWorkbook'
 
@@ -52,7 +52,8 @@ describe('按合同产品清单原版式导出', () => {
     expect(quoteFilename).toBe('05_合同产品清单.xlsx')
     const sheet = workbook(output)
     expect(sheet['!ref']).toBe('A1:I8')
-    expect(sheet['!cols']?.map(col => col.width)).toEqual([8, 34, 34, 12, 12, 16, 16, 16, 45])
+    expect(sheet['!cols']?.map(col => col.width)).toEqual(columnWidths)
+    expect(columnWidths).toEqual([8, 34, 34, 12, 12, 16, 16, 16, 45])
     expect(sheet['!rows']?.[2].hpt).toBe(60)
     expect(sheet['!rows']?.[3].hpt).toBe(30)
     expect(sheet['!merges']?.map(merge => utils.encode_range(merge))).toEqual(['B2:H2', 'B4:E4', 'B5:E5', 'B6:E6', 'A7:H7', 'A8:H8'])
@@ -66,6 +67,27 @@ describe('按合同产品清单原版式导出', () => {
     expect(sheet.A7.v).toBe('总价：叁佰柒拾伍圆整')
     expect(sheet.A8.v).toBe('小写合计： ￥375.00')
     expect(parseQuoteWorkbook(new Uint8Array(exportQuoteWorkbook(output, template)), text).total).toBe(375)
+  })
+
+  it('旧单只恢复原表的非价格内容，保留销售价、服务说明、备注和合并区域，不接受顺序或数量不匹配的清单', () => {
+    const draft = imported()
+    const report = validateSheet(draft, text)
+    const saved = { ...quote, lines: report.input!.lines, total: report.total! }
+    const legacy = externalQuote(saved)!
+    const original = externalQuote({ ...saved, contractRows: draft.contractRows })!
+    const source = parseQuoteWorkbook(new Uint8Array(exportQuoteWorkbook(original, template)), text)
+    source.lines[0].costPrice = '0.01'
+    expect(legacy.hasLayout).toBe(false)
+    expect(original.hasLayout).toBe(true)
+    const restored = applyContractLayout(legacy, source)!
+    expect(restored).toEqual(original)
+    expect(exportQuoteWorkbook(restored, template)).toEqual(exportQuoteWorkbook(original, template))
+    expect(legacy.rows).toHaveLength(3)
+    expect(applyContractLayout(legacy, { ...source, lines: source.lines.toReversed() })).toBeNull()
+    for (const patch of [{ product: '另一组' }, { quantity: '5' }, { unit: '项' }, { taxRate: '6%' }, { specification: '其他规格' }]) {
+      const lines = source.lines.with(0, { ...source.lines[0], ...patch })
+      expect(applyContractLayout(legacy, { ...source, lines })).toBeNull()
+    }
   })
 
   it('只改销售单价不丢版式，手动增删物料后不沿用错位行号', () => {

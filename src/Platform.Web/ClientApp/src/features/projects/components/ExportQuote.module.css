@@ -1,0 +1,38 @@
+/* This area represents the paper workbook, including on dark workspaces. */
+.paper {
+  overflow: auto;
+  max-block-size: 54vh;
+  color-scheme: light;
+}
+
+.paper table.sheet {
+  border-collapse: collapse;
+  background: #fff;
+  color: #000;
+  font: 10pt/1.1 SimSun, '宋体', 'Noto Serif CJK SC', serif;
+  min-inline-size: 75rem;
+
+  & > :is(thead, tbody, tfoot) > tr {
+    background: #fff;
+    height: 15pt;
+    color: inherit;
+  }
+
+  & > :is(thead, tbody, tfoot) > tr > :is(th, td) {
+    padding: 0 2px;
+    background: #fff;
+    color: #000;
+    font: inherit;
+    text-align: left;
+    vertical-align: middle;
+    border: 1px solid #000;
+    border-radius: 0;
+    white-space: pre;
+    overflow: hidden;
+  }
+
+  & > thead > tr > th { text-align: center; font-weight: 700; }
+  & > tbody > tr[data-kind='group'] > td { font-weight: 700; }
+  & > tbody > tr > td[data-money] { text-align: right; }
+  & > tbody > tr > td:is(:last-child, [colspan='4']) { white-space: pre-wrap; overflow-wrap: anywhere; }
+}

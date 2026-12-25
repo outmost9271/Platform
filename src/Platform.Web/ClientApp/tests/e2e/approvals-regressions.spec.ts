@@ -423,6 +423,27 @@ test('export-quote', { tag: '@按原九列清单导出我司含税报价，保�
   await expect(dialog).toContainText('05_合同产品清单.xlsx')
   await expect(dialog).not.toContainText('报价对象')
   await expect(dialog).toContainText('包含未保存的修改')
+  const original = (quantity: number) => {
+    const sheet = utils.aoa_to_sheet([
+      ['项目', '名称', '产品说明', '数量', '单位', '单价（元）', '小计（元）', '适用税率（%）', '备注'],
+      ['1', line.product], ['1.1', line.name, line.specification, quantity, line.unit, 50, 50 * quantity, line.taxRate, '原有备注'],
+      ['1.2', '原清单服务说明'],
+    ])
+    sheet['!merges'] = ['B2:H2', 'B4:E4'].map(ref => utils.decode_range(ref))
+    sheet['!rows'] = [{}, {}, { hpt: 60 }, { hpt: 30 }]
+    return { name: '05_合同产品清单.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: write(utils.book_new(sheet, '合同模板清单导出'), { type: 'buffer', bookType: 'xlsx' }) }
+  }
+  const input = dialog.locator('input[type=file]')
+  await input.setInputFiles(original(2))
+  await expect(dialog.getByRole('alert')).toContainText('不一致')
+  await expect(dialog.getByRole('button', { name: '下载 Excel' })).toBeDisabled()
+  await input.setInputFiles(original(1))
+  const table = dialog.getByRole('table')
+  await expect(table.getByText('原清单服务说明')).toHaveAttribute('colspan', '4')
+  await expect(table.getByText('原有备注')).toBeVisible()
+  await expect(table.locator('tbody tr').nth(1)).toHaveCSS('height', '80px')
+  await expect(table.locator('tbody tr').nth(1).getByRole('cell').nth(5)).toHaveText('135.51')
   const pending = page.waitForEvent('download')
   await dialog.getByRole('button', { name: '下载 Excel' }).click()
   const download = await pending
@@ -435,7 +456,9 @@ test('export-quote', { tag: '@按原九列清单导出我司含税报价，保�
   expect(sheet.I1.v).toBe('备注')
   expect(sheet.F3.v).toBe(135.51)
   expect(sheet.G3.v).toBe(135.51)
-  expect(sheet.A5.v).toBe('小写合计： ￥135.51')
+  expect(sheet.I3.v).toBe('原有备注')
+  expect(sheet.B4.v).toBe('原清单服务说明')
+  expect(sheet.A6.v).toBe('小写合计： ￥135.51')
   expect(JSON.stringify(utils.sheet_to_json(sheet, { header: 1 }))).not.toMatch(/渠道甲|渠道乙|采购成本|折扣|毛利|过单垫资/)
   await expect(dialog).toHaveCount(0)
   await expect(price).toHaveValue('135.51')
