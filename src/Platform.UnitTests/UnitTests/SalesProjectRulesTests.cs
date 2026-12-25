@@ -479,6 +479,23 @@ public sealed class SalesProjectRulesTests
     }
 
     [Fact]
+    public void BasicEditsReplaceProjectFlagsIndependently()
+    {
+        var input = new SalesProjectInput("项目", Guid.NewGuid(), [Guid.NewGuid()], Guid.NewGuid(), 1,
+            "sprint", "initialContact", new DateOnly(2027, 3, 12));
+        var project = new SalesProject();
+        (input with { IsImportant = true }).Apply(project, ["张工"], null);
+        Assert.True(project.IsImportant);
+        Assert.False(project.IsLowRisk);
+        (input with { IsLowRisk = true }).Apply(project, ["张工"], null);
+        Assert.False(project.IsImportant);
+        Assert.True(project.IsLowRisk);
+        input.Apply(project, ["张工"], null);
+        Assert.False(project.IsImportant);
+        Assert.False(project.IsLowRisk);
+    }
+
+    [Fact]
     public void EditingContactsPreservesHiddenChannelsUntilExplicitlyCleared()
     {
         var input = new SalesProjectInput("项目", Guid.NewGuid(), [Guid.NewGuid(), Guid.NewGuid()], Guid.NewGuid(), 1,

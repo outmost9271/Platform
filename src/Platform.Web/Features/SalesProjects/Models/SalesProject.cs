@@ -27,6 +27,8 @@ public sealed class SalesProject
     public int Stage { get; set; } = 1;
     [MaxLength(16)] public string Result { get; set; } = "open";
     [MaxLength(16)] public string ProjectStatus { get; set; } = "";
+    public bool IsImportant { get; set; }
+    public bool IsLowRisk { get; set; }
     [MaxLength(16)] public string ProjectType { get; set; } = "";
     [NotMapped] public bool IsSimplified => SalesProjectRules.IsSimplifiedType(ProjectType);
     public DateOnly ExpectedSigningDate { get; set; }

@@ -52,7 +52,8 @@ public sealed record SalesProjectInput(
     Guid CustomerId, [Required, MinLength(1)] Guid[] ContactIds, Guid OwnerId,
     [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] long OpportunityAmount,
     [Required] string ProjectStatus, [Required] string ProjectType,
-    [property: JsonRequired] DateOnly ExpectedSigningDate, Guid[]? ChannelIds = null)
+    [property: JsonRequired] DateOnly ExpectedSigningDate, Guid[]? ChannelIds = null,
+    bool IsImportant = false, bool IsLowRisk = false)
 {
     internal void Apply(SalesProject project, string[] contactNames, string[]? channelNames)
     {
@@ -68,6 +69,8 @@ public sealed record SalesProjectInput(
         }
         project.OpportunityAmount = OpportunityAmount;
         project.ProjectStatus = ProjectStatus;
+        project.IsImportant = IsImportant;
+        project.IsLowRisk = IsLowRisk;
         project.ProjectType = ProjectType;
         project.ExpectedSigningDate = ExpectedSigningDate;
     }

@@ -452,6 +452,10 @@ seed
     AND (SELECT count(*) = 23 + 10 * extract(month FROM today) AND min("OpportunityAmount") >= 48000
         AND bool_and(NOT ("Content"::jsonb ? $$completionNote$$))
         AND bool_and("ProjectStatus" IS NOT NULL AND "ProjectType" IS NOT NULL AND "ExpectedSigningDate" IS NOT NULL)
+        AND count(*) FILTER (WHERE "IsImportant") = 3 AND count(*) FILTER (WHERE "IsLowRisk") = 2
+        AND bool_and(("IsImportant" = ("Name" IN ($$麓衡传动访客无线网隔离$$, $$澄汐材料跨楼宇万兆互联$$, $$麓衡传动生产网接入改造$$))
+            AND "IsLowRisk" = ("Name" IN ($$麓衡传动访客无线网隔离$$, $$澄汐材料办公区高密无线扩容$$))
+            AND (NOT "IsLowRisk" OR "ProjectStatus" = $$sprint$$)) IS TRUE)
         AND max("OpportunityAmount") <= 568000 AND min(("CreatedAt" AT TIME ZONE $$Asia/Shanghai$$)::date) = date_trunc($$year$$, today)::date
         AND bool_and((jsonb_array_length("Content"::jsonb->$$followUps$$) > 0) IS TRUE) FROM "SalesProjects")
     AND (SELECT count(*) >= 8 * extract(month FROM today) AND count(DISTINCT left("ProblemLevel", 2)) = 4 FROM "FaultHandlingTickets")

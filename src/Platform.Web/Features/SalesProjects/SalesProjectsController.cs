@@ -146,8 +146,8 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         var items = await (from p in q orderby p.UpdatedAt descending, p.Id
             join c in db.Customers on p.CustomerId equals c.Id
             join u in db.Users on p.OwnerId equals u.Id
-            select new { p.Id, p.Code, p.Name, p.Stage, p.Result, p.OpportunityAmount, p.ProjectStatus, p.ProjectType,
-                p.ExpectedSigningDate, p.UpdatedAt, p.OwnerId,
+            select new { p.Id, p.Code, p.Name, p.Stage, p.Result, p.OpportunityAmount, p.ProjectStatus,
+                p.IsImportant, p.IsLowRisk, p.ProjectType, p.ExpectedSigningDate, p.UpdatedAt, p.OwnerId,
                 analysisCount = db.SalesProjectAnalysisArchives.Count(a => a.ProjectId == p.Id),
                 contacts = ContactsFrom(p.ContactIds, p.ContactNames),
                 channels = canReadChannels ? ChannelsFrom(p.ChannelIds, p.ChannelNames) : null,
@@ -178,7 +178,8 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         return new { p.Id, p.Code, p.Name, p.CustomerId, p.OwnerId, p.Stage, p.Result,
             contacts = ContactsFrom(p.ContactIds, p.ContactNames),
             channels = canReadChannels ? ChannelsFrom(p.ChannelIds, p.ChannelNames) : null,
-            p.OpportunityAmount, p.ProjectStatus, p.ProjectType, p.ExpectedSigningDate, p.CompletedDate, p.CreatedAt, p.UpdatedAt, p.Version, content,
+            p.OpportunityAmount, p.ProjectStatus, p.IsImportant, p.IsLowRisk, p.ProjectType, p.ExpectedSigningDate,
+            p.CompletedDate, p.CreatedAt, p.UpdatedAt, p.Version, content,
             customerName = await db.Customers.Where(c => c.Id == p.CustomerId).Select(c => c.FullName).SingleAsync(token),
             ownerName = UserName(await db.Users.SingleAsync(u => u.Id == p.OwnerId, token)),
             stagePath = SalesProjectRules.StagePath(p.IsSimplified),
@@ -212,6 +213,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         if (!SalesProjectRules.ValidOpportunityAmount(input.OpportunityAmount))
             return BadRequest(Error("商机金额必须是大于 0 的整数，最高 9,999,999,999 元"));
         if (!SalesProjectRules.ValidProjectStatus(input.ProjectStatus)) return BadRequest(Error("请选择有效的项目状态"));
+        if (input.IsLowRisk && input.ProjectStatus != "sprint") return BadRequest(Error("仅冲刺项目可标记为低风险"));
         if (!SalesProjectRules.AllowedProjectTypes(p, content).Contains(input.ProjectType))
             return BadRequest(Error("请选择有效的项目类型，项目推进后不能切换流程"));
         if (input.ExpectedSigningDate == DateOnly.MinValue || input.ExpectedSigningDate == DateOnly.MaxValue) return BadRequest(Error("请填写有效的预签时间"));

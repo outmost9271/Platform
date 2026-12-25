@@ -42,7 +42,8 @@ internal static partial class Workbench
         Add(0, 0, 1, 0, "访客无线网隔离", 68_000, "访客与员工仍共用无线网，前台希望扫码放行并自动到期。", "办公改造费暂列七万元。",
             criterion: "访客账号到期即断开，不能访问内部业务系统。", analysis: AnalysisProgress.Research,
             visit: (0, "前台确认日均接待四十人，高峰在上午。", "和网管核对现有控制器的授权余量。"),
-            projectStatus: "sprint", projectType: "under100k", expectedSigningDate: today.AddDays(30));
+            projectStatus: "sprint", projectType: "under100k", expectedSigningDate: today.AddDays(30),
+            isImportant: true, isLowRisk: true);
         Add(1, 3, 1, week, "文件存储服务续签", 148_000, "共享盘剩余容量不足一成，续签时需为设计文档留出两年增量。", "服务预算十五万元，扩容另行核价。",
             criterion: "部门共享目录按月统计用量，容量不足时提前告警。", projectType: "renewal");
         Add(2, 6, 1, 8, "分支桌面远程支持", 96_000, "三处办事点没有常驻网管，需统一接听报障并派员上门。", "拟按每月八千元采购。",
@@ -51,7 +52,7 @@ internal static partial class Workbench
         Add(3, 4, 2, 5, "跨楼宇万兆互联", 226_000, "办公楼之间传输大文件时会挤占语音带宽。", "网络改造批复二十四万元。",
             "两路光纤分担流量，语音单独保障。", "物业同意使用两条不同的弱电井。", "跨楼双路上联，单路检修不中断通话。",
             visit: (3, "取回竣工图，北楼还有两对空闲纤芯。", "安排两端光功率复测。"), visitAuthor: people[0],
-            projectStatus: "highRisk", analysis: AnalysisProgress.Research);
+            projectStatus: "highRisk", analysis: AnalysisProgress.Research, isImportant: true);
         Add(4, 0, 2, 7, "异地备份接入", 186_000, "备份和业务主机同处一个机房，需在异地保留副本。", "容灾专项二十万元。",
             "首份全量离线迁移，之后夜间传增量。", "客户希望避开每日结算时段。", "次日开工前完成副本校验。",
             visit: (week, "网管提供了夜间带宽曲线，凌晨两点后有空余。", "按最近一周增量核算传输窗口。"),
@@ -97,6 +98,7 @@ internal static partial class Workbench
 
         Add(13, 0, 4, 1, "办公区高密无线扩容", 125_000, "培训区同时接入人数增加，现有无线频繁掉线。", "综合布线与设备共十三万元。",
             "分区布点并调整射频功率。", "允许利用现有桥架走线。", "培训区可供三百人同时接入。",
+            projectStatus: "sprint", isLowRisk: true,
             offers: [new("draft", "含安装调优，复用现有控制器。", [
                 new("高密无线接入点", "双频", 36, "台", 1785.60m, 2290.28m, 1, "无线网络设备", "13%", "吸顶安装", Category: "gateway"),
                 new("供电交换机", "24 口万兆上联", 3, "台", 4860, 6233.63m, 1, "无线网络设备", "13%", Category: "gateway"),
@@ -162,7 +164,7 @@ internal static partial class Workbench
         Add(0, 0, SalesProjectRules.ClosingStage, 0, "生产网接入改造", 152_000, "车间接入设备端口不足，新工位无法联网。", "产线改造费已列十六万元。",
             "分区更换接入交换机，保留现有上联。", "车间主管同意利用换班时间切换。", "新增工位全部上线，原有采集终端保持连接。",
             offers: [new("approved", "含上架、配置迁移和现场保障。", [new("工业接入交换机", "千兆电口，双路供电", 10, "台", 10569.64m, 14680.05m, TaxRate: "13%", Category: "gateway")],
-                "已核对端口数量和备件。", "服务范围清晰，同意报出。")], analysis: AnalysisProgress.Confirmed, expectedSigningDate: today);
+                "已核对端口数量和备件。", "服务范围清晰，同意报出。")], analysis: AnalysisProgress.Confirmed, expectedSigningDate: today, isImportant: true);
         // Two distinct opportunities per account and month. The latest batch includes every owner this week.
         for (var month = 1; month <= today.Month; month++)
         {
@@ -213,7 +215,8 @@ internal static partial class Workbench
             string solution = "", string feedback = "", string criterion = "",
             (int Ago, string Text, string Next)? visit = null, SalesOffer[]? offers = null, (string Result, string Summary)? outcome = null,
             DateOnly? opened = null, string? projectStatus = null, string projectType = "initialContact", DateOnly? expectedSigningDate = null,
-            AnalysisProgress analysis = AnalysisProgress.Evaluation, UserInfo? visitAuthor = null)
+            AnalysisProgress analysis = AnalysisProgress.Evaluation, UserInfo? visitAuthor = null,
+            bool isImportant = false, bool isLowRisk = false)
         {
             var path = SalesProjectRules.StagePath(SalesProjectRules.IsSimplifiedType(projectType)).Select(n => SalesProjectRules.Stages[n - 1]).ToList();
             var stageIndex = path.FindIndex(s => s.Number == stage);
@@ -242,6 +245,7 @@ internal static partial class Workbench
                 ChannelIds = [.. channels.Select(c => c.Id)], ChannelNames = [.. channels.Select(c => c.FullName)],
                 OpportunityAmount = amount, CreatedAt = At(created, 9, random.Next(30, 60)),
                 ProjectStatus = projectStatus ?? (((client + owner) % 3) switch { 0 => "committed", 1 => "sprint", _ => "highRisk" }),
+                IsImportant = isImportant, IsLowRisk = isLowRisk,
                 ProjectType = projectType, ExpectedSigningDate = expectedSigningDate ?? expected.AddDays(3)
             };
             if (project.ContactIds.Distinct().Count() != contactCount || project.ChannelIds.Distinct().Count() != channelCount)

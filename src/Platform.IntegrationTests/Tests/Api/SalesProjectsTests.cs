@@ -124,6 +124,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     private static SalesProject ProjectRow(SalesProjectInput input, int stage = 1, string result = "open") => new() {
         Name = input.Name, CustomerId = input.CustomerId, ContactIds = input.ContactIds, ContactNames = ["张工"], OwnerId = input.OwnerId,
         OpportunityAmount = input.OpportunityAmount, ProjectStatus = input.ProjectStatus, ProjectType = input.ProjectType,
+        IsImportant = input.IsImportant, IsLowRisk = input.IsLowRisk,
         ExpectedSigningDate = input.ExpectedSigningDate, Stage = stage, Result = result,
         CompletedDate = stage == 7 ? BeijingToday : null
     };
@@ -140,6 +141,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     {
         Assert.False(project.TryGetProperty("expectedDate", out _));
         Assert.Equal(input.ProjectStatus, project.GetProperty("projectStatus").GetString());
+        Assert.Equal(input.IsImportant, project.GetProperty("isImportant").GetBoolean());
+        Assert.Equal(input.IsLowRisk, project.GetProperty("isLowRisk").GetBoolean());
         Assert.Equal(input.ProjectType, project.GetProperty("projectType").GetString());
         Assert.Equal(input.ExpectedSigningDate, project.GetProperty("expectedSigningDate").Deserialize<DateOnly>());
     }
@@ -633,6 +636,50 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         AssertStagePath(p, 1, 4, 6);
         p = await Send(client, path, new SalesProjectEdit(Version(p), input), true);
         AssertStagePath(p, 1, 2, 3, 4, 5, 6);
+    }
+
+    [Fact]
+    public async Task ProjectFlagsDefaultToFalseAndLowRiskRequiresSprintOnCreateAndEdit()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        const string root = "/api/sales-projects";
+        var input = await Input(sales);
+        var omitted = new { input.Name, input.CustomerId, input.ContactIds, input.OwnerId, input.OpportunityAmount,
+            input.ProjectStatus, input.ProjectType, input.ExpectedSigningDate };
+        var plainId = (await Send(client, root, omitted)).GetProperty("id").GetGuid();
+        AssertProjectFields(await Detail(sales, plainId), input);
+
+        var both = input with { IsImportant = true, IsLowRisk = true };
+        var id = (await Send(client, root, both)).GetProperty("id").GetGuid();
+        var p = await Detail(sales, id);
+        AssertProjectFields(p, both);
+        var list = await Read(client, $"{root}?search={p.GetProperty("code").GetString()}");
+        AssertProjectFields(Assert.Single(list.GetProperty("items").EnumerateArray()), both);
+
+        var path = $"{root}/{id}/basic";
+        async Task Reject(object invalid)
+        {
+            await BadRequest(client, root, invalid);
+            await BadRequest(client, path, new { version = Version(p), input = invalid }, true);
+        }
+        foreach (var status in new[] { "committed", "highRisk" })
+            await Reject(both with { ProjectStatus = status });
+        foreach (var field in new[] { "isImportant", "isLowRisk" }) {
+            var invalid = JsonSerializer.SerializeToNode(input, ProjectJson.Options)!.AsObject();
+            invalid[field] = "true";
+            await Reject(invalid);
+            invalid[field] = null;
+            await Reject(invalid);
+        }
+        AssertProjectFields(await Detail(sales, id), both);
+        var important = input with { ProjectStatus = "highRisk", IsImportant = true };
+        p = await Send(client, path, new SalesProjectEdit(Version(p), important), true);
+        AssertProjectFields(p, important);
+        var lowRisk = input with { IsLowRisk = true };
+        p = await Send(client, path, new SalesProjectEdit(Version(p), lowRisk), true);
+        AssertProjectFields(p, lowRisk);
+        await Send(client, path, new { version = Version(p), input = omitted }, true);
+        AssertProjectFields(await Detail(sales, id), input);
     }
 
     [Fact]
@@ -1421,6 +1468,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var key = Guid.NewGuid().ToString("N");
         var input = (await Input(admin)) with { Name = key, ExpectedSigningDate = Expected, OpportunityAmount = 100 };
         var first = Enumerable.Range(1, 20).Select(_ => ProjectRow(input)).ToArray();
+        first[0].IsImportant = true;
+        first[0].IsLowRisk = true;
         first[0].Write(new ProjectContent { FollowUps = [new(Guid.NewGuid(), Expected, "跟进正文", "", admin.UserId, "销售",
             DateTimeOffset.UtcNow, [new(input.ContactIds[0], "张工")], [])] });
         var won = ProjectRow(input with { OwnerId = sales.UserId, ProjectType = "renewal", ProjectStatus = "highRisk",
@@ -1449,6 +1498,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         IEnumerable<string> Keys(string dimension) => board.GetProperty(dimension).EnumerateArray().Select(g => g.GetProperty("key").GetString()!);
         Assert.Equal(["1", "2", "3", "4", "5", "6", "7"], Keys("stages"));
         Assert.Equal(["committed", "sprint", "highRisk"], Keys("statuses"));
+        Assert.Equal(20, BoardMetrics(board, "statuses", "sprint").GetProperty("count").GetInt32());
         Assert.Equal(["initialContact", "under100k", "renewal"], Keys("types"));
         Assert.Equal(["open", "won", "lost", "invalid"], Keys("results"));
         Assert.Equal(["2027-03", "2027-04"], Keys("months"));
@@ -1600,6 +1650,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
             await CheckConstraint(invalidChannel, "CK_SalesProjects_Channels");
         }
         await CheckConstraint(ProjectRow(input with { ProjectStatus = "open" }), "CK_SalesProjects_ProjectStatus");
+        foreach (var status in new[] { "committed", "highRisk" })
+            await CheckConstraint(ProjectRow(input with { ProjectStatus = status, IsLowRisk = true }), "CK_SalesProjects_LowRisk");
         await CheckConstraint(ProjectRow(input with { ProjectType = "other" }), "CK_SalesProjects_ProjectType");
         await CheckConstraint(ProjectRow(input with { ProjectType = "renewal" }, 2), "CK_SalesProjects_StagePath");
         await CheckConstraint(ProjectRow(input with { ProjectType = "under100k" }, 5), "CK_SalesProjects_StagePath");
