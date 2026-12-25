@@ -1,4 +1,4 @@
-import { ActionIcon, Button, Group, Stack, Table, Text, Textarea, TextInput, Title, Tooltip } from '@mantine/core'
+import { ActionIcon, Anchor, Badge, Button, Group, Stack, Table, Text, Textarea, TextInput, Title, Tooltip } from '@mantine/core'
 import { mdiChevronDown, mdiChevronRight, mdiContentCopy, mdiDeleteOutline, mdiPlus, mdiUploadOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { Fragment, useId, useRef, useState } from 'react'
@@ -12,13 +12,14 @@ import { ConfirmRowAction } from '@Shared/ui/ConfirmRowAction'
 import { Empty } from '@Shared/ui/Empty'
 import { FormActions } from '@Shared/ui/FormActions'
 import { formatMoney } from '@Shared/utils/currency'
+import type { PricingMode } from '../api/projectApi'
 import { categories, categoryLabel, type BidLine, type BidReport } from '../model/bidDraft'
 import styles from './QuoteProducts.module.css'
 
 interface QuoteProductsProps {
   lines: BidLine[]
   rows: BidReport['rows']
-  manualPrice: boolean
+  pricingMode: PricingMode
   attempted: boolean
   onChange?: (lines: BidLine[]) => void
   onImport?: () => void
@@ -54,10 +55,11 @@ function subtotal(items: Item[], field: 'amount' | 'cost') {
   return formatMoney(cents / 100)
 }
 
-export function QuoteProducts({ lines, rows, manualPrice, attempted, onChange, onImport }: QuoteProductsProps) {
+export function QuoteProducts({ lines, rows, pricingMode, attempted, onChange, onImport }: QuoteProductsProps) {
   const text = useBilingualText()
   const root = useRef<HTMLDivElement>(null)
   const [addedGroup, setAddedGroup] = useState<number>()
+  const manualPrice = pricingMode === 'discount'
   const groups: Item[][] = []
   lines.forEach((line, index) => {
     const last = groups.at(-1)
@@ -67,16 +69,25 @@ export function QuoteProducts({ lines, rows, manualPrice, attempted, onChange, o
   })
   const pending = groups.map(([first]) => first).filter(({ line }) => !line.category)
   const countError = !!onChange && attempted && (!lines.length || lines.length > limit)
-  const title = text('产品配置', 'Product configuration')
+  const title = text('产品明细', 'Product items')
 
-  function focusNextCategory(start: number) {
-    const next = pending.find(item => item.index > start)
-    if (!next) return
+  function focusCategory(groupKey: number) {
     requestAnimationFrame(() => {
-      const input = root.current?.querySelector<HTMLInputElement>(`[data-category-key="${next.line.groupKey}"]`)
+      const input = root.current?.querySelector<HTMLInputElement>(`[data-category-key="${groupKey}"]`)
       input?.focus({ preventScroll: true })
       input?.scrollIntoView({ block: 'nearest' })
     })
+  }
+
+  function focusNextCategory(start: number) {
+    const next = pending.find(item => item.index > start)
+    if (next) focusCategory(next.line.groupKey)
+  }
+
+  function jumpToPricing() {
+    const target = document.getElementById('quote-pricing')
+    target?.scrollIntoView({ block: 'start' })
+    target?.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.focus({ preventScroll: true })
   }
 
   function addProduct(source?: Item[]) {
@@ -97,33 +108,44 @@ export function QuoteProducts({ lines, rows, manualPrice, attempted, onChange, o
 
   return <Stack ref={root} gap="xs" className={styles.products} role="region" aria-label={title}>
     <WorkspaceToolbar actions={onChange && <>
-      <Button type="button" className={geometry.toolbar} variant="light" aria-haspopup="dialog" disabled={!onImport}
+      <Button type="button" className={geometry.toolbar} variant="default" aria-haspopup="dialog" disabled={!onImport}
         leftSection={<Icon path={mdiUploadOutline} size={0.85} aria-hidden />} onClick={onImport}>
         {text('导入合同清单', 'Import contract items')}
       </Button>
-      <Button type="button" className={geometry.toolbar} disabled={lines.length >= limit} onClick={() => addProduct()}
+      <Button type="button" className={geometry.toolbar} variant={lines.length ? 'light' : 'filled'}
+        disabled={lines.length >= limit} onClick={() => addProduct()}
         data-bid-invalid={countError && !lines.length ? true : undefined} leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />}>
         {text('新增产品', 'Add product')}
       </Button>
     </>}>
       <Title order={2} fz="var(--app-section-title-size)">{title}</Title>
       <Text size="sm" c="dimmed">
-        {text(`${groups.length} 组产品 · 物料 ${lines.length}`, `Products: ${groups.length} · Items: ${lines.length}`)}{onChange && ` / ${limit}`}
+        {text(`${groups.length} 组产品 · ${lines.length} 条物料`, `${groups.length} groups · ${lines.length} items`)}{onChange && ` / ${limit}`}
       </Text>
-      {onChange && pending.length > 0 && <Text size="sm" c="dimmed">
-        {text(`${pending.length} 组待选类别`, `Uncategorized groups: ${pending.length}`)}
-      </Text>}
+      {onChange && pending.length > 0 && <Group gap="xs">
+        <Badge color="orange" variant="light">{text(`${pending.length} 组待选分类`, `${pending.length} uncategorized`)}</Badge>
+        <Anchor component="button" type="button" size="sm" onClick={() => focusCategory(pending[0].line.groupKey)}>
+          {text('定位待选分类', 'Go to first')}
+        </Anchor>
+      </Group>}
     </WorkspaceToolbar>
     {countError && <Text size="sm" c="red" role="alert" tabIndex={-1} data-bid-invalid={lines.length > limit || undefined}>
       {text('请添加 1 至 100 条物料', 'Enter 1 to 100 items.')}
     </Text>}
-    {onChange && lines.length > 0 && <Text size="sm" c="dimmed">
-      {text('原厂单价是我司的含税采购单价。原厂原价 = 原厂单价 ÷ 所属类别的原厂折扣系数。',
-        'Vendor unit price is our tax-inclusive cost. Vendor list price = unit cost ÷ category discount factor.')}
-      {manualPrice ? text('可按目标毛利率计算我司报价单价，也可手填。', ' Calculate our unit price from the target margin or enter it manually.')
-        : text('我司报价单价由总价分摊得出。', ' Our unit price is allocated from the total.')}
-    </Text>}
-    {!lines.length && <Empty appearance="compact" description={text('暂无产品', 'No products yet')} />}
+    {onChange && lines.length > 0 && <Group gap="xs" wrap="wrap">
+      <Text size="sm" c="dimmed">
+        {text('以下金额均为含税价，采购单价为原厂实际采购价。', 'All amounts include tax. Purchase unit price is the actual vendor price to us.')}
+        {manualPrice
+          ? text('报价单价可手填，也可在下方按目标毛利率测算。', ' Enter quote unit prices here or calculate them by target margin below.')
+          : pricingMode === 'categoryTotal'
+            ? text('当前按分项总价分摊报价单价。', ' Quote unit prices are allocated from category totals below.')
+            : text('当前按项目总价分摊报价单价。', ' Quote unit prices are allocated from the project total below.')}
+      </Text>
+      {!manualPrice && <Anchor component="button" type="button" size="sm" onClick={jumpToPricing}>
+        {text('调整计价', 'Adjust pricing')}
+      </Anchor>}
+    </Group>}
+    {!lines.length && <Empty appearance="compact" description={text('暂无产品明细，请新增产品或导入合同清单', 'No product items yet. Add a product or import a contract sheet.')} />}
     {groups.map((items, index) => {
       const { groupKey, category } = items[0].line
       // Keep the selectors together for an unclassified batch, without hiding a newly added product.
@@ -136,8 +158,8 @@ export function QuoteProducts({ lines, rows, manualPrice, attempted, onChange, o
 }
 
 function ProductGroup({ items, number, initiallyOpen, lines, manualPrice, attempted, onChange, onCopy, onClassified }:
-  Pick<QuoteProductsProps, 'lines' | 'manualPrice' | 'attempted' | 'onChange'> & {
-    items: Item[]; number: number; initiallyOpen: boolean; onCopy: () => void; onClassified: (start: number) => void
+  Pick<QuoteProductsProps, 'lines' | 'attempted' | 'onChange'> & {
+    items: Item[]; number: number; initiallyOpen: boolean; manualPrice: boolean; onCopy: () => void; onClassified: (start: number) => void
   }) {
   const text = useBilingualText()
   const id = useId()
@@ -149,20 +171,21 @@ function ProductGroup({ items, number, initiallyOpen, lines, manualPrice, attemp
   const { product, groupKey, category } = items[0].line
   const start = items[0].index
   const groupLabel = text(`第 ${number} 组产品`, `Product ${number}`)
-  const categoryTitle = text(`第 ${number} 组产品类别`, `Product ${number}: category`)
+  const categoryTitle = text(`第 ${number} 组产品分类`, `Product ${number}: category`)
   const toggle = open ? text(`收起第 ${number} 组物料`, `Collapse items for product ${number}`)
     : text(`展开第 ${number} 组物料`, `Expand items for product ${number}`)
   const removeLabel = text('删除物料', 'Remove item')
   const copyLabel = text('复制产品', 'Copy product')
   const canCopy = lines.length + items.length <= limit
   const fields = [
-    ['name', text('物料名称', 'Item name')], ['quantity', text('数量', 'Quantity')], ['unit', text('单位', 'Unit')],
-    ['costPrice', text('原厂单价', 'Vendor unit price')],
+    ['name', text('物料名称', 'Item name')],
+    ['quantity', text('数量', 'Quantity')],
+    ['unit', text('单位', 'Unit')],
+    ['costPrice', text('采购单价', 'Purchase unit price')],
   ] as const
-  const prices = [
-    ['listPrice', text('原厂原价', 'Vendor list price')], ['unitPrice', text('我司报价单价', 'Our unit price')],
-    ['cost', text('采购小计', 'Purchase subtotal')], ['amount', text('我司报价小计', 'Our quote subtotal')],
-  ] as const
+  const costLabel = text('采购小计', 'Purchase subtotal')
+  const unitPriceLabel = text('报价单价', 'Quote unit price')
+  const amountLabel = text('报价小计', 'Quote subtotal')
   const canEditPrice = !!onChange && manualPrice
   const requiredMark = onChange && <span aria-hidden className={styles.required}> *</span>
   const extra = [
@@ -237,23 +260,23 @@ function ProductGroup({ items, number, initiallyOpen, lines, manualPrice, attemp
           className={styles.product} value={product} error={productError || undefined} data-bid-invalid={productError ? true : undefined}
           onChange={event => replace(items.map(({ line }) => ({ ...line, product: event.currentTarget.value })))} />
           : <Text size="sm" fw={650} className={styles.product}>{product || groupLabel}</Text>}
-        <Text size="sm" c="dimmed" style={{ flexShrink: 0 }}>{text(`${items.length} 项物料`, `${items.length} items`)}</Text>
+        <Text size="sm" c="dimmed" style={{ flexShrink: 0 }}>{text(`${items.length} 项`, `${items.length} items`)}</Text>
       </Group>
-      {onChange ? <AppSelect className={styles.category} label={categoryTitle} aria-label={categoryTitle}
+      {onChange ? <AppSelect className={styles.category} label={text('产品分类', 'Category')} aria-label={categoryTitle}
         required allowDeselect={false} data-category-key={groupKey}
-        placeholder={text('请选择类别', 'Choose category')} value={category || null} onChange={changeCategory}
+        placeholder={text('请选择分类', 'Choose category')} value={category || null} onChange={changeCategory}
         data={categories.map(value => ({ value, label: categoryLabel(value, text) }))}
         error={categoryError} data-bid-invalid={categoryError ? true : undefined} />
-        : <Text size="sm" fw={500}>{category ? categoryLabel(category, text) : '—'}</Text>}
+        : <Badge size="md" variant="light" color="gray" w="fit-content">{category ? categoryLabel(category, text) : '—'}</Badge>}
       <dl className={styles.totals}>
         <div><dt>{text('采购合计', 'Purchase total')}</dt><dd>{subtotal(items, 'cost')}</dd></div>
-        <div><dt>{text('我司报价合计', 'Our quote total')}</dt><dd>{subtotal(items, 'amount')}</dd></div>
+        <div><dt>{text('报价合计', 'Quote total')}</dt><dd>{subtotal(items, 'amount')}</dd></div>
       </dl>
       <Group gap="xs" justify="flex-end" className={styles.options}>
         {hasDetails && <Button type="button" variant="light" size="compact-sm" aria-expanded={open && details} disabled={invalidDetails}
           leftSection={<Icon path={open && details ? mdiChevronDown : mdiChevronRight} size={0.75} aria-hidden />}
           onClick={() => { setOpen(true); setDetails(!open || !details) }}>
-          {text('规格、税率、备注', 'Specs, tax and notes')}
+          {text('规格、税率、备注', 'Specs, tax & notes')}
         </Button>}
         {onChange && <>
           <Tooltip label={canCopy ? copyLabel : text('复制后将超过 100 条物料', 'Copying would exceed 100 items')}>
@@ -276,9 +299,9 @@ function ProductGroup({ items, number, initiallyOpen, lines, manualPrice, attemp
             {fields.map(([field, title]) => <Table.Th key={field} scope="col" data-field={field}>
               {title}{requiredMark}
             </Table.Th>)}
-            {prices.map(([field, title]) => <Table.Th key={field} scope="col" data-field={field} ta="end">
-              {title}{field === 'unitPrice' && canEditPrice && requiredMark}
-            </Table.Th>)}
+            <Table.Th scope="col" data-field="cost" ta="end">{costLabel}</Table.Th>
+            <Table.Th scope="col" data-field="unitPrice" ta="end">{unitPriceLabel}{canEditPrice && requiredMark}</Table.Th>
+            <Table.Th scope="col" data-field="amount" ta="end">{amountLabel}</Table.Th>
           </Table.Tr></Table.Thead>
           <Table.Tbody ref={body}>
             {items.map(item => <Fragment key={item.line.key}>
@@ -287,12 +310,14 @@ function ProductGroup({ items, number, initiallyOpen, lines, manualPrice, attemp
                 {fields.map(([field, title]) => <Table.Td key={field} data-field={field} data-label={title}>
                   {fieldValue(item, field, title)}
                 </Table.Td>)}
-                {prices.map(([field, title]) => <Table.Td key={field} data-field={field} data-label={title} ta="end">
-                  {field === 'unitPrice' && canEditPrice ? fieldValue(item, field, title) : money(item.row[field])}
-                </Table.Td>)}
+                <Table.Td data-field="cost" data-label={costLabel} ta="end">{money(item.row.cost)}</Table.Td>
+                <Table.Td data-field="unitPrice" data-label={unitPriceLabel} ta="end">
+                  {canEditPrice ? fieldValue(item, 'unitPrice', unitPriceLabel) : money(item.row.unitPrice)}
+                </Table.Td>
+                <Table.Td data-field="amount" data-label={amountLabel} ta="end">{money(item.row.amount)}</Table.Td>
               </Table.Tr>
               {details && hasDetails && <Table.Tr>
-                <Table.Td colSpan={1 + fields.length + prices.length}>
+                <Table.Td colSpan={8}>
                   <div className={styles.extras}>
                     {extra.map(([field, title]) => <Fragment key={field}>{fieldValue(item, field, title, true)}</Fragment>)}
                   </div>

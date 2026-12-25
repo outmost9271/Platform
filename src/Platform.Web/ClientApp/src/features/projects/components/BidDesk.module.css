@@ -24,31 +24,70 @@
   & > h2 { margin-block-end: var(--mantine-spacing-sm); }
 }
 
+.overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+}
+
 .facts {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--mantine-spacing-md) var(--mantine-spacing-xl);
+  gap: var(--mantine-spacing-sm) var(--mantine-spacing-xl);
   margin: 0;
-  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
-  background: var(--app-page-field);
-  border-radius: var(--mantine-radius-md);
+  padding-block: 2px;
 
-  & > div { min-inline-size: 0; flex: 1 1 10rem; }
-  & > div:nth-child(-n + 2) { flex: 2 1 15rem; }
-  & dt { font-size: var(--mantine-font-size-sm); color: var(--mantine-color-dimmed); }
-  & dd { margin: 5px 0 0; font-size: var(--mantine-font-size-md); font-weight: 600; }
+  & > div { min-inline-size: 0; flex: 1 1 9.5rem; }
+  & > div:nth-child(-n + 2) { flex: 2 1 14rem; }
+  & dt { font-size: var(--mantine-font-size-xs); color: var(--mantine-color-dimmed); }
+  & dd { margin: 2px 0 0; font-size: var(--mantine-font-size-sm); font-weight: 600; }
 }
 
 .figures {
   margin: 0;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 0.75fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--mantine-spacing-md);
   padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
   & dd {
     margin: 6px 0 0;
-    font-size: clamp(1rem, 1.7cqw, 1.25rem);
+    font-size: clamp(1.05rem, 1.8cqw, 1.35rem);
   }
   & [data-primary] { color: var(--mantine-color-anchor); }
+}
+
+.totalBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  background: var(--app-page-field);
+  border-radius: var(--mantine-radius-md);
+  --app-field-background: var(--app-page-surface);
+}
+
+.vendorRates {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  background: var(--app-page-field);
+  border-radius: var(--mantine-radius-md);
+  --app-field-background: var(--app-page-surface);
+}
+
+.rateGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--mantine-spacing-md);
+  margin: 0;
+  align-items: start;
+}
+
+.rateReadonly {
+  min-inline-size: 0;
+  & dt { font-size: var(--mantine-font-size-xs); color: var(--mantine-color-dimmed); }
+  & dd { margin: 4px 0 0; font-size: var(--mantine-font-size-md); font-weight: 600; }
 }
 
 .numeric { text-align: end; font-variant-numeric: tabular-nums; }
@@ -56,7 +95,7 @@
 .amount { font-weight: 600; }
 .sale { font-size: var(--mantine-font-size-lg); color: var(--mantine-color-anchor); }
 .chain td { vertical-align: top; }
-.projectPrice { inline-size: 12rem; }
+.projectPrice { inline-size: 13rem; }
 .pricingError { text-align: start; }
 .pricing td { vertical-align: middle; }
 .pricing td input { padding-inline-start: var(--mantine-spacing-xs); }
@@ -70,9 +109,15 @@
   line-height: 1.8;
 }
 
+.hint {
+  color: var(--mantine-color-dimmed);
+  & > svg { flex: none; }
+}
+
 .review {
   min-inline-size: 0;
   padding-block-start: var(--mantine-spacing-lg);
+  border-block-start: 1px solid var(--app-hairline);
   & > h2 { margin-block-end: var(--mantine-spacing-xs); }
 }
 
@@ -113,7 +158,7 @@
   & strong { display: block; line-height: 1.5; }
 }
 
-/* The toolbar and recalculation bar share the document scroll, even on long contracts. */
+/* The toolbar and save bar share the document scroll, even on long contracts. */
 @media (min-height: 38rem) {
   .commands { position: sticky; bottom: 0; z-index: 3; }
   .desk:has(.commands) :is(input, textarea, button, [data-bid-invalid]) { scroll-margin-block-end: 9rem; }
@@ -123,6 +168,7 @@
   }
 }
 @container bid-paper (width < 56rem) {
-  .figures { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+  .figures { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+  .rateGrid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
   .toolbar nav { order: 4; flex-basis: 100%; margin-inline: 0; }
 }

@@ -54,9 +54,9 @@
 
 .ledger {
   & th[data-field='unit'] { inline-size: 7%; }
-  & th[data-field='quantity'] { inline-size: 10%; }
-  & th:is([data-field='costPrice'], [data-field='listPrice']) { inline-size: 11%; }
-  & th[data-field='unitPrice'] { inline-size: max(7.5rem, 12.5%); }
+  & th[data-field='quantity'] { inline-size: 9%; }
+  & th[data-field='costPrice'] { inline-size: max(7rem, 13%); }
+  & th[data-field='unitPrice'] { inline-size: max(7.5rem, 13.5%); }
   & th:is([data-field='cost'], [data-field='amount']) { inline-size: 13%; }
   & td { vertical-align: top; }
   & td[data-field='amount'] { font-weight: 600; }
@@ -99,9 +99,9 @@
 
 @container quote-products (width < 52rem) {
   .ledger td[data-label] { align-items: start; }
-  .ledger td:is([data-field='name'], [data-field='unitPrice']) { grid-column: 2 / 4; }
-  .ledger td:is([data-field='quantity'], [data-field='costPrice'], [data-field='cost']) { grid-column: 2; }
-  .ledger td:is([data-field='unit'], [data-field='listPrice'], [data-field='amount']) { grid-column: 3; }
+  .ledger td[data-field='name'] { grid-column: 2 / 4; }
+  .ledger td:is([data-field='quantity'], [data-field='costPrice'], [data-field='unitPrice']) { grid-column: 2; }
+  .ledger td:is([data-field='unit'], [data-field='cost'], [data-field='amount']) { grid-column: 3; }
   .extras { padding-inline: 0; grid-template-columns: minmax(0, 1fr) 8rem; }
   .extras > :last-child { grid-column: 1 / -1; }
 }
