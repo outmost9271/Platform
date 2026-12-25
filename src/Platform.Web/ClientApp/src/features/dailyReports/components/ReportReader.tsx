@@ -1,6 +1,5 @@
-import { Button, Stack } from '@mantine/core'
-import { mdiHistory, mdiNoteTextOutline } from '@mdi/js'
-import { Icon } from '@mdi/react'
+import { Stack } from '@mantine/core'
+import { mdiNoteTextOutline } from '@mdi/js'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { Empty } from '@Shared/ui/Empty'
 import type { DailyReportFollowUp, DailyReportRecord } from '../api/dailyReportsApi'
@@ -13,8 +12,6 @@ interface ReportReaderProps {
   isSelf: boolean
   authorName: string
   date: string
-  latestSubmittedDate: string | null
-  onSelectDate: (date: string) => void
 }
 
 export function ReportReader({
@@ -23,8 +20,6 @@ export function ReportReader({
   isSelf,
   authorName,
   date,
-  latestSubmittedDate,
-  onSelectDate,
 }: ReportReaderProps) {
   const text = useBilingualText()
 
@@ -36,24 +31,14 @@ export function ReportReader({
         title={text('当日没有已提交的日报', 'No submitted report for this date')}
         description={
           isSelf
-            ? text('当前日期没有可显示的日报记录。', 'No report is available for this date.')
+            ? text(
+                `您在 ${date} 尚未提交日报。如需填写或提交，请切换到上方的「提交日报」。`,
+                `You have not submitted a daily report for ${date}. Switch to "Submit report" above to write one.`,
+              )
             : text(
                 `${authorName} 在 ${date} 没有已提交的日报。`,
                 `${authorName} has not submitted a daily report for ${date}.`,
               )
-        }
-        action={
-          latestSubmittedDate && latestSubmittedDate !== date ? (
-            <Button
-              type="button"
-              variant="light"
-              size="sm"
-              leftSection={<Icon path={mdiHistory} size={0.82} aria-hidden />}
-              onClick={() => onSelectDate(latestSubmittedDate)}
-            >
-              {text(`查看最近一篇（${latestSubmittedDate}）`, `View latest (${latestSubmittedDate})`)}
-            </Button>
-          ) : undefined
         }
       />
     )

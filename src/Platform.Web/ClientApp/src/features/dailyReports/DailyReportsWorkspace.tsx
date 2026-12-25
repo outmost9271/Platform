@@ -1,10 +1,10 @@
-import { Alert, Avatar, Badge, Button, Group, Skeleton, Stack, Text } from '@mantine/core'
+import { Alert, Avatar, Badge, Button, Group, SegmentedControl, Skeleton, Stack, Text, ThemeIcon } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import {
-  mdiAccountOutline,
-  mdiCalendarTodayOutline,
   mdiCheck,
   mdiCheckCircleOutline,
+  mdiEyeOutline,
+  mdiFileDocumentEditOutline,
   mdiLockOutline,
   mdiPencilCircleOutline,
   mdiPencilOutline,
@@ -43,13 +43,14 @@ import {
   buildReportSearchParams,
   displayUserName,
   editDeadlineDate,
-  findLatestSubmitted,
   findLatestSubmittedBefore,
   formatDateHeading,
   resolveReportRoute,
   upsertDayEntry,
 } from './model/dailyReportModel'
 import classes from './DailyReports.module.css'
+
+type ReportWorkspaceMode = 'submit' | 'view'
 
 const DAY_MS = 86_400_000
 const BEIJING_OFFSET_MS = 28_800_000
@@ -94,18 +95,21 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
   const [opened, setOpened] = useState({ key: location.key, day: today })
   if (opened.key !== location.key) setOpened({ key: location.key, day: today })
   const route = resolveReportRoute(searchParams, today)
+  const activeMode: ReportWorkspaceMode = route.mode
+  const isSubmitMode = activeMode === 'submit'
   const selectedDate = !searchParams.has('date') && opened.day < today ? opened.day : route.date
-  const selectedUserId = route.userId ?? selfId
-  const isSelf = selectedUserId === selfId
+  const selectedUserId = isSubmitMode ? selfId : (route.userId ?? selfId)
+  const queryUserId = isSubmitMode ? undefined : route.userId
   const currentKey = `${selectedUserId}:${selectedDate}`
-  const latestKeyRef = useRef(currentKey)
-  useLayoutEffect(() => { latestKeyRef.current = currentKey }, [currentKey])
+  const requestKey = `${activeMode}:${currentKey}`
+  const latestRequestKeyRef = useRef(requestKey)
+  useLayoutEffect(() => { latestRequestKeyRef.current = requestKey }, [requestKey])
 
   // Live edit session holds the editing=true snapshot so switching into/out of edit never flashes or double-fetches.
   const [liveEdit, setLiveEdit] = useState<LiveEditSession | null>(null)
   const [enteringEdit, setEnteringEdit] = useState(false)
   const [reloading, setReloading] = useState(false)
-  const editing = liveEdit?.key === currentKey
+  const editing = isSubmitMode && liveEdit?.key === currentKey
   if (liveEdit && !editing) setLiveEdit(null)
 
   // Retain stable directory & same-user calendar marks across transitions so navigation feels steady.
@@ -113,8 +117,8 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
   const [knownDays, setKnownDays] = useState<{ userId: string; days: DailyReportDay[] } | null>(null)
 
   const queryUrl = useMemo(
-    () => dailyReportQueryUrl({ date: selectedDate, userId: route.userId }),
-    [selectedDate, route.userId],
+    () => dailyReportQueryUrl({ date: selectedDate, userId: queryUserId }),
+    [selectedDate, queryUserId],
   )
 
   const swrKey = `${queryUrl}#${selfId}`
@@ -134,8 +138,9 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
   useBusinessDayTick(() => setToday(getBusinessToday()))
 
   const navigateTo = useCallback(
-    (nextDate: string, nextUserId: string) => {
-      setSearchParams(buildReportSearchParams(nextDate, today, nextUserId, selfId, searchParams))
+    (nextDate: string, nextUserId: string | undefined, nextMode: ReportWorkspaceMode) => {
+      const targetUserId = nextMode === 'submit' ? undefined : nextUserId
+      setSearchParams(buildReportSearchParams(nextDate, today, targetUserId, selfId, searchParams, nextMode))
     },
     [today, selfId, searchParams, setSearchParams],
   )
@@ -164,6 +169,7 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
   const handleSubmitted = useCallback(
     (res: DailyReportSaveResponse, date: string, wasRevision: boolean) => {
       setLiveEdit(null)
+      setToday(res.today)
       void query.mutate(
         (prev) => {
           const base = prev ?? (liveEdit?.key === `${selfId}:${date}` ? liveEdit.data : undefined)
@@ -188,8 +194,9 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
           : text('日报已提交。', 'Daily report submitted.'),
         icon: <Icon path={mdiCheck} size={1} />,
       })
+      setSearchParams(buildReportSearchParams(date, res.today, selfId, selfId, searchParams, 'view'))
     },
-    [query, liveEdit, selfId, text],
+    [query, liveEdit, selfId, text, searchParams, setSearchParams],
   )
 
   const activeData = editing ? liveEdit.data : query.data
@@ -204,7 +211,11 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
 
   const users = activeData?.users ?? knownUsers
   const days = activeData?.days ?? (knownDays?.userId === selectedUserId ? knownDays.days : [])
-  const dayStatusMap = useMemo(() => buildDayStatusMap(days), [days])
+  const calendarDays = useMemo(
+    () => (isSubmitMode ? days : days.filter((item) => item.submitted)),
+    [isSubmitMode, days],
+  )
+  const dayStatusMap = useMemo(() => buildDayStatusMap(calendarDays), [calendarDays])
 
   const datePresets = useMemo(
     () => [
@@ -215,10 +226,10 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
   )
 
   const fetchLiveForEdit = useCallback(
-    async (keySnapshot: string, dateSnapshot: string, userIdSnapshot?: string) => {
-      const liveUrl = dailyReportQueryUrl({ date: dateSnapshot, userId: userIdSnapshot, editing: true })
+    async (reqKeySnapshot: string, dateSnapshot: string) => {
+      const liveUrl = dailyReportQueryUrl({ date: dateSnapshot, editing: true })
       const fresh = await loadDailyReport(liveUrl)
-      if (latestKeyRef.current !== keySnapshot) return null
+      if (latestRequestKeyRef.current !== reqKeySnapshot) return null
       setToday(fresh.today)
       setKnownUsers(fresh.users)
       setKnownDays({ userId: fresh.userId, days: fresh.days })
@@ -228,11 +239,12 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
   )
 
   const handleEnterEdit = async () => {
-    if (!activeData || !isSelf || !activeData.canEdit || !activeData.report?.submittedAt) return
+    if (!isSubmitMode || !activeData || !activeData.canEdit || !activeData.report?.submittedAt) return
     const keySnapshot = currentKey
+    const reqKeySnapshot = requestKey
     setEnteringEdit(true)
     try {
-      const fresh = await fetchLiveForEdit(keySnapshot, selectedDate, route.userId)
+      const fresh = await fetchLiveForEdit(reqKeySnapshot, selectedDate)
       if (!fresh) return
       if (!fresh.canEdit) {
         setLiveEdit(null)
@@ -240,7 +252,7 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
         notifications.show({
           color: 'orange',
           message: text(
-            '该日报已超过可修改期限，已切换为只读。',
+            '该日报已超过可修改期限，已锁定为只读。',
             'This report has passed its edit window and is now read-only.',
           ),
         })
@@ -258,16 +270,18 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
   }
 
   const handleRefresh = async () => {
+    const reqKeySnapshot = requestKey
+    const keySnapshot = currentKey
     setReloading(true)
     try {
       // mutate() alone may return cached data on failure. Only a successful read
       // for the active document can replace the user's text.
       const fresh = editing
-        ? await fetchLiveForEdit(currentKey, selectedDate, route.userId)
+        ? await fetchLiveForEdit(reqKeySnapshot, selectedDate)
         : await loadDailyReport(queryUrl)
-      if (!fresh || latestKeyRef.current !== currentKey) return
+      if (!fresh || latestRequestKeyRef.current !== reqKeySnapshot) return
       if (editing && fresh.canEdit && fresh.report?.submittedAt) {
-        setLiveEdit({ key: currentKey, data: fresh })
+        setLiveEdit({ key: keySnapshot, data: fresh })
       } else {
         setLiveEdit(null)
         await query.mutate(fresh, { revalidate: false })
@@ -284,46 +298,7 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
 
   return (
     <Stack gap="lg" miw={0} className={classes.workspace}>
-      <WorkspaceToolbar
-        actions={
-          <>
-            {selectedDate !== today && (
-              <Button
-                type="button"
-                variant="default"
-                h="var(--app-toolbar-field-size)"
-                leftSection={<Icon path={mdiCalendarTodayOutline} size={0.82} aria-hidden />}
-                onClick={() => navigateTo(today, selectedUserId)}
-              >
-                {text('回到今天', 'Today')}
-              </Button>
-            )}
-            {!isSelf && (
-              <Button
-                type="button"
-                variant="light"
-                h="var(--app-toolbar-field-size)"
-                leftSection={<Icon path={mdiAccountOutline} size={0.82} aria-hidden />}
-                onClick={() => navigateTo(selectedDate, selfId)}
-              >
-                {text('我的日报', 'My report')}
-              </Button>
-            )}
-            {isSelf && activeData?.report?.submittedAt && activeData.canEdit && !editing && (
-              <Button
-                type="button"
-                h="var(--app-toolbar-field-size)"
-                loading={enteringEdit}
-                disabled={reloading}
-                leftSection={<Icon path={mdiPencilOutline} size={0.82} aria-hidden />}
-                onClick={() => void handleEnterEdit()}
-              >
-                {text('编辑日报', 'Edit report')}
-              </Button>
-            )}
-          </>
-        }
-      >
+      <WorkspaceToolbar>
         <DateField
           appearance="toolbar"
           aria-label={text('选择日报日期', 'Select report date')}
@@ -332,7 +307,7 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
           maxDate={today}
           presets={datePresets}
           onChange={(next) => {
-            if (next && next !== selectedDate) navigateTo(next, selectedUserId)
+            if (next && next !== selectedDate) navigateTo(next, selectedUserId, activeMode)
           }}
           getDayAriaLabel={(day) => {
             const status = dayStatusMap.get(day)
@@ -363,6 +338,38 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
             }
           }}
         />
+        <SegmentedControl<ReportWorkspaceMode>
+          aria-label={text('日报模式', 'Daily report mode')}
+          h="var(--app-toolbar-field-size)"
+          className={classes.modeSwitch}
+          disabled={enteringEdit}
+          value={activeMode}
+          onChange={(nextMode) => {
+            if (nextMode !== activeMode) {
+              navigateTo(selectedDate, selfId, nextMode)
+            }
+          }}
+          data={[
+            {
+              value: 'submit',
+              label: (
+                <span className={classes.modeOption}>
+                  <Icon path={mdiFileDocumentEditOutline} size={0.78} aria-hidden />
+                  <span>{text('提交日报', 'Submit report')}</span>
+                </span>
+              ),
+            },
+            {
+              value: 'view',
+              label: (
+                <span className={classes.modeOption}>
+                  <Icon path={mdiEyeOutline} size={0.78} aria-hidden />
+                  <span>{text('查看日报', 'View reports')}</span>
+                </span>
+              ),
+            },
+          ]}
+        />
         <RefreshButton
           label={text('刷新日报', 'Refresh report')}
           loading={query.isValidating || reloading}
@@ -389,7 +396,7 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
               type="button"
               size="xs"
               variant="default"
-              onClick={() => navigateTo(selectedDate, selectedUserId)}
+              onClick={() => navigateTo(selectedDate, selectedUserId, activeMode)}
             >
               {text('更新地址', 'Clean URL')}
             </Button>
@@ -397,23 +404,10 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
         </Alert>
       )}
 
-      <div className={classes.shell}>
-        <ReportSidebar
-          users={users}
-          loading={phase === 'pending' && users.length === 0}
-          daysLoading={phase === 'pending' && knownDays?.userId !== selectedUserId}
-          selfId={selfId}
-          selectedUserId={selectedUserId}
-          selectedDate={selectedDate}
-          today={today}
-          days={days}
-          onSelectUser={(nextUserId) => navigateTo(selectedDate, nextUserId)}
-          onSelectDate={(nextDate) => navigateTo(nextDate, selectedUserId)}
-        />
-
+      {isSubmitMode ? (
         <div className={classes.main}>
-          <ReportCanvas
-            key={currentKey}
+          <SubmitReportCanvas
+            key={`submit:${currentKey}`}
             selfId={selfId}
             today={today}
             language={language}
@@ -423,6 +417,8 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
             validating={query.isValidating || reloading}
             reloading={reloading}
             editing={editing}
+            enteringEdit={enteringEdit}
+            onEnterEdit={() => void handleEnterEdit()}
             onExitEdit={() => {
               setLiveEdit(null)
               void query.mutate()
@@ -430,17 +426,42 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
             onRefresh={handleRefresh}
             onDraftSaved={handleDraftSaved}
             onSubmitted={handleSubmitted}
-            onSelectDate={(nextDate) => navigateTo(nextDate, selectedUserId)}
-            onBackToSelf={() => navigateTo(today, selfId)}
+            onSwitchToView={() => navigateTo(selectedDate, selfId, 'view')}
             refreshRef={refreshRef}
           />
         </div>
-      </div>
+      ) : (
+        <div className={classes.shell}>
+          <ReportSidebar
+            users={users}
+            loading={phase === 'pending' && users.length === 0}
+            selfId={selfId}
+            selectedUserId={selectedUserId}
+            onSelectUser={(nextUserId) => navigateTo(selectedDate, nextUserId, 'view')}
+          />
+
+          <div className={classes.main}>
+            <ViewReportCanvas
+              key={`view:${currentKey}`}
+              selfId={selfId}
+              today={today}
+              language={language}
+              data={activeData}
+              phase={phase}
+              error={query.error}
+              validating={query.isValidating || reloading}
+              onRefresh={handleRefresh}
+              onSelectSelf={() => navigateTo(selectedDate, selfId, 'view')}
+              refreshRef={refreshRef}
+            />
+          </div>
+        </div>
+      )}
     </Stack>
   )
 }
 
-interface ReportCanvasProps {
+interface SubmitReportCanvasProps {
   selfId: string
   today: string
   language: string
@@ -450,16 +471,17 @@ interface ReportCanvasProps {
   validating: boolean
   reloading: boolean
   editing: boolean
+  enteringEdit: boolean
+  onEnterEdit: () => void
   onExitEdit: () => void
   onRefresh: () => Promise<DailyReportResponse | undefined>
   onDraftSaved: (res: DailyReportSaveResponse, date: string) => void
   onSubmitted: (res: DailyReportSaveResponse, date: string, wasRevision: boolean) => void
-  onSelectDate: (date: string) => void
-  onBackToSelf: () => void
+  onSwitchToView: () => void
   refreshRef: RefObject<() => void>
 }
 
-function ReportCanvas({
+function SubmitReportCanvas({
   selfId,
   today,
   language,
@@ -469,16 +491,18 @@ function ReportCanvas({
   validating,
   reloading,
   editing,
+  enteringEdit,
+  onEnterEdit,
   onExitEdit,
   onRefresh,
   onDraftSaved,
   onSubmitted,
-  onSelectDate,
-  onBackToSelf,
+  onSwitchToView,
   refreshRef,
-}: ReportCanvasProps) {
+}: SubmitReportCanvasProps) {
   const text = useBilingualText()
   const editor = useDailyReportEditor({
+    workspaceMode: 'submit',
     data,
     editing,
     reloading,
@@ -507,37 +531,15 @@ function ReportCanvas({
   }
 
   if (phase === 'failed') {
-    if (isNotFoundError(error)) {
-      return (
-        <Empty
-          appearance="panel"
-          title={text('未找到该填报人', 'Report author not found')}
-          description={text(
-            '该人员不存在或目前没有任何已提交的日报。',
-            'This person does not exist or has no submitted daily reports yet.',
-          )}
-          action={
-            <Button type="button" variant="light" size="sm" onClick={onBackToSelf}>
-              {text('回到我的日报', 'Back to my report')}
-            </Button>
-          }
-        />
-      )
-    }
     if (isHttpStatus(error, 400)) {
       return (
         <Empty
           appearance="panel"
           title={text('日期不可用', 'Invalid report date')}
           description={text(
-            '只能查看或填写不晚于北京时间今天的日报。',
-            'You can only view or write reports up to today (Beijing time).',
+            '只能填写不晚于北京时间今天的日报，请在左上角选择有效日期。',
+            'You can only write reports up to today (Beijing time). Select a valid date at the top left.',
           )}
-          action={
-            <Button type="button" variant="light" size="sm" onClick={onBackToSelf}>
-              {text('回到今天', 'Go to today')}
-            </Button>
-          }
         />
       )
     }
@@ -546,14 +548,12 @@ function ReportCanvas({
 
   if (!data) return null
 
-  const isSelf = data.userId === selfId
-  const author = data.users.find((u) => u.id === data.userId)
-  const authorName = displayUserName(author, text('已注销成员', 'Former member'))
+  const author = data.users.find((u) => u.id === selfId)
+  const authorName = displayUserName(author, text('本人', 'Me'))
   const { full: formattedDate, weekday } = formatDateHeading(data.date, language)
   const isSubmitted = Boolean(data.report?.submittedAt)
   const deadline = data.report?.submittedAt ? editDeadlineDate(data.report.submittedAt) : null
-  const latestSubmittedDate = findLatestSubmitted(data.days)
-  const previousSubmittedDate = isSelf ? findLatestSubmittedBefore(data.days, data.date) : null
+  const previousSubmittedDate = findLatestSubmittedBefore(data.days, data.date)
 
   const handleReloadLatest = () => {
     editor.confirmLeave(() => {
@@ -572,6 +572,258 @@ function ReportCanvas({
       onExitEdit()
     })
   }
+
+  return (
+    <Stack gap="lg" miw={0} component="section" aria-label={text('提交日报', 'Submit daily report')}>
+      {phase === 'stale' && (
+        <ReadError error={error} retry={() => refreshRef.current()} loading={validating} />
+      )}
+
+      <header className={classes.docHeader}>
+        <Stack gap={4} miw={0}>
+          <Group gap="xs" wrap="wrap">
+            <h2 className={classes.docTitle} style={{ margin: 0 }}>
+              <time dateTime={data.date}>{formattedDate}</time>
+            </h2>
+            {weekday && (
+              <Text span size="sm" c="dimmed">
+                {weekday}
+              </Text>
+            )}
+            {data.date === today && (
+              <Badge size="xs" variant="light">
+                {text('今天', 'Today')}
+              </Badge>
+            )}
+          </Group>
+          <Text size="sm" c="dimmed">
+            {text(`本人日报 · ${authorName}`, `My daily report · ${authorName}`)}
+          </Text>
+        </Stack>
+
+        <div className={classes.docStatusColumn}>
+          <Group gap="xs" wrap="wrap" justify="flex-end">
+            {editor.mode === 'edit' ? (
+              <Badge
+                size="md"
+                variant="light"
+                leftSection={<Icon path={mdiPencilOutline} size={0.68} aria-hidden />}
+              >
+                {text('修改中', 'Editing')}
+              </Badge>
+            ) : isSubmitted ? (
+              <>
+                <Badge
+                  size="md"
+                  variant="light"
+                  color="teal"
+                  leftSection={<Icon path={mdiCheckCircleOutline} size={0.68} aria-hidden />}
+                >
+                  {text('已提交', 'Submitted')}
+                </Badge>
+                {!data.canEdit && (
+                  <Badge
+                    size="md"
+                    variant="light"
+                    color="gray"
+                    leftSection={<Icon path={mdiLockOutline} size={0.66} aria-hidden />}
+                  >
+                    {text('已锁定', 'Locked')}
+                  </Badge>
+                )}
+              </>
+            ) : (
+              <Badge
+                size="md"
+                variant="light"
+                color={data.report ? 'orange' : 'gray'}
+                leftSection={
+                  data.report ? <Icon path={mdiPencilCircleOutline} size={0.68} aria-hidden /> : undefined
+                }
+              >
+                {data.report ? text('草稿', 'Draft') : text('待填写', 'Not started')}
+              </Badge>
+            )}
+          </Group>
+
+          {editor.mode === 'edit' && deadline && (
+            <Text size="xs" c="dimmed" ta="right">
+              {text(`可修改至 ${deadline}`, `Editable until ${deadline}`)}
+            </Text>
+          )}
+        </div>
+      </header>
+
+      {isSubmitted && editor.mode === 'read' && data.report?.submittedAt ? (
+        <section className={classes.submittedPanel} aria-label={text('已提交状态', 'Submission status')}>
+          <div className={classes.submittedHeader}>
+            <ThemeIcon variant="light" color="teal" size={44} radius="md" aria-hidden>
+              <Icon path={mdiCheckCircleOutline} size={1.1} />
+            </ThemeIcon>
+            <Stack gap={6} miw={0} style={{ flex: 1 }}>
+              <h3 className={classes.submittedTitle} style={{ margin: 0 }}>
+                {text('该日期日报已提交', 'Report already submitted for this date')}
+              </h3>
+
+              <div className={classes.submittedMeta}>
+                <span>
+                  {text('提交于 ', 'Submitted ')}
+                  <time dateTime={data.report.submittedAt}>{formatDateTime(data.report.submittedAt)}</time>
+                </span>
+                {data.report.updatedAt !== data.report.submittedAt && (
+                  <span>
+                    {text('最后修改于 ', 'Updated ')}
+                    <time dateTime={data.report.updatedAt}>{formatDateTime(data.report.updatedAt)}</time>
+                  </span>
+                )}
+              </div>
+
+              <Text size="sm" c="dimmed">
+                {data.canEdit && deadline
+                  ? text(
+                      `在 ${deadline} 前仍可修改已提交内容；保存修改时将同步刷新当日跟进快照。`,
+                      `You can still revise this report until ${deadline}. Saving changes refreshes the follow-up snapshot.`,
+                    )
+                  : text(
+                      '已超过首次提交次日的可修改期限，当前日报已锁定，可在「查看日报」中只读查阅。',
+                      'The edit window (submission day and the following day) has passed. View this report read-only under "View reports".',
+                    )}
+              </Text>
+
+              <Group gap="sm" mt={6} wrap="wrap">
+                {data.canEdit && (
+                  <Button
+                    type="button"
+                    loading={enteringEdit}
+                    disabled={reloading}
+                    leftSection={<Icon path={mdiPencilOutline} size={0.82} aria-hidden />}
+                    onClick={onEnterEdit}
+                  >
+                    {text('修改该日日报', 'Edit report')}
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="light"
+                  leftSection={<Icon path={mdiEyeOutline} size={0.82} aria-hidden />}
+                  onClick={onSwitchToView}
+                >
+                  {text('查看已提交日报', 'View submitted report')}
+                </Button>
+              </Group>
+            </Stack>
+          </div>
+        </section>
+      ) : (
+        <ReportEditor
+          mode={editor.mode === 'edit' ? 'edit' : 'draft'}
+          reloading={reloading}
+          selfId={selfId}
+          followUps={data.followUps}
+          previousSubmittedDate={previousSubmittedDate}
+          draft={editor.draft}
+          dirty={editor.dirty}
+          lastSavedAt={editor.lastSavedAt}
+          autoSaveStatus={editor.autoSaveStatus}
+          submitting={editor.submitting}
+          saveError={editor.saveError}
+          authExpired={editor.authExpired}
+          conflict={editor.conflict}
+          fieldErrors={editor.fieldErrors}
+          onChangeField={editor.updateField}
+          onRetryDraftSave={editor.retryDraftSave}
+          onReloadLatest={handleReloadLatest}
+          onCancelEdit={handleCancelEdit}
+          onSubmit={editor.submitReport}
+        />
+      )}
+    </Stack>
+  )
+}
+
+interface ViewReportCanvasProps {
+  selfId: string
+  today: string
+  language: string
+  data: DailyReportResponse | undefined
+  phase: ReturnType<typeof readPhase>
+  error: unknown
+  validating: boolean
+  onRefresh: () => Promise<DailyReportResponse | undefined>
+  onSelectSelf: () => void
+  refreshRef: RefObject<() => void>
+}
+
+function ViewReportCanvas({
+  selfId,
+  today,
+  language,
+  data,
+  phase,
+  error,
+  validating,
+  onRefresh,
+  onSelectSelf,
+  refreshRef,
+}: ViewReportCanvasProps) {
+  const text = useBilingualText()
+
+  useImperativeHandle(refreshRef, () => () => {
+    void onRefresh()
+  })
+
+  if (phase === 'pending') {
+    return (
+      <PendingRegion minHeight={360}>
+        <Stack gap="lg">
+          <Skeleton h={56} radius="md" />
+          <Skeleton h={120} radius="md" />
+          <Skeleton h={140} radius="md" />
+        </Stack>
+      </PendingRegion>
+    )
+  }
+
+  if (phase === 'failed') {
+    if (isNotFoundError(error)) {
+      return (
+        <Empty
+          appearance="panel"
+          title={text('未找到该填报人', 'Report author not found')}
+          description={text(
+            '该人员不存在或目前没有任何已提交的日报。',
+            'This person does not exist or has no submitted daily reports yet.',
+          )}
+          action={
+            <Button type="button" variant="light" size="sm" onClick={onSelectSelf}>
+              {text('查看本人日报', 'View my report')}
+            </Button>
+          }
+        />
+      )
+    }
+    if (isHttpStatus(error, 400)) {
+      return (
+        <Empty
+          appearance="panel"
+          title={text('日期不可用', 'Invalid report date')}
+          description={text(
+            '只能查看不晚于北京时间今天的日报，请在左上角选择有效日期。',
+            'You can only view reports up to today (Beijing time). Select a valid date at the top left.',
+          )}
+        />
+      )
+    }
+    return <ReadError error={error} retry={() => void onRefresh()} loading={validating} />
+  }
+
+  if (!data) return null
+
+  const isSelf = data.userId === selfId
+  const author = data.users.find((u) => u.id === data.userId)
+  const authorName = displayUserName(author, text('已注销成员', 'Former member'))
+  const { full: formattedDate, weekday } = formatDateHeading(data.date, language)
+  const isSubmitted = Boolean(data.report?.submittedAt)
 
   return (
     <Stack gap="lg" miw={0} component="article" aria-label={`${authorName} ${data.date}`}>
@@ -609,45 +861,14 @@ function ReportCanvas({
 
         <div className={classes.docStatusColumn}>
           <Group gap="xs" wrap="wrap" justify="flex-end">
-            {editor.mode === 'edit' ? (
+            {isSubmitted ? (
               <Badge
                 size="md"
                 variant="light"
-                leftSection={<Icon path={mdiPencilOutline} size={0.68} aria-hidden />}
+                color="teal"
+                leftSection={<Icon path={mdiCheckCircleOutline} size={0.68} aria-hidden />}
               >
-                {text('编辑中', 'Editing')}
-              </Badge>
-            ) : isSubmitted ? (
-              <>
-                <Badge
-                  size="md"
-                  variant="light"
-                  color="teal"
-                  leftSection={<Icon path={mdiCheckCircleOutline} size={0.68} aria-hidden />}
-                >
-                  {text('已提交', 'Submitted')}
-                </Badge>
-                {isSelf && !data.canEdit && (
-                  <Badge
-                    size="md"
-                    variant="light"
-                    color="gray"
-                    leftSection={<Icon path={mdiLockOutline} size={0.66} aria-hidden />}
-                  >
-                    {text('已锁定', 'Locked')}
-                  </Badge>
-                )}
-              </>
-            ) : isSelf ? (
-              <Badge
-                size="md"
-                variant="light"
-                color={data.report ? 'orange' : 'gray'}
-                leftSection={
-                  data.report ? <Icon path={mdiPencilCircleOutline} size={0.68} aria-hidden /> : undefined
-                }
-              >
-                {data.report ? text('草稿', 'Draft') : text('待填写', 'Not started')}
+                {text('已提交', 'Submitted')}
               </Badge>
             ) : (
               <Badge size="md" variant="light" color="gray">
@@ -667,50 +888,18 @@ function ReportCanvas({
                   <time dateTime={data.report.updatedAt}>{formatDateTime(data.report.updatedAt)}</time>
                 </>
               )}
-              {isSelf && data.canEdit && deadline && (
-                <>
-                  {' · '}
-                  {text(`可修改至 ${deadline}`, `Editable until ${deadline}`)}
-                </>
-              )}
             </Text>
           )}
         </div>
       </header>
 
-      {editor.mode === 'read' ? (
-        <ReportReader
-          report={data.report}
-          followUps={data.followUps}
-          isSelf={isSelf}
-          authorName={authorName}
-          date={data.date}
-          latestSubmittedDate={latestSubmittedDate}
-          onSelectDate={onSelectDate}
-        />
-      ) : (
-        <ReportEditor
-          mode={editor.mode}
-          reloading={reloading}
-          selfId={selfId}
-          followUps={data.followUps}
-          previousSubmittedDate={previousSubmittedDate}
-          draft={editor.draft}
-          dirty={editor.dirty}
-          lastSavedAt={editor.lastSavedAt}
-          autoSaveStatus={editor.autoSaveStatus}
-          submitting={editor.submitting}
-          saveError={editor.saveError}
-          authExpired={editor.authExpired}
-          conflict={editor.conflict}
-          fieldErrors={editor.fieldErrors}
-          onChangeField={editor.updateField}
-          onRetryDraftSave={editor.retryDraftSave}
-          onReloadLatest={handleReloadLatest}
-          onCancelEdit={handleCancelEdit}
-          onSubmit={editor.submitReport}
-        />
-      )}
+      <ReportReader
+        report={data.report}
+        followUps={data.followUps}
+        isSelf={isSelf}
+        authorName={authorName}
+        date={data.date}
+      />
     </Stack>
   )
 }
