@@ -1,5 +1,6 @@
 import { read, utils, type CellObject, type WorkBook, type WorkSheet } from 'xlsx'
 import type { BidLine } from './bidDraft'
+import type { ContractRow } from '../api/projectApi'
 
 type Text = (zh: string, en: string) => string
 const headers = ['项目', '名称', '产品说明', '数量', '单位', '单价(元)', '小计(元)', '适用税率(%)', '备注']
@@ -37,7 +38,7 @@ function readSheet(bytes: Uint8Array, text: Text) {
   try {
     if (!isWorkbook(bytes)) throw new Error()
     // Keep formula markers to reject calculated inputs, including cells with cached results. Never evaluate them.
-    book = read(bytes, { type: 'array', cellHTML: false, cellDates: true, cellFormula: true, sheetStubs: true, sheetRows: maxRows + 1 })
+    book = read(bytes, { type: 'array', cellHTML: false, cellDates: true, cellFormula: true, cellStyles: true, sheetStubs: true, sheetRows: maxRows + 1 })
   } catch {
     throw new Error(text('无法读取合同清单，请选择未加密的 .xlsx 文件（解压后不超过 8 MB）。',
       'Choose a readable, unencrypted .xlsx contract list (up to 8 MB unpacked).'))
@@ -80,7 +81,7 @@ function field(sheet: WorkSheet, address: string, text: Text) {
   if (cell.t !== 'n' && cell.t !== 's') throw new Error(text(`${address} 须为文本或数字。`, `Expected text or a number in ${address}.`))
   // Use the original number for amounts and quantities, not a rounded display string.
   if (address.startsWith('H') && cell.t === 'n' && cell.w?.includes('%')) return cell.w.trim()
-  return String(cell.v ?? '').trim()
+  return String(cell.v ?? '')
 }
 
 function scaled(value: string, places: number) {
@@ -126,6 +127,7 @@ interface ProductGroup {
 export function parseQuoteWorkbook(bytes: Uint8Array, text: Text) {
   const { sheetName, sheet, lastRow } = readSheet(bytes, text)
   const lines: BidLine[] = []
+  const contractRows: ContractRow[] = []
   const inferredKeys = new Set<number>()
   let totalCents = 0n
   let group: ProductGroup | undefined
@@ -144,15 +146,26 @@ export function parseQuoteWorkbook(bytes: Uint8Array, text: Text) {
   }
 
   for (let row = 2; row <= lastRow; row++) {
-    const values = headers.slice(1).map((_, i) => field(sheet, utils.encode_col(i + 1) + row, text))
+    const raw = headers.slice(1).map((_, i) => field(sheet, utils.encode_col(i + 1) + row, text))
+    const values = raw.map(value => value.trim())
     // The export ends with merged A:H formula labels. Do not read their cached text or use them as totals.
     if (sheet[`A${row}`]?.f !== undefined && !values.some(Boolean) &&
       sheet['!merges']?.some(({ s, e }) => s.r === row - 1 && e.r === s.r && s.c === 0 && e.c === 7)) {
       inTotals = true
       continue
     }
-    const number = field(sheet, `A${row}`, text)
-    if (!number && !values.some(Boolean)) continue
+    const number = field(sheet, `A${row}`, text).trim()
+    const height = sheet['!rows']?.[row - 1]?.hpt
+    function preserve(kind: ContractRow['kind']) {
+      // Keep the original B:E service merges and standalone notes, not the editor's combined remark.
+      const merged = !!sheet['!merges']?.some(({ s, e }) => s.r === row - 1 && e.r === s.r && s.c === 1 && e.c === (kind === 'group' ? 7 : 4))
+      contractRows.push({ kind, number, name: raw[0], specification: raw[1], quantity: raw[2], unit: raw[3],
+        taxRate: raw[6], remark: raw[7], height: height && height > 0 && height <= 409.5 ? height : null, merged })
+    }
+    if (!number && !values.some(Boolean)) {
+      if (!inTotals) preserve('blank')
+      continue
+    }
     if (inTotals) throw rowError(row, text, '汇总后不能再有明细。', 'Items cannot follow the totals.')
     const [name, specification, count, unit, price, subtotal, taxRate, remark] = values
     const unpriced = !count && !unit && !price && !subtotal && !taxRate
@@ -161,6 +174,7 @@ export function parseQuoteWorkbook(bytes: Uint8Array, text: Text) {
       if (!unpriced || name.length > 200) throw rowError(row, text,
         '产品组名称最多 200 字，组标题不能包含计价信息。', 'Use at most 200 characters for the product name and no pricing on the group header.')
       finishGroup()
+      preserve('group')
       const note = [specification, remark].filter(Boolean).join('\n')
       group = { number, product: name, row, first: lines.length, notes: note ? [note] : [] }
       groupCount++
@@ -171,6 +185,7 @@ export function parseQuoteWorkbook(bytes: Uint8Array, text: Text) {
       throw rowError(row, text, '请核对项目编号和所属产品组（如 1、1.1）。', 'Check the item number and its product group (e.g. 1, 1.1).')
     }
     if (unpriced) {
+      preserve('note')
       group.notes.push([`${number} ${name}`, specification, remark].filter(Boolean).join('\n'))
       noteCount++
       continue
@@ -181,6 +196,7 @@ export function parseQuoteWorkbook(bytes: Uint8Array, text: Text) {
     if (taxRate.length > 20) throw rowError(row, text, '适用税率最多 20 字。', 'Use at most 20 characters for the tax rate.')
     if (remark.length > 1000) throw rowError(row, text, '备注最多 1000 字。', 'Use at most 1,000 characters for the remark.')
     const item = pricing(row, count, unit, price, subtotal, text)
+    preserve('item')
     const key = lines.length
     if (item.inferred) inferredKeys.add(key)
     totalCents += item.amount
@@ -190,7 +206,7 @@ export function parseQuoteWorkbook(bytes: Uint8Array, text: Text) {
   }
   finishGroup()
   if (!lines.length) throw new Error(text('合同清单须包含 1 至 100 条计价物料。', 'Provide 1 to 100 priced items.'))
-  return { sheetName, lines, groupCount, noteCount, inferredKeys, total: Number(totalCents) / 100 }
+  return { sheetName, lines, contractRows, groupCount, noteCount, inferredKeys, total: Number(totalCents) / 100 }
 }
 
 export type QuoteImport = ReturnType<typeof parseQuoteWorkbook>

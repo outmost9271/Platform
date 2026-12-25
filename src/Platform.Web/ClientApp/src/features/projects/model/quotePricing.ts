@@ -129,6 +129,25 @@ export function switchPricing(draft: BidDraft, report: Summary, mode: PricingMod
   return { ...draft, pricing, lines }
 }
 
+// Only retain positional layout while the same items remain in the same groups. Never price a different row by accident.
+function layoutFor(draft: BidDraft, lines: BidLine[]) {
+  if (!draft.contractRows || lines.length !== draft.lines.length || lines.some((line, i) =>
+    line.key !== draft.lines[i].key || line.groupKey !== draft.lines[i].groupKey)) return undefined
+  let index = 0
+  return draft.contractRows.map(row => {
+    const before = draft.lines[index], next = lines[index]
+    if (row.kind === 'group') return before.product === next.product ? row : { ...row, name: next.product }
+    if (row.kind !== 'item') return row
+    index++
+    if (before === next) return row
+    const quantityChanged = before.quantity !== next.quantity || before.unit !== next.unit
+    return { ...row, name: before.name === next.name ? row.name : next.name,
+      specification: before.specification === next.specification ? row.specification : next.specification,
+      quantity: quantityChanged ? next.quantity : row.quantity, unit: quantityChanged ? next.unit : row.unit,
+      merged: row.merged && !quantityChanged, taxRate: before.taxRate === next.taxRate ? row.taxRate : next.taxRate }
+  })
+}
+
 export function replaceProducts(draft: BidDraft, lines: BidLine[]): BidDraft {
   const pricing = { ...draft.pricing }
   for (const category of categories) {
@@ -136,7 +155,7 @@ export function replaceProducts(draft: BidDraft, lines: BidLine[]): BidDraft {
     else if (pricing.mode === 'categoryTotal' && !draft.lines.some(line => line.category === category)) pricing[category] = ''
   }
   const manualSale = pricing.mode === 'discount' && lines.some((line, i) => line.key === draft.lines[i]?.key && line.unitPrice !== draft.lines[i].unitPrice)
-  return { ...draft, pricing, lines, companyIssue: manualSale ? undefined : draft.companyIssue }
+  return { ...draft, pricing, lines, contractRows: layoutFor(draft, lines), companyIssue: manualSale ? undefined : draft.companyIssue }
 }
 
 /** Margin is a one-time calculation for our sales price only. */

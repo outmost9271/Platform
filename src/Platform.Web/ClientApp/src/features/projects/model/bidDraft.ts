@@ -1,6 +1,6 @@
 import { contractChain, type ChainDraft } from './contractChain'
 import { calculatePricing, categories, price, type PricingDraft } from './quotePricing'
-import type { ApprovalStepConfig, ProjectDetail, ProjectMetadata, ProjectQuote, QuoteCategory, QuoteLine } from '../api/projectApi'
+import type { ApprovalStepConfig, ContractRow, ProjectDetail, ProjectMetadata, ProjectQuote, QuoteCategory, QuoteLine } from '../api/projectApi'
 export { categories, categoryLabel } from './quotePricing'
 
 export const quoteStage = 4
@@ -80,6 +80,7 @@ export interface BidLine extends Omit<QuoteLine, 'quantity' | 'unitPrice' | 'cos
 
 export interface BidDraft extends ChainDraft {
   lines: BidLine[]
+  contractRows?: ContractRow[]
   note: string
   pricing: PricingDraft
 }
@@ -91,7 +92,7 @@ export function draftFromSheet(sheet: ProjectQuote): BidDraft {
       key, groupKey, category, product, name, specification, unit, taxRate, remark,
       quantity: String(quantity), costPrice: String(costPrice), unitPrice: String(unitPrice),
     })),
-    note: sheet.note,
+    note: sheet.note, contractRows: sheet.contractRows ?? undefined,
     pricing: { mode, gateway: String(gateway), cloud: String(cloud), service: String(service), total: String(total),
       rates: { gateway: String(rates.gateway), cloud: String(rates.cloud), service: String(rates.service) } },
     companyRoles: sheet.companyRoles, winningTier: sheet.winningTier,
@@ -107,7 +108,8 @@ export function sameDraft(a: BidDraft, b: BidDraft) {
     a.partners.length === b.partners.length && a.partners.every(({ channelId, amount, roles, issue }, i) =>
       channelId === b.partners[i].channelId && amount === b.partners[i].amount && issue === b.partners[i].issue && sameRoles(roles, b.partners[i].roles)) &&
     a.lines.length === b.lines.length && a.lines.every((line, i) =>
-      (Object.keys(line) as (keyof BidLine)[]).every(key => key === 'key' || line[key] === b.lines[i][key]))
+      (Object.keys(line) as (keyof BidLine)[]).every(key => key === 'key' || line[key] === b.lines[i][key])) &&
+    (a.contractRows === b.contractRows || JSON.stringify(a.contractRows) === JSON.stringify(b.contractRows))
 }
 
 export function validateSheet(draft: BidDraft, text: BidText, availableChannels?: ReadonlySet<string>) {
@@ -159,7 +161,7 @@ export function validateSheet(draft: BidDraft, text: BidText, availableChannels?
   const valid = !countError && !totalError && !noteError && chainValid && lines.length === rows.length &&
     !Object.keys(pricingErrors).length && !Object.keys(rateErrors).length && rows.every(row => !Object.keys(row.errors).length)
   return { rows, ...summary, chain, countError, totalError, noteError, pricingErrors, rateErrors,
-    input: valid ? { lines, note: draft.note, partners, pricing, companyRoles: draft.companyRoles, winningTier: draft.winningTier } : null }
+    input: valid ? { lines, contractRows: draft.contractRows, note: draft.note, partners, pricing, companyRoles: draft.companyRoles, winningTier: draft.winningTier } : null }
 }
 
 export type BidReport = ReturnType<typeof validateSheet>

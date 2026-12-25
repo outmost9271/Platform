@@ -161,7 +161,7 @@ export default function BidDesk({
       notifications.show({ color: 'orange', message: text('请补全报价并修正标记的字段后再导出。', 'Complete the quote and correct the marked fields before exporting.') })
       return
     }
-    const sale = externalQuote(project, quote, channels, canEdit ? report : undefined)
+    const sale = externalQuote(quote, canEdit ? report : undefined)
     if (!sale) {
       notifications.show({ color: 'orange', message: text('请核对报价明细和含税合计后再导出。', 'Check quoted items and the total before exporting.') })
       return
@@ -383,8 +383,8 @@ export default function BidDesk({
       </Stack>
       {exporting && <ExportQuote quote={exporting} unsaved={hasDraftChanges} onClose={() => setExporting(null)} />}
       {importing && canEdit && quote && draft && <ImportQuote replacing={dirty || quote.lines.length > 0} onClose={() => setImporting(false)}
-        onImport={lines => {
-          updateDraft({ ...draft, lines, pricing: defaultPricing(), companyIssue: undefined })
+        onImport={({ lines, contractRows }) => {
+          updateDraft({ ...draft, lines, contractRows, pricing: defaultPricing(), companyIssue: undefined })
           setSheetKey(value => value + 1)
           setAttempted(false)
           setFailure(null)

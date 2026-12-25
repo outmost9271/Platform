@@ -138,7 +138,7 @@
 | --- | --- | --- |
 | 新建 | `POST` 集合本身 | 生成一张空白报价单并进入编辑，不影响其他单据。 |
 | 复制 | `POST /{quoteId}/copy` | 可复制本项目任意已保存的报价单。预填分组明细、采购与销售价格、原厂折扣率、计价方式、合同链与配置说明，新单可编辑，不携带来源、提交人、快照、审批或撤回记录。 |
-| 保存、删除 | `PUT`、`DELETE /{quoteId}` | 仅限编制中的报价单，保存传 `lines`、`pricing`、`partners`、`companyRoles`、`winningTier` 和 `note`。已有审批中或已通过单据仍可管理其他未提交的报价单。 |
+| 保存、删除 | `PUT`、`DELETE /{quoteId}` | 仅限编制中的报价单，保存传 `lines`、`pricing`、`partners`、`companyRoles`、`winningTier` 和 `note`；有导入版式时另传 `contractRows`。已有审批中或已通过单据仍可管理其他未提交的报价单。 |
 | 提交 | `POST /{quoteId}/submit` | 只在阶段 4 可提交编制中的报价单，同时传 `approvalVersion`。同项目已有审批中或已通过单据时，不能再提交。 |
 | 审批 | `POST /{quoteId}/decision` | 仅当前节点指定人员可处理。通过进入下一级，最后一级通过后该单生效。驳回后其他编制中的报价单可提交。 |
 | 撤回 | `POST /{quoteId}/withdraw` | 仅在阶段 4。审批中可由原提交人、项目负责人或管理员撤回。已通过仅原提交人本人可撤回，即使更换负责人也不转移此权利，管理员不能代撤。 |
@@ -169,9 +169,9 @@
 
 ### 导出对外报价单
 
-- 在具体报价单中点击「导出报价单」，核对报价对象、明细及我司含税合计，点击「下载 Excel」。[预览和下载](../../src/Platform.Web/ClientApp/src/features/projects/components/ExportQuote.tsx)只在浏览器内生成 `.xlsx`，不会自动保存、提交审批或发送给对方。编制中可导出已通过表单校验的当前输入，未保存时明确提示；只读单据按已保存数据导出。空单或合计与小计之和不符时不生成文件。
-- 有下游时，报价对象为我司直接供货的第一家渠道，不取中标方或末层签约方；无渠道权限时抬头留空，不替换为终端客户。直签时取客户。已提交的单据使用提交时保存的项目名称与报价对象快照。
-- [对外数据](../../src/Platform.Web/ClientApp/src/features/projects/model/quoteExport.ts)仅包含单号、项目、报价对象、日期、分组、物料名称与规格、数量、单位、税率和我司含税单价、含税小计、合计。按 `unitPrice`、`amount`、`total` 取数，不重复加税，不用显示单价回乘，不取任何下游转售价。采购成本、原厂折扣率、毛利、合同链、内部备注、配置说明及审批信息不写入工作簿。[导出回归](../../src/Platform.Web/ClientApp/src/features/projects/model/quoteExport.test.ts)回读文件核对金额、文本安全及字段范围。
+- 在具体报价单中点击「导出报价单」，核对明细、原表说明和备注、我司含税合计，点击「下载 Excel」。[预览和下载](../../src/Platform.Web/ClientApp/src/features/projects/components/ExportQuote.tsx)只在浏览器内生成 `05_合同产品清单.xlsx`，不会自动保存、提交审批或发送给对方。编制中使用已通过校验的当前输入，未保存时明确提示；只读单据按已保存数据导出。空单、行错位或合计与小计之和不符时不生成文件。
+- [合同清单模板](../../src/Platform.Web/ClientApp/src/features/projects/model/contractTemplate.xlsx)只保留原表头和版式，没有样例物料或采购价。导出使用原工作表名「合同模板清单导出」、九列、字体、边框、对齐、列宽和页边距。只把计价行的 F、G 列换成我司含税销售单价 `unitPrice` 和小计 `amount`，大小写合计公式只引用这些小计，按 `total` 更新结果。不重复加税、不用显示单价回乘、不取渠道转售价。不追加抬头、单号、客户、日期、合同链、内部配置说明或审批信息。
+- 导入的 `contractRows` 随报价保存和复制，记录不含单价、小计的原始行、编号、行高和合并方式，不保存源文件或外来公式。单纯调价保留原表说明行、空白、备注和服务行，原来合并且未填写的数量和单位不回填。手录或手动增删、重排物料后按现有物料重建九列清单，不把旧行套到其他物料或把内部备注当成原表备注。见[导出回归](../../src/Platform.Web/ClientApp/src/features/projects/model/quoteExport.test.ts)。
 
 ### 导入合同清单
 

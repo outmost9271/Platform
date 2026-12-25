@@ -5,13 +5,12 @@ import { BusinessTable } from '@Shared/ui/BusinessTable'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
 import { formatMoney } from '@Shared/utils/currency'
-import type { BidLine } from '../model/bidDraft'
 import type { QuoteImport } from '../model/quoteWorkbook'
 
 interface ImportProps {
   replacing: boolean
   onClose: () => void
-  onImport: (lines: BidLine[]) => void
+  onImport: (data: Pick<QuoteImport, 'lines' | 'contractRows'>) => void
 }
 
 export function ImportQuote({ replacing, onClose, onImport }: ImportProps) {
@@ -116,7 +115,7 @@ export function ImportQuote({ replacing, onClose, onImport }: ImportProps) {
       <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={cancel}
         submitLabel={replacing ? text('确认替换明细', 'Replace items') : text('确认导入', 'Import')}
         submitColor={replacing ? 'orange' : undefined} submitDisabled={!preview || reading} saving={reading}
-        onSubmitClick={() => { if (preview && !reading) onImport(preview.lines) }} />
+        onSubmitClick={() => { if (preview && !reading) onImport(preview) }} />
     </Stack>
   </DraggableModal>
 }

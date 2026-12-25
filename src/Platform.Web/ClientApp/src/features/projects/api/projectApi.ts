@@ -93,6 +93,20 @@ export interface QuoteLine {
   remark: string
 }
 
+/** Plain non-price cells from the nine-column contract. No original file or executable content. */
+export interface ContractRow {
+  kind: 'group' | 'item' | 'note' | 'blank'
+  number: string
+  name: string
+  specification: string
+  quantity: string
+  unit: string
+  taxRate: string
+  remark: string
+  height: number | null
+  merged: boolean
+}
+
 export interface QuotePartnerInput {
   /** Null preserves a masked reference at its existing position. */
   channelId: string | null
@@ -117,6 +131,7 @@ export interface ApprovalStep {
 export interface ProjectQuote {
   note: string
   lines: QuoteLine[]
+  contractRows?: ContractRow[] | null
   partners: QuotePartner[]
   companyRoles: string[]
   /** Zero is our company; downstream companies are numbered in signing order. */

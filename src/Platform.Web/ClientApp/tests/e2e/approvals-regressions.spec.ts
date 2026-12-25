@@ -408,7 +408,7 @@ test('import-quote', { tag: '@导入采购单价后独立填写原厂折扣率�
   await expect(page.getByRole('dialog', { name: '提交报价审批？' })).toContainText('250.00')
 })
 
-test('export-quote', { tag: '@导出当前我司含税报价给首家渠道，保留未保存修改，不使用下游价格' }, async ({ page }) => {
+test('export-quote', { tag: '@按原九列清单导出我司含税报价，保留未保存修改，不使用下游价格' }, async ({ page }) => {
   const project = await setup(page, 'owner', true)
   const quote = project.content.quotes[0]
   quote.partners = [{ channelId: 'a', name: '渠道甲', amount: 160, roles: ['过单垫资'] },
@@ -420,19 +420,23 @@ test('export-quote', { tag: '@导出当前我司含税报价给首家渠道，�
   await price.fill('135.51')
   await page.getByRole('button', { name: '导出报价单' }).click()
   const dialog = page.getByRole('dialog', { name: '导出报价单' })
-  await expect(dialog).toContainText('报价对象：渠道甲')
+  await expect(dialog).toContainText('05_合同产品清单.xlsx')
+  await expect(dialog).not.toContainText('报价对象')
   await expect(dialog).toContainText('包含未保存的修改')
   const pending = page.waitForEvent('download')
   await dialog.getByRole('button', { name: '下载 Excel' }).click()
   const download = await pending
-  expect(download.suggestedFilename()).toMatch(/BJ0001\.xlsx$/)
+  expect(download.suggestedFilename()).toBe('05_合同产品清单.xlsx')
   const parts: Buffer[] = []
   for await (const chunk of await download.createReadStream()) parts.push(chunk)
   const book = read(Buffer.concat(parts), { type: 'buffer' })
-  const sheet = book.Sheets['报价单']
-  expect(sheet.C3.v).toBe('渠道甲')
-  expect(sheet.H7.v).toBe(135.51)
-  expect(JSON.stringify(utils.sheet_to_json(sheet, { header: 1 }))).not.toMatch(/渠道乙|采购成本|折扣|毛利|过单垫资/)
+  const sheet = book.Sheets['合同模板清单导出']
+  expect(sheet.A1.v).toBe('项目')
+  expect(sheet.I1.v).toBe('备注')
+  expect(sheet.F3.v).toBe(135.51)
+  expect(sheet.G3.v).toBe(135.51)
+  expect(sheet.A5.v).toBe('小写合计： ￥135.51')
+  expect(JSON.stringify(utils.sheet_to_json(sheet, { header: 1 }))).not.toMatch(/渠道甲|渠道乙|采购成本|折扣|毛利|过单垫资/)
   await expect(dialog).toHaveCount(0)
   await expect(price).toHaveValue('135.51')
   await expect(page.getByRole('button', { name: '撤销更改' })).toBeVisible()
