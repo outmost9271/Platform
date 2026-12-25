@@ -1,23 +1,19 @@
-import { Anchor, Group, SegmentedControl, Stack, Table, Text, Textarea, TextInput, Title } from '@mantine/core'
-import { mdiCashMinus, mdiChartLine, mdiPercentOutline, mdiReceiptTextOutline, mdiTagOutline } from '@mdi/js'
-import { useState } from 'react'
+import { Anchor, Group, Stack, Text, Textarea, Title } from '@mantine/core'
+import { mdiCashMinus, mdiChartLine, mdiPercentOutline, mdiReceiptTextOutline } from '@mdi/js'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
-import { BusinessTable } from '@Shared/ui/BusinessTable'
-import { DraggableModal } from '@Shared/ui/DraggableModal'
-import { FormActions } from '@Shared/ui/FormActions'
 import { MetricLabel } from '@Shared/ui/MetricDisplay'
 import metrics from '@Shared/ui/MetricDisplay.module.css'
-import table from '@Shared/styles/ResponsiveTable.module.css'
 import { formatDateTime } from '@Shared/utils/businessDate'
 import { formatMoney } from '@Shared/utils/currency'
 import type { ProjectDetail, ProjectQuote } from '../api/projectApi'
 import type { BidDraft, BidReport } from '../model/bidDraft'
 import { replaceProducts } from '../model/quotePricing'
+import { ContractChain, type QuoteChannels } from './ContractChain'
 import { QuotePricing } from './QuotePricing'
 import { QuoteProducts } from './QuoteProducts'
 import styles from './BidDesk.module.css'
 
-interface PricingProps {
+interface SheetProps {
   draft: BidDraft
   report: BidReport
   attempted: boolean
@@ -29,9 +25,9 @@ const money = (amount: number | null) => amount === null ? '—' : formatMoney(a
 export function QuoteShortcuts() {
   const text = useBilingualText()
   const sections = [
-    ['basic', text('基本信息', 'Overview')], ['products', text('产品配置', 'Products')],
-    ['pricing', text('价格折扣率信息', 'Pricing')], ['description', text('产品配置说明', 'Notes')],
-    ['chain', text('合同链及利润分配', 'Contract chain')],
+    ['overview', text('概览', 'Overview')], ['products', text('产品明细', 'Items')],
+    ['pricing', text('计价与折扣', 'Pricing')], ['description', text('配置说明', 'Notes')],
+    ['chain', text('合同链', 'Contract chain')],
   ]
   return <Group component="nav" gap="md" aria-label={text('快速定位', 'Jump to section')}>
     {sections.map(([id, label]) => <Anchor component="button" type="button" key={id} size="sm" c="dimmed"
@@ -43,18 +39,16 @@ export function QuoteShortcuts() {
   </Group>
 }
 
-function Pricing(props: PricingProps) {
+function OverviewFigures({ report }: { report: BidReport }) {
   const text = useBilingualText()
-  const { listTotal, costTotal, total, profit } = props.report
+  const { costTotal, total, profit } = report
   const figures = [
-    { icon: mdiCashMinus, label: text('采购成本', 'Cost'), value: money(costTotal) },
-    { icon: mdiTagOutline, label: text('原厂原价合计', 'Vendor list total'), value: money(listTotal) },
-    { icon: mdiReceiptTextOutline, label: text('我司含税报价', 'Our quote incl. tax'), value: money(total), primary: true },
-    { icon: mdiChartLine, label: text('我司毛利', 'Our profit'), value: money(profit?.amount ?? null), risk: profit && profit.amount < 0 },
-    { icon: mdiPercentOutline, label: text('实际毛利率', 'Actual margin'), value: profit?.margin ?? '—', risk: profit && profit.amount < 0 },
+    { icon: mdiCashMinus, label: text('采购成本', 'Purchase cost'), value: money(costTotal) },
+    { icon: mdiReceiptTextOutline, label: text('含税报价', 'Quote incl. tax'), value: money(total), primary: true },
+    { icon: mdiChartLine, label: text('毛利金额', 'Gross profit'), value: money(profit?.amount ?? null), risk: profit && profit.amount < 0 },
+    { icon: mdiPercentOutline, label: text('毛利率', 'Gross margin'), value: profit?.margin ?? '—', risk: profit && profit.amount < 0 },
   ]
-  return <Stack gap="sm">
-    <QuotePricing {...props} />
+  return <>
     <dl className={`${metrics.strip} ${styles.figures}`}>
       {figures.map(({ icon, label, value, primary, risk }) => <div key={label}>
         <dt><MetricLabel icon={icon}>{label}</MetricLabel></dt>
@@ -63,82 +57,14 @@ function Pricing(props: PricingProps) {
         </dd>
       </div>)}
     </dl>
-    {profit && profit.amount < 0 && <Text role="status" c="red" size="sm">{text('含税报价低于采购成本，请核对价格。', 'The quote is below cost. Check your prices.')}</Text>}
-  </Stack>
+    {profit && profit.amount < 0 && <Text role="status" c="red" size="sm">
+      {text('含税报价低于采购成本，请核对价格。', 'The quote is below cost. Check your prices.')}
+    </Text>}
+  </>
 }
 
-function ContractChain({ draft, change, report, attempted, customer }: PricingProps & { customer: string }) {
-  const text = useBilingualText()
-  const [reduction, setReduction] = useState<number | null>(null)
-  const { partners } = draft
-  const count = partners.length
-  const layerLabel = text('下游渠道层数', 'Reseller tiers')
-  const columns = [text('签约方', 'Seller'), text('采购金额', 'Purchase'), text('成交金额', 'Sale'), text('毛利', 'Profit'),
-    text('毛利率', 'Margin'), text('渠道贡献', 'Contribution')]
-  function resize(next: number) {
-    change?.({ ...draft, partners: Array.from({ length: next }, (_, index) => partners[index] ?? { name: '', amount: '', contribution: '' }) })
-    setReduction(null)
-  }
-  function select(value: string) {
-    const next = Number(value)
-    if (partners.slice(next).some(p => p.name || p.amount || p.contribution)) setReduction(next)
-    else resize(next)
-  }
-  const levels = [{ purchase: report.costTotal, sale: report.total, profit: report.profit }, ...report.chain]
-  const finalSale = levels[count].sale
-  return <Stack gap="sm">
-    <Group justify="space-between">
-      <Title order={2} fz="var(--app-section-title-size)">{text('合同链及利润分配', 'Contract chain and profit')}</Title>
-      {change && <Group gap="xs">
-        <Text size="sm" fw={500}>{layerLabel}</Text>
-        <SegmentedControl aria-label={layerLabel} value={String(count)} onChange={select}
-          data={[{ value: '0', label: text('直签', 'Direct') }, '1', '2', '3', '4']} />
-      </Group>}
-    </Group>
-    <div className={table.wide}>
-      <BusinessTable layout="fixed" tabularNums aria-label={text('利润分配', 'Profit allocation')} horizontalSpacing="xs" className={styles.chain}>
-        <Table.Thead><Table.Tr>{columns.map((label, i) => <Table.Th key={label} scope="col"
-          w={['22%', '16%', '17%', '15%', '11%', '19%'][i]} ta={i > 0 && i < 5 ? 'end' : 'start'}>{label}</Table.Th>)}</Table.Tr></Table.Thead>
-        <Table.Tbody>{levels.map(({ purchase, sale, profit }, i) => {
-          const partner = partners[i - 1]
-          const tier = text(`第 ${i} 层`, `Tier ${i}`)
-          function field(key: keyof typeof partner, label: string, placeholder: string) {
-            const error = attempted ? report.chain[i - 1].errors[key] : undefined
-            return <TextInput aria-label={`${tier}${label}`} placeholder={placeholder} value={partner[key]} required
-              inputMode={key === 'amount' ? 'decimal' : 'text'} error={error} data-bid-invalid={error ? '' : undefined}
-              classNames={{ input: key === 'amount' ? styles.numeric : undefined }}
-              onChange={event => change?.({ ...draft, partners: partners.map((row, j) =>
-                j === i - 1 ? { ...row, [key]: event.currentTarget.value } : row) })} />
-          }
-          return <Table.Tr key={i}>
-            <Table.Td className={table.primary}>{!i ? <Text size="sm" fw={600}>{text('我司', 'Our company')}</Text> :
-              change ? field('name', text('渠道名称', ' reseller'), text('渠道名称', 'Reseller')) : partner.name}
-              <Text size="xs" c="dimmed" mt={3}>{i === count ? text('与客户签约', 'Sells to customer') : i === 0
-                ? text('与首层渠道签约', 'Sells to first reseller') : tier}</Text>
-            </Table.Td>
-            <Table.Td data-label={columns[1]} ta="end">{money(purchase)}</Table.Td>
-            <Table.Td data-label={columns[2]} ta="end">{i && change ? field('amount', columns[2], text('含税金额', 'Incl. tax')) : money(sale)}</Table.Td>
-            <Table.Td data-label={columns[3]} ta="end" data-loss={profit && profit.amount < 0}>{money(profit?.amount ?? null)}</Table.Td>
-            <Table.Td data-label={columns[4]} ta="end" data-loss={profit && profit.amount < 0}>{profit?.margin ?? '—'}</Table.Td>
-            <Table.Td data-label={columns[5]}>{i === 0 ? '—' : change ? field('contribution', columns[5], text('如实施交付', 'e.g. delivery')) : partner.contribution}</Table.Td>
-          </Table.Tr>
-        })}</Table.Tbody>
-      </BusinessTable>
-    </div>
-    <Group justify="space-between" gap="sm">
-      <Text size="sm" c="dimmed">{text('最终客户：', 'End customer: ')}{customer}</Text>
-      <Text size="sm">{text('客户成交价（含税）', 'End price incl. tax')}　<strong>{money(finalSale)}</strong></Text>
-    </Group>
-    {reduction !== null && <DraggableModal opened title={text('减少渠道层数？', 'Remove tiers?')} size="sm" onClose={() => setReduction(null)}>
-      <Stack><Text size="sm">{text(`将移除最后 ${count - reduction} 层的渠道和成交金额。`, `Remove the last ${count - reduction} reseller entries and amounts.`)}</Text>
-        <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={() => setReduction(null)} submitColor="red"
-          submitLabel={text('确认移除', 'Remove')} onSubmitClick={() => resize(reduction)} /></Stack>
-    </DraggableModal>}
-  </Stack>
-}
-
-export function BidSheet({ project, quote, onImport, ...props }: PricingProps & {
-  project: ProjectDetail; quote: ProjectQuote; onImport?: () => void
+export function BidSheet({ project, quote, channels, onImport, ...props }: SheetProps & {
+  project: ProjectDetail; quote: ProjectQuote; channels: QuoteChannels; onImport?: () => void
 }) {
   const text = useBilingualText()
   const { draft, report, change, attempted } = props
@@ -146,8 +72,7 @@ export function BidSheet({ project, quote, onImport, ...props }: PricingProps & 
   const customer = submitted ? quote.customerName : project.customerName
   const description = text('产品配置说明', 'Configuration notes')
   return <>
-    <section id="quote-basic" tabIndex={-1} className={styles.section}>
-      <Title order={2} fz="var(--app-section-title-size)">{text('基本信息', 'Overview')}</Title>
+    <section id="quote-overview" tabIndex={-1} aria-label={text('报价概览', 'Quote overview')} className={`${styles.section} ${styles.overview}`}>
       <dl className={styles.facts}>
         <div><dt>{submitted ? text('提交时项目名称', 'Project at submission') : text('项目名称', 'Project')}</dt><dd>{submitted ? quote.projectName : project.name}</dd></div>
         <div><dt>{text('客户', 'Customer')}</dt><dd>{customer}</dd></div>
@@ -159,24 +84,30 @@ export function BidSheet({ project, quote, onImport, ...props }: PricingProps & 
           <div><dt>{text('预签日期', 'Expected signing')}</dt><dd>{project.expectedSigningDate}</dd></div>
         </>}
       </dl>
+      <OverviewFigures report={report} />
     </section>
     <section id="quote-products" tabIndex={-1} className={styles.section}>
       <QuoteProducts lines={draft.lines} rows={report.rows} attempted={attempted} onImport={onImport}
-        manualPrice={draft.pricing.mode === 'discount'}
+        pricingMode={draft.pricing.mode}
         onChange={change && (lines => change(replaceProducts(draft, lines)))} />
-      {attempted && report.totalError && <Text tabIndex={-1} role="alert" data-bid-invalid c="red" size="sm">
+      {attempted && report.totalError && <Text tabIndex={-1} role="alert" data-bid-invalid c="red" size="sm" mt="xs">
         {report.totalError}
       </Text>}
     </section>
-    <section id="quote-pricing" tabIndex={-1} className={styles.section}><Pricing {...props} /></section>
+    <section id="quote-pricing" tabIndex={-1} className={styles.section}>
+      <QuotePricing {...props} />
+    </section>
     <section id="quote-description" tabIndex={-1} className={styles.section}>
       <Title order={2} fz="var(--app-section-title-size)">{description}</Title>
-      {change ? <Textarea aria-label={description} value={draft.note} autosize minRows={2} maxRows={10}
-        placeholder={text('填写配置要求、交付范围或服务期限', 'Configuration requirements, delivery scope or service terms')}
-        error={report.noteError} data-bid-invalid={report.noteError ? '' : undefined}
-        onChange={event => change({ ...draft, note: event.currentTarget.value })} /> :
+      {change ? <Stack gap={4}>
+        <Textarea aria-label={description} value={draft.note} autosize minRows={3} maxRows={10}
+          placeholder={text('填写配置要求、交付范围或服务期限', 'Configuration requirements, delivery scope or service terms')}
+          error={report.noteError} data-bid-invalid={report.noteError ? '' : undefined}
+          onChange={event => change({ ...draft, note: event.currentTarget.value })} />
+        <Text size="xs" c="dimmed" ta="end">{draft.note.length} / 4000</Text>
+      </Stack> :
         <Text size="sm" className={styles.prose} c={draft.note ? undefined : 'dimmed'}>{draft.note || text('未填写', 'Not provided')}</Text>}
     </section>
-    <section id="quote-chain" tabIndex={-1} className={styles.section}><ContractChain {...props} customer={customer} /></section>
+    <section id="quote-chain" tabIndex={-1} className={styles.section}><ContractChain {...props} customer={customer} channels={channels} /></section>
   </>
 }

@@ -27,9 +27,9 @@ const project: ProjectDetail = {
 const standard: ProjectDetail = { ...project, projectType: 'initialContact', stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: ['initialContact'] }
 
 const draftQuote: ProjectQuote = {
-  id: 'draft', code: 'BJ0002', projectName: '', status: 'draft', note: '', total: 120, costTotal: 80, pricing: { mode: 'discount', gateway: 0, cloud: 0, service: 0, total: 0, rates: { gateway: 0.8, cloud: 1, service: 1 } }, partners: [],
+  id: 'draft', code: 'BJ0002', projectName: '', status: 'draft', note: '', total: 120, costTotal: 80, pricing: { mode: 'discount', gateway: 0, cloud: 0, service: 0, total: 0, rates: { gateway: 0.8, cloud: 1, service: 1 } }, partners: [], companyRoles: [], winningTier: 0,
   lines: [{ groupKey: 1, category: 'gateway', amount: 120, product: '网络设备', name: '交换机', specification: '', quantity: 1, unit: '台', unitPrice: 120,
-    costPrice: 80, listPrice: 100, taxRate: '13%', remark: '' }],
+    costPrice: 80, taxRate: '13%', remark: '' }],
   submittedAt: null, submittedBy: null, submittedByName: '', withdrawnAt: null, withdrawnBy: null, withdrawnByName: '',
   customerName: '', approvalRouteId: null, approvalRouteName: null, steps: [],
 }

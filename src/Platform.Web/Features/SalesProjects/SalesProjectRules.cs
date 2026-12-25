@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Numerics;
+using System.Text.RegularExpressions;
+using Platform.Web.Features.Channels.Models;
 using Platform.Web.Features.SalesProjects.Models;
 
 namespace Platform.Web.Features.SalesProjects;
@@ -188,6 +190,7 @@ public static class SalesProjectRules
         return new(normalized, defaultRouteId, assignments);
     }
 
+    internal const int MaxQuotePartners = 4;
     private const int MaxLines = 100;
     private const decimal MaxTotal = 1_000_000_000_000m;
 
@@ -196,28 +199,28 @@ public static class SalesProjectRules
 
     private static decimal PurchaseAmount(ProjectQuoteLine line) => Cents(line.CostPrice * line.Quantity);
 
-    private static Dictionary<string, (decimal Target, decimal Rate)> ValidatePricing(ProjectQuotePricing pricing)
+    private static Dictionary<string, decimal> ValidatePricing(ProjectQuotePricing pricing)
     {
         if (pricing is null) throw new ArgumentException("请提供报价计价方式");
         if (pricing.Rates is not { } rates) throw new ArgumentException("请提供各类别原厂折扣率");
-        var categories = new Dictionary<string, (decimal Target, decimal Rate)> {
-            ["gateway"] = (pricing.Gateway, rates.Gateway), ["cloud"] = (pricing.Cloud, rates.Cloud),
-            ["service"] = (pricing.Service, rates.Service)
-        };
-        if (categories.Values.Any(c => c.Rate is < 0.001m or > 1 || decimal.Round(c.Rate, 3) != c.Rate))
+        // Vendor discounts are required records, not inputs to purchase or sales calculations.
+        if (new[] { rates.Gateway, rates.Cloud, rates.Service }.Any(rate => rate is < 0.001m or > 1 || decimal.Round(rate, 3) != rate))
             throw new ArgumentException("各类别原厂折扣率须在 0.001 至 1 之间，最多三位小数");
+        var categories = new Dictionary<string, decimal> {
+            ["gateway"] = pricing.Gateway, ["cloud"] = pricing.Cloud, ["service"] = pricing.Service
+        };
         switch (pricing.Mode)
         {
             case "discount":
-                if (pricing.Total != 0 || categories.Values.Any(c => c.Target != 0))
+                if (pricing.Total != 0 || categories.Values.Any(target => target != 0))
                     throw new ArgumentException("按销售单价报价时，各分项和整单目标价须为零");
                 break;
             case "categoryTotal":
-                if (pricing.Total != 0 || categories.Values.Any(c => c.Target is < 0 or > MaxTotal || Cents(c.Target) != c.Target))
+                if (pricing.Total != 0 || categories.Values.Any(target => target is < 0 or > MaxTotal || Cents(target) != target))
                     throw new ArgumentException("分项总价须在 0 至一万亿元之间，最多两位小数，整单目标价须为零");
                 break;
             case "total":
-                if (pricing.Total is <= 0 or > MaxTotal || Cents(pricing.Total) != pricing.Total || categories.Values.Any(c => c.Target != 0))
+                if (pricing.Total is <= 0 or > MaxTotal || Cents(pricing.Total) != pricing.Total || categories.Values.Any(target => target != 0))
                     throw new ArgumentException("整单目标价须大于零且不超过一万亿元，最多两位小数，各分项须为零");
                 break;
             default:
@@ -226,23 +229,35 @@ public static class SalesProjectRules
         return categories;
     }
 
-    private static void ValidatePartners(IReadOnlyList<ProjectQuotePartner> partners)
+    private static readonly HashSet<string> QuoteRoles = [
+        "实施交付", "过单垫资", "中标投标", "商务推进", "集成总包", "售前支持", "售后维保"
+    ];
+
+    private static bool ValidRoles(string[]? roles) => roles != null && roles.Length <= QuoteRoles.Count &&
+        roles.All(QuoteRoles.Contains) && roles.Distinct().Count() == roles.Length;
+
+    internal static string? ContractChainError(ProjectQuote quote)
     {
-        if (partners is not { Count: <= 4 }) throw new ArgumentException("请提供下游渠道列表，最多 4 家");
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (quote.Partners is not { Count: <= MaxQuotePartners } partners) return $"请提供下游渠道列表，最多 {MaxQuotePartners} 家";
+        if (quote.WinningTier < 0 || quote.WinningTier > partners.Count) return "请选择我司或合同链中的一家下游渠道作为中标方";
+        if (!ValidRoles(quote.CompanyRoles)) return "我司角色须为有效选项且不能重复";
+        var ids = new HashSet<Guid>();
         foreach (var partner in partners)
         {
-            if (partner is null || string.IsNullOrWhiteSpace(partner.Name) || partner.Name.Length > 200 || !names.Add(partner.Name.Trim()))
-                throw new ArgumentException("下游渠道名称须为 1 至 200 字且不能重复");
+            if (partner?.ChannelId is not Guid id || id == Guid.Empty || !ids.Add(id))
+                return "请选择有效的下游渠道，不能重复";
+            if (string.IsNullOrWhiteSpace(partner.Name) || partner.Name.Length > Channel.MaxNameLength)
+                return "下游渠道全称无效";
             if (partner.Amount is <= 0 or > MaxTotal || Cents(partner.Amount) != partner.Amount)
-                throw new ArgumentException("下游渠道金额须大于零且不超过一万亿元，最多两位小数");
-            if (string.IsNullOrWhiteSpace(partner.Contribution) || partner.Contribution.Length > 200)
-                throw new ArgumentException("下游渠道贡献须为 1 至 200 字");
+                return "下游渠道金额须大于零且不超过一万亿元，最多两位小数";
+            if (partner.Roles is not { Length: > 0 } || !ValidRoles(partner.Roles))
+                return "每家下游渠道须选择至少一个有效角色且不能重复";
         }
+        return null;
     }
 
     private static void ValidateMaterials(IReadOnlyList<ProjectQuoteLine> lines,
-        IReadOnlyDictionary<string, (decimal Target, decimal Rate)> categories)
+        IReadOnlyDictionary<string, decimal> categories)
     {
         if (lines is not { Count: >= 1 and <= MaxLines }) throw new ArgumentException("请填写 1 至 100 条报价明细");
         var groups = new HashSet<int>();
@@ -264,6 +279,73 @@ public static class SalesProjectRules
             if (!ValidPrice(line.CostPrice) || !ValidPrice(line.UnitPrice))
                 throw new ArgumentException("采购单价和销售单价须在 0 至 1 亿元之间，最多两位小数");
         }
+    }
+
+    // Called after material validation. Printed numbers identify rows in the workbook, not internal group keys.
+    internal static string? ContractRowsError(ProjectQuote quote)
+    {
+        if (quote.ContractRows is not { } rows) return null;
+        if (rows.Count is < 1 or > 499) return "合同清单版式须包含 1 至 499 行";
+
+        static bool Cell(string? text, int limit) => text != null && text.Length <= limit &&
+            !text.Any(c => char.IsControl(c) && c is not ('\t' or '\r' or '\n'));
+        static bool PositiveIndex(string value) => value.Length > 0 && value[0] != '0' && value.All(char.IsAsciiDigit);
+
+        var lines = quote.Lines;
+        var next = 0;
+        string? groupNumber = null;
+        int? groupKey = null;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            if (row == null || row.Kind is not ("group" or "item" or "note" or "blank") || row.Height is <= 0 or > 409.5m ||
+                !Cell(row.Number, 64) || !Cell(row.Name, row.Kind == "note" ? 1000 : 200) || !Cell(row.Specification, 1000) ||
+                !Cell(row.Quantity, 32) || !Cell(row.Unit, 20) || !Cell(row.TaxRate, 20) || !Cell(row.Remark, 1000))
+                return $"合同清单第 {i + 2} 行的类型、行高或文本无效";
+
+            var number = row.Number.Trim();
+            var name = row.Name.Trim();
+            if (row.Kind != "item" && (!string.IsNullOrWhiteSpace(row.Quantity) || !string.IsNullOrWhiteSpace(row.Unit) ||
+                !string.IsNullOrWhiteSpace(row.TaxRate))) return $"合同清单第 {i + 2} 行不能包含数量、单位或税率";
+            if (row.Kind == "blank")
+            {
+                if (row.Merged || number.Length != 0 || name.Length != 0 || !string.IsNullOrWhiteSpace(row.Specification) ||
+                    !string.IsNullOrWhiteSpace(row.Remark)) return $"合同清单第 {i + 2} 行不是空白行";
+                continue;
+            }
+            if (name.Length == 0 || row.Merged && !string.IsNullOrWhiteSpace(row.Specification))
+                return $"请核对合同清单第 {i + 2} 行的名称和合并范围";
+            if (row.Kind == "group")
+            {
+                // Each heading must start a new, nonempty group, even when two products have the same name.
+                if (!PositiveIndex(number) || next == lines.Count || lines[next].GroupKey == groupKey || lines[next].Product.Trim() != name)
+                    return $"合同清单第 {i + 2} 行的产品组与报价明细不符";
+                groupNumber = number;
+                groupKey = lines[next].GroupKey;
+                continue;
+            }
+
+            var parts = number.Split('.');
+            if (parts.Length != 2 || parts[0] != groupNumber || !PositiveIndex(parts[1]))
+                return $"请核对合同清单第 {i + 2} 行的编号和所属产品组";
+            if (row.Kind == "note") continue;
+            if (next == lines.Count || lines[next].GroupKey != groupKey || lines[next].Name.Trim() != name ||
+                !ContractQuantityMatches(row, lines[next])) return $"合同清单第 {i + 2} 行的物料、数量或单位与报价明细不符";
+            next++;
+        }
+        return next > 0 && next == lines.Count ? null : "合同清单缺少计价物料";
+    }
+
+    private static bool ContractQuantityMatches(ProjectQuoteContractRow row, ProjectQuoteLine line)
+    {
+        var quantity = row.Quantity.Trim();
+        var unit = row.Unit.Trim();
+        // The importer infers the quantity of a billed service and assigns 项; no original amounts are retained here.
+        if (quantity.Length == 0 && unit.Length == 0) return line.Unit.Trim() == "项";
+        return !row.Merged && unit == line.Unit.Trim() &&
+            Regex.IsMatch(quantity, @"\A(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]{1,3})?\z") &&
+            decimal.TryParse(quantity, NumberStyles.AllowThousands | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) &&
+            value == line.Quantity;
     }
 
     // Allocate whole cents. Even a single target × weight can exceed decimal.MaxValue.
@@ -298,16 +380,15 @@ public static class SalesProjectRules
     }
 
     internal static (List<ProjectQuoteLine> Lines, decimal Total, decimal CostTotal) CalculateQuote(ProjectQuotePricing pricing,
-        IReadOnlyList<ProjectQuotePartner> partners, IReadOnlyList<ProjectQuoteLine> lines)
+        IReadOnlyList<ProjectQuoteLine> lines)
     {
         var categories = ValidatePricing(pricing);
-        ValidatePartners(partners);
         ValidateMaterials(lines, categories);
         var amounts = new decimal[lines.Count];
         if (pricing.Mode == "total") Allocate(lines, amounts, pricing.Total);
         else if (pricing.Mode == "categoryTotal")
         {
-            foreach (var (category, terms) in categories) Allocate(lines, amounts, terms.Target, category);
+            foreach (var (category, target) in categories) Allocate(lines, amounts, target, category);
         }
 
         var byUnitPrice = pricing.Mode == "discount";
@@ -316,13 +397,11 @@ public static class SalesProjectRules
         for (var i = 0; i < lines.Count; i++)
         {
             var line = lines[i];
-            // The vendor rate only recovers the list price. Rounding it and multiplying back loses information.
-            var listPrice = Cents(line.CostPrice / categories[line.Category].Rate);
             // In total modes the rounded unit price is for display, never the source of the amount.
             var unitPrice = byUnitPrice ? line.UnitPrice : Cents(amounts[i] / line.Quantity);
             if (!ValidPrice(unitPrice)) throw new ArgumentException("销售单价不能超过 1 亿元");
             var amount = byUnitPrice ? Cents(line.Quantity * unitPrice) : amounts[i];
-            priced.Add(line with { ListPrice = listPrice, UnitPrice = unitPrice, Amount = amount });
+            priced.Add(line with { UnitPrice = unitPrice, Amount = amount });
             total += amount;
             cost += PurchaseAmount(line);
         }
@@ -331,11 +410,10 @@ public static class SalesProjectRules
         return (priced, total, cost);
     }
 
-    internal static (decimal Total, decimal CostTotal) QuoteTotals(ProjectQuotePricing pricing,
-        IReadOnlyList<ProjectQuotePartner> partners, IReadOnlyList<ProjectQuoteLine> lines)
+    internal static (decimal Total, decimal CostTotal) QuoteTotals(ProjectQuotePricing pricing, IReadOnlyList<ProjectQuoteLine> lines)
     {
-        var calculated = CalculateQuote(pricing, partners, lines);
-        if (!calculated.Lines.SequenceEqual(lines)) throw new ArgumentException("原厂原价、销售单价或销售小计与计价结果不符");
+        var calculated = CalculateQuote(pricing, lines);
+        if (!calculated.Lines.SequenceEqual(lines)) throw new ArgumentException("销售单价或销售小计与计价结果不符");
         return (calculated.Total, calculated.CostTotal);
     }
 }

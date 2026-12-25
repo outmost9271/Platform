@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { utils, write } from 'xlsx'
+import { read, utils, write } from 'xlsx'
 import type {
   ApprovalConfiguration,
   ProjectDetail,
@@ -18,7 +18,7 @@ const users = [
 ]
 const steps = [{ label: '初审', userId: 'reviewer' }, { label: '终审', userId: 'final' }]
 const line: ProjectQuote['lines'][number] = { groupKey: 1, category: 'service', amount: 120.5, product: '服务包', name: '实施服务', quantity: 1, specification: '', unit: '项',
-  costPrice: 50, listPrice: 100, unitPrice: 120.5, taxRate: '', remark: '' }
+  costPrice: 50, unitPrice: 120.5, taxRate: '', remark: '' }
 const date = '2026-12-10'
 const timestamp = Date.parse(date)
 
@@ -33,7 +33,7 @@ function quoteIdentity(number: number) {
 function draftQuote(number: number): ProjectQuote {
   return {
     ...quoteIdentity(number), status: 'draft', lines: [{ ...line }], note: '', total: line.unitPrice,
-    partners: [], costTotal: line.costPrice, pricing: { mode: 'discount', gateway: 0, cloud: 0, service: 0, total: 0, rates: { gateway: 1, cloud: 1, service: 0.5 } },
+    partners: [], winningTier: 0, companyRoles: [], costTotal: line.costPrice, pricing: { mode: 'discount', gateway: 0, cloud: 0, service: 0, total: 0, rates: { gateway: 1, cloud: 1, service: 0.5 } },
     projectName: '', customerName: '', submittedBy: null, submittedByName: '', submittedAt: null,
     withdrawnBy: null, withdrawnByName: '', withdrawnAt: null, steps: [], approvalRouteId: null, approvalRouteName: null,
   }
@@ -131,7 +131,7 @@ async function backToQuotes(page: Page) {
 async function expectSubmitted(page: Page) {
   await expect(page.getByRole('heading', { name: '审批轨迹' })).toBeVisible()
   await expect(page.getByRole('button', { name: /编辑报价|导入合同清单|删除报价|保存报价|提交审批|重新提交/ })).toHaveCount(0)
-  await expect(page.getByLabel(/行我司报价单价|行原厂单价|目标毛利率/)).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: /行销售单价|行采购单价|原厂折扣率|目标毛利率/ })).toHaveCount(0)
 }
 
 async function mockQuoteAction(page: Page, project: ProjectDetail, method: 'POST' | 'DELETE', suffix: string, update: () => void) {
@@ -268,10 +268,8 @@ test('procurement-gate', { tag: '@审批通过后单独推进，投标策略阶�
   await expectSubmitted(page)
   await backToQuotes(page)
   await openQuote(page, draft)
-  await page.getByRole('button', { name: '编辑报价' }).click()
   await expect(page.getByRole('button', { name: '保存报价' })).toBeEnabled()
   await expect(page.getByRole('button', { name: '提交审批', disabled: false })).toHaveCount(0)
-  await page.getByRole('button', { name: '退出编辑' }).click()
   await backToQuotes(page)
   await page.getByRole('tab', { name: '项目进展' }).click()
   await page.getByRole('button', { name: '回退项目阶段' }).click()
@@ -326,9 +324,13 @@ test('review-comments', { tag: '@评审页长客户名和环节名可折行；�
   await expect(reject).toHaveCount(0)
 })
 
-test('import-quote', { tag: '@导入采购单价后按原厂折扣反算原价，独立设定我司毛利和合同链' }, async ({ page }) => {
-  const project = await setup(page, 'owner')
+test('import-quote', { tag: '@导入采购单价后独立填写原厂折扣率，不反算原价或改变销售报价、毛利和合同链' }, async ({ page }) => {
+  const project = await setup(page, 'owner', true)
   const quote = project.content.quotes[0]
+  await page.route('**/api/channels/options', route => route.fulfill({ json: [
+    { id: '01900000-0000-7000-8001-000000000011', fullName: '渠道甲' },
+    { id: '01900000-0000-7000-8001-000000000012', fullName: '渠道乙' },
+  ] }))
   const sheet = utils.aoa_to_sheet([
     ['项目', '名称', '产品说明', '数量', '单位', '单价（元）', '小计（元）', '适用税率（%）', '备注'],
     ['1', '设备 A-1'], ['1.1', '主机', '硬件', 2, '台', 80, 160, '13%'], ['1.2', '网络服务费', '升级', 1, '年', 40, 40, '6%'],
@@ -336,7 +338,6 @@ test('import-quote', { tag: '@导入采购单价后按原厂折扣反算原价�
   const file = { name: '05_合同产品清单.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer: write(utils.book_new(sheet, '合同模板清单导出'), { type: 'buffer', bookType: 'xlsx' }) }
   await page.goto(`/projects/${project.id}?view=quote&quoteId=${quote.id}`)
-  await page.getByRole('button', { name: '编辑报价' }).click()
   const open = page.getByRole('button', { name: '导入合同清单' })
   const dialog = page.getByRole('dialog', { name: '导入合同清单' })
   const input = dialog.locator('input[type=file]')
@@ -358,39 +359,143 @@ test('import-quote', { tag: '@导入采购单价后按原厂折扣反算原价�
   await expect(page.getByLabel('第 1 组产品名称')).toHaveValue('设备 A-1')
   await expect(page.getByLabel('第 2 行物料名称')).toHaveValue('网络服务费')
   await expect(page.getByLabel('产品配置说明', { exact: true })).toHaveValue('保留说明')
-  await expect(page.getByText(/还有 1 组产品未分类/)).toBeVisible()
-  await page.getByRole('combobox', { name: '第 1 组产品类别', exact: true }).click()
+  await expect(page.getByText(/还有 1 组产品未选择分类/)).toBeVisible()
+  await page.getByRole('combobox', { name: '第 1 组产品分类', exact: true }).click()
   await page.getByRole('option', { name: '网关产品', exact: true }).click()
   const gateway = page.getByLabel('网关产品原厂折扣率')
   await expect(gateway).toHaveValue('1')
   await gateway.fill('80')
   await expect(gateway).toHaveAttribute('aria-invalid', 'true')
   await gateway.fill('0.2')
-  const first = page.getByRole('table', { name: '第 1 组物料明细' }).getByRole('row').nth(1)
-  await expect(first).toContainText('400.00')
-  await expect(page.getByLabel('第 1 行我司报价单价')).toHaveValue('')
+  await expect(quotePaper(page)).not.toContainText('原厂原价')
+  const sale = page.getByLabel('第 1 行销售单价')
+  await expect(sale).toHaveValue('')
   await page.getByLabel('网关产品目标毛利率').fill('20')
   await page.getByRole('button', { name: '网关产品 · 计算报价' }).click()
-  await expect(page.getByLabel('第 1 行我司报价单价')).toHaveValue('100')
+  await expect(sale).toHaveValue('100')
+  await expect(quotePaper(page).locator('output')).toHaveText(/250\.00$/)
   await gateway.fill('0.5')
-  await expect(first).toContainText('160.00')
-  await expect(page.getByLabel('第 1 行原厂单价')).toHaveValue('80.00')
+  await expect(sale).toHaveValue('100')
+  await expect(page.getByLabel('第 1 行采购单价')).toHaveValue('80.00')
   await expect(quotePaper(page).locator('output')).toHaveText(/250\.00$/)
-  const modes = page.getByRole('radiogroup', { name: '报价方式' })
-  await modes.getByText('分项总价报价', { exact: true }).click()
-  await page.getByLabel('网关产品分项总价').fill('251.23')
+  const modes = page.getByRole('radiogroup', { name: '计价方式' })
+  await modes.getByText('按分类总价', { exact: true }).click()
+  await page.getByLabel('网关产品分类报价').fill('251.23')
   await expect(quotePaper(page).locator('output')).toHaveText(/251\.23$/)
-  await modes.getByText('总价报价', { exact: true }).click()
+  await modes.getByText('按整单总价', { exact: true }).click()
   await expect(gateway).toHaveValue('0.5')
-  await page.getByLabel('项目总价').fill('250')
+  await page.getByLabel('整单含税总价').fill('250')
   await expect(quotePaper(page).locator('output')).toHaveText(/250\.00$/)
-  await page.getByRole('radiogroup', { name: '下游渠道层数' }).getByText('1', { exact: true }).click()
-  await page.getByLabel('第 1 层渠道名称').fill('渠道甲')
-  await page.getByLabel('第 1 层成交金额').fill('400')
-  await page.getByLabel('第 1 层渠道贡献').fill('交付')
-  await expect(page.getByRole('table', { name: '利润分配' })).toContainText('37.50%')
+  const chain = page.getByRole('table', { name: '利润分配' })
+  await expect(chain.getByRole('radio', { name: '我司出货 · 中标方' })).toBeChecked()
+  await page.getByRole('button', { name: '新增渠道' }).click()
+  const reseller = chain.getByRole('combobox', { name: '与客户签约 · 渠道', exact: true })
+  await reseller.fill('甲')
+  await page.getByRole('option', { name: '渠道甲' }).click()
+  await expect(reseller).toHaveValue('渠道甲')
+  await chain.getByLabel('与客户签约 · 角色分工').click()
+  for (const role of ['实施交付', '中标投标']) await page.getByRole('option', { name: role }).click()
+  await page.keyboard.press('Escape')
+  await chain.getByRole('radio', { name: '与客户签约 · 中标方' }).check()
+  await expect(chain.getByRole('radio', { checked: true })).toHaveCount(1)
+  await chain.getByLabel('与客户签约 · 成交金额').fill('400')
+  await expect(chain.getByLabel('与客户签约 · 毛利率')).toHaveValue('37.50')
+  await chain.getByLabel('与客户签约 · 毛利金额').fill('50')
+  await expect(chain.getByLabel('与客户签约 · 成交金额')).toHaveValue('300.00')
+  await chain.getByLabel('与客户签约 · 毛利率').fill('20')
+  await expect(chain.getByLabel('与客户签约 · 成交金额')).toHaveValue('312.50')
   await page.getByRole('button', { name: '提交审批' }).click()
   await expect(page.getByRole('dialog', { name: '提交报价审批？' })).toContainText('250.00')
+})
+
+test('export-quote', { tag: '@按原九列清单导出我司含税报价，保留未保存修改，不使用下游价格' }, async ({ page }) => {
+  const project = await setup(page, 'owner', true)
+  const quote = project.content.quotes[0]
+  quote.partners = [{ channelId: 'a', name: '渠道甲', amount: 160, roles: ['过单垫资'] },
+    { channelId: 'b', name: '渠道乙', amount: 200, roles: ['实施交付'] }]
+  quote.winningTier = 2
+  await page.route('**/api/channels/options', route => route.fulfill({ json: quote.partners.map(p => ({ id: p.channelId, fullName: p.name })) }))
+  await page.goto(`/projects/${project.id}?view=quote&quoteId=${quote.id}`)
+  const price = page.getByLabel('第 1 行销售单价')
+  await price.fill('135.51')
+  await page.getByRole('button', { name: '导出报价单' }).click()
+  const dialog = page.getByRole('dialog', { name: '导出报价单' })
+  await expect(dialog).toContainText('05_合同产品清单.xlsx')
+  await expect(dialog).not.toContainText('报价对象')
+  await expect(dialog).toContainText('包含未保存的修改')
+  const original = (quantity: number) => {
+    const sheet = utils.aoa_to_sheet([
+      ['项目', '名称', '产品说明', '数量', '单位', '单价（元）', '小计（元）', '适用税率（%）', '备注'],
+      ['1', line.product], ['1.1', line.name, line.specification, quantity, line.unit, 50, 50 * quantity, line.taxRate, '原有备注'],
+      ['1.2', '原清单服务说明'],
+    ])
+    sheet['!merges'] = ['B2:H2', 'B4:E4'].map(ref => utils.decode_range(ref))
+    sheet['!rows'] = [{}, {}, { hpt: 60 }, { hpt: 30 }]
+    return { name: '05_合同产品清单.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: write(utils.book_new(sheet, '合同模板清单导出'), { type: 'buffer', bookType: 'xlsx' }) }
+  }
+  const input = dialog.locator('input[type=file]')
+  await input.setInputFiles(original(2))
+  await expect(dialog.getByRole('alert')).toContainText('不一致')
+  await expect(dialog.getByRole('button', { name: '下载 Excel' })).toBeDisabled()
+  await input.setInputFiles(original(1))
+  const table = dialog.getByRole('table')
+  await expect(table.getByText('原清单服务说明')).toHaveAttribute('colspan', '4')
+  await expect(table.getByText('原有备注')).toBeVisible()
+  await expect(table.locator('tbody tr').nth(1)).toHaveCSS('height', '80px')
+  await expect(table.locator('tbody tr').nth(1).getByRole('cell').nth(5)).toHaveText('135.51')
+  const pending = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: '下载 Excel' }).click()
+  const download = await pending
+  expect(download.suggestedFilename()).toBe('05_合同产品清单.xlsx')
+  const parts: Buffer[] = []
+  for await (const chunk of await download.createReadStream()) parts.push(chunk)
+  const book = read(Buffer.concat(parts), { type: 'buffer' })
+  const sheet = book.Sheets['合同模板清单导出']
+  expect(sheet.A1.v).toBe('项目')
+  expect(sheet.I1.v).toBe('备注')
+  expect(sheet.F3.v).toBe(135.51)
+  expect(sheet.G3.v).toBe(135.51)
+  expect(sheet.I3.v).toBe('原有备注')
+  expect(sheet.B4.v).toBe('原清单服务说明')
+  expect(sheet.A6.v).toBe('小写合计： ￥135.51')
+  expect(JSON.stringify(utils.sheet_to_json(sheet, { header: 1 }))).not.toMatch(/渠道甲|渠道乙|采购成本|折扣|毛利|过单垫资/)
+  await expect(dialog).toHaveCount(0)
+  await expect(price).toHaveValue('135.51')
+  await expect(page.getByRole('button', { name: '撤销更改' })).toBeVisible()
+})
+
+test('quote-channel-reference', { tag: '@合同链从渠道档案重选失效引用，排除其他层已选项，保存只提交编号' }, async ({ page }) => {
+  const project = await setup(page, 'owner', true)
+  const quote = project.content.quotes[0]
+  const directory = [{ id: 'a', fullName: '渠道甲新全称' }, { id: 'b', fullName: '渠道乙' }]
+  quote.partners = [
+    { channelId: 'a', name: '渠道甲旧全称', roles: ['过单垫资'], amount: 130 },
+    { channelId: 'removed', name: '旧渠道', roles: ['实施交付'], amount: 155 },
+  ]
+  quote.winningTier = 2
+  await page.route('**/api/channels/options', route => route.fulfill({ json: directory }))
+  await page.route(`**${api}/${project.id}/quotes/${quote.id}`, route => {
+    const { partners, winningTier } = route.request().postDataJSON()
+    expect(winningTier).toBe(2)
+    expect(partners).toEqual([
+      { channelId: 'a', amount: 130, roles: ['过单垫资'] }, { channelId: 'b', amount: 155, roles: ['实施交付'] },
+    ])
+    quote.partners = quote.partners.map((item, i) => ({ ...item, channelId: directory[i].id, name: directory[i].fullName }))
+    project.version++
+    return route.fulfill({ json: project })
+  })
+  await page.goto(`/projects/${project.id}?view=quote&quoteId=${quote.id}`)
+  const chain = page.getByRole('table', { name: '利润分配' })
+  await expect(chain.getByText('渠道已失效，请重新选择或移除此行')).toBeVisible()
+  await expect(chain.getByRole('combobox', { name: '二级渠道 · 渠道', exact: true })).toHaveValue('渠道甲新全称')
+  const end = chain.getByRole('combobox', { name: '与客户签约 · 渠道', exact: true })
+  await end.click()
+  await expect(page.getByRole('option', { name: '渠道甲新全称' })).toHaveCount(0)
+  await page.getByRole('option', { name: '渠道乙' }).click()
+  await page.getByRole('button', { name: '保存报价' }).click()
+  await expect(page.getByText('报价已保存', { exact: true })).toBeVisible()
+  await expect(end).toHaveValue('渠道乙')
 })
 
 test('unit-price-validation', { tag: '@报价漏填时保存和提交均定位到单价，明确的零元行可随正额报价保存并提交' }, async ({ page }) => {
@@ -408,8 +513,8 @@ test('unit-price-validation', { tag: '@报价漏填时保存和提交均定位�
     writes.push(request.method())
     expect(request.method()).toBe('PUT')
     expect(request.headers()['x-csrf-token']).toBe('approval-test')
-    expect(body).toEqual({ version: project.version, partners: [], pricing: quote.pricing,
-      lines: [line, { ...line, name: '赠送服务', costPrice: 0, listPrice: 0, unitPrice: 0, amount: 0 }], note: '' })
+    expect(body).toEqual({ version: project.version, partners: [], winningTier: 0, companyRoles: [], pricing: quote.pricing,
+      lines: [line, { ...line, name: '赠送服务', costPrice: 0, unitPrice: 0, amount: 0 }], note: '' })
     quote.lines = body.lines
     quote.total = line.unitPrice
     project.version++
@@ -427,16 +532,16 @@ test('unit-price-validation', { tag: '@报价漏填时保存和提交均定位�
   })
   await page.setViewportSize({ width: desktopMinWidth, height: 844 })
   await page.goto(`/projects/${project.id}?view=quote&quoteId=${quote.id}`)
-  await page.getByRole('button', { name: '编辑报价' }).click()
+  await expect(page.getByRole('button', { name: /编辑报价|退出编辑/ })).toHaveCount(0)
   const draftTotal = quotePaper(page).locator('output')
-  await expect(draftTotal).toHaveAccessibleName('我司含税报价')
+  await expect(draftTotal).toHaveAccessibleName('含税报价')
   await expect(draftTotal).toHaveText(/100\.00$/)
   await expect(page.getByText(/当前报价总额|已保存 · 第|含税报价总额/)).toHaveCount(0)
   await page.getByRole('button', { name: '添加物料' }).click()
   await page.getByLabel('第 2 行物料名称').fill('赠送服务')
   await page.getByLabel('第 2 行单位').fill('项')
-  await page.getByLabel('第 2 行原厂单价').fill('0')
-  const prices = page.getByLabel(/行我司报价单价/)
+  await page.getByLabel('第 2 行采购单价').fill('0')
+  const prices = page.getByLabel(/行销售单价/)
   const price = prices.nth(1)
   await expect(price).toHaveValue('')
   await expect(draftTotal).toHaveText('—')
@@ -450,7 +555,7 @@ test('unit-price-validation', { tag: '@报价漏填时保存和提交均定位�
     await button.click()
     await expect(price).toBeFocused()
     await expect(price).toBeInViewport({ ratio: 0.95 })
-    await expect(price).toHaveAccessibleDescription(/请填写我司报价单价/)
+    await expect(price).toHaveAccessibleDescription(/请填写销售单价/)
     expect(writes).toEqual([])
   }
   await price.fill('-1')
@@ -467,15 +572,14 @@ test('unit-price-validation', { tag: '@报价漏填时保存和提交均定位�
   await expect(draftTotal).toHaveText(/120\.50$/)
   await save.click()
   await expect(page.getByText('报价已保存', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '退出编辑' }).click()
+  await expect(price).toBeEditable()
   await expect(draftTotal).toHaveText(/120\.50$/)
   await backToQuotes(page)
   await openQuote(page, other)
-  await expect(page.getByRole('table', { name: '第 1 组物料明细' })).not.toContainText('赠送服务')
+  await expect(page.getByLabel('第 2 行物料名称')).toHaveCount(0)
   await backToQuotes(page)
   await openQuote(page, quote)
-  await expect(page.getByRole('table', { name: '第 1 组物料明细' })).toContainText('赠送服务')
-  await page.getByRole('button', { name: '编辑报价' }).click()
+  await expect(page.getByLabel('第 2 行物料名称')).toHaveValue('赠送服务')
   await expect(draftTotal).toHaveText(/120\.50$/)
   await expect(price).toHaveValue('0')
   await submit.click()
@@ -507,7 +611,6 @@ test('route-recheck', { tag: '@审批设置在保存报价后变化时重新核�
     return route.fulfill({ status: 400, json: { code: 'approval_settings_changed' } })
   })
   await page.goto(`/projects/${project.id}?view=quote&quoteId=${project.content.quotes[0].id}`)
-  await page.getByRole('button', { name: '编辑报价' }).click()
   const submit = page.getByRole('button', { name: '提交审批', exact: true })
   await submit.click()
   await page.getByRole('dialog').getByRole('button', { name: '确认提交' }).click()
@@ -596,7 +699,8 @@ test('quote-snapshot', { tag: '@驳回单保留提交快照，从列表打开编
   await expect(paper).not.toContainText(quote.customerName)
   await expect(paper.locator('output')).toHaveText(/120\.50/)
   await expect(page.getByText(/80\.00/)).toBeHidden()
-  await expect(page.getByRole('button', { name: '编辑报价' })).toBeVisible()
+  await expect(page.getByLabel('第 1 行销售单价')).toBeEditable()
+  await expect(page.getByRole('button', { name: '编辑报价' })).toHaveCount(0)
   await backToQuotes(page)
   await page.getByRole('tab', { name: '操作记录' }).click()
   await expect(page.getByText(/120\.50/)).toHaveCount(0)
@@ -622,17 +726,14 @@ test('draft-management', { tag: '@引导采购前可新建及删除编制中的�
   await expect(create).toHaveCount(0)
   await expect(page.getByRole('button', { name: '新增产品' })).toBeEnabled()
   await expect(page.getByLabel('产品配置说明', { exact: true })).toHaveValue('')
-  await page.getByRole('button', { name: '退出编辑' }).click()
   await backToQuotes(page)
   await openQuote(page, first)
   await expect(create).toHaveCount(0)
   await expect(page.getByRole('button', { name: '复制报价' })).toBeEnabled()
-  await page.getByRole('button', { name: '编辑报价' }).click()
   await expect(page.getByLabel('第 1 行物料名称')).toHaveValue(line.name)
-  await expect(remove).toHaveCount(0)
+  await expect(remove).toBeEnabled()
   await expect(page.getByRole('button', { name: '保存报价' })).toBeEnabled()
   await expect(page.getByRole('button', { name: '提交审批', disabled: false })).toHaveCount(0)
-  await page.getByRole('button', { name: '退出编辑' }).click()
   await remove.click()
   await page.getByRole('dialog').getByRole('button', { name: '确认删除' }).click()
   await expect(page).toHaveURL(listUrl)
@@ -652,7 +753,7 @@ test('draft-management', { tag: '@引导采购前可新建及删除编制中的�
   await expect(create).toHaveCount(0)
   await openQuote(page, created)
   await expect(quotePaper(page).getByText('编制中', { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: /新建报价|复制报价|编辑报价|删除报价|提交审批/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /新建报价|复制报价|编辑报价|保存报价|删除报价|提交审批/ })).toHaveCount(0)
 })
 
 test('copy-quote', { tag: '@复制指定报价单仅预填明细、金额与说明，不展示来源、提交快照或审批记录' }, async ({ page }) => {
@@ -680,7 +781,7 @@ test('copy-quote', { tag: '@复制指定报价单仅预填明细、金额与说�
   await expect(page.getByLabel('第 1 行规格说明')).toHaveValue('工作日')
   await expect(page.getByLabel('第 1 行数量')).toHaveValue('3')
   await expect(page.getByLabel('第 1 行单位')).toHaveValue('天')
-  await expect(page.getByLabel('第 1 行我司报价单价')).toHaveValue('88.5')
+  await expect(page.getByLabel('第 1 行销售单价')).toHaveValue('88.5')
   await expect(page.getByLabel('产品配置说明', { exact: true })).toHaveValue(source.note)
   const paper = quotePaper(page)
   await expect(paper.locator('output')).toHaveText(/265\.50$/)
@@ -688,7 +789,6 @@ test('copy-quote', { tag: '@复制指定报价单仅预填明细、金额与说�
   await expect(page.getByRole('region', { name: '审批轨迹' })).toHaveCount(0)
   await expect(page.getByText(source.code, { exact: false })).toBeHidden()
   await expect(page.getByText(/复制自|来源|原单专属路线|原单提交人|请补充说明|报价测试客户|末页报价项目/)).toHaveCount(0)
-  await page.getByRole('button', { name: '退出编辑' }).click()
   await backToQuotes(page)
   await openQuote(page, source)
   await expectSubmitted(page)
@@ -712,11 +812,9 @@ for (const status of ['pending', 'approved'] as const) {
       project.stageReady = false
     })
     await page.goto(`/projects/${project.id}?view=quote&quoteId=${draft.id}`)
-    await page.getByRole('button', { name: '编辑报价' }).click()
     await expect(page.getByRole('region', { name: '审批预览' })).toContainText('标准审批')
     await expect(page.getByRole('button', { name: '保存报价' })).toBeEnabled()
     await expect(page.getByRole('button', { name: '提交审批', disabled: false })).toHaveCount(0)
-    await page.getByRole('button', { name: '退出编辑' }).click()
     await backToQuotes(page)
     await openQuote(page, quote)
     await expectSubmitted(page)
@@ -737,7 +835,6 @@ for (const status of ['pending', 'approved'] as const) {
     await expect(page.getByRole('group', { name: '项目毛利' })).toHaveCount(0)
     await page.getByRole('tab', { name: '报价单' }).click()
     await openQuote(page, draft)
-    await page.getByRole('button', { name: '编辑报价' }).click()
     await expect(page.getByRole('button', { name: '提交审批' })).toBeEnabled()
   })
 }

@@ -54,18 +54,15 @@ export function allocatedUnitPrice(amountCents: bigint, quantity: number) {
   return cents > 10_000_000_000n ? null : Number(cents) / 100
 }
 
-export function saleByMargin(cost: number, margin: number) {
-  const divisor = 10000n - toScaledBigInt(margin, 2)
-  const cents = (toScaledBigInt(cost, 2) * 10000n + divisor / 2n) / divisor
-  return cents > 100_000_000_000_000n ? null : Number(cents) / 100
+export function saleByProfit(cost: number, profit: number) {
+  return Number(toScaledBigInt(cost, 2) + toScaledBigInt(profit, 2)) / 100
 }
 
-/** Recover the vendor's pre-discount unit price from the actual purchase price and a 0.001–1 factor. */
-export function vendorListPrice(costPrice: number, factor: number) {
-  const divisor = toScaledBigInt(factor, 3)
-  if (divisor < 1n || divisor > 1000n) return null
-  const cents = (toScaledBigInt(costPrice, 2) * 1000n + divisor / 2n) / divisor
-  return Number(cents) / 100
+export function saleByMargin(cost: number, margin: number) {
+  const divisor = 10000n - toScaledBigInt(margin, 2)
+  if (divisor <= 0n) return null
+  const cents = (toScaledBigInt(cost, 2) * 10000n + divisor / 2n) / divisor
+  return cents > 100_000_000_000_000n ? null : Number(cents) / 100
 }
 
 /** Use saved tax-inclusive totals. Round the margin once to the nearest basis point, including losses. */

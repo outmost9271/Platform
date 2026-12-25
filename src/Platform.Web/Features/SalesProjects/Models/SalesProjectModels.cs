@@ -103,8 +103,16 @@ public sealed record SalesQuoteInput(
     [property: JsonRequired] long Version,
     [Required(AllowEmptyStrings = true), StringLength(4000)] string Note,
     [property: JsonRequired] ProjectQuotePricing Pricing,
-    [Required] List<ProjectQuotePartner> Partners,
-    [Required] List<ProjectQuoteLine> Lines);
+    [property: JsonRequired] string[] CompanyRoles,
+    [property: JsonRequired] int WinningTier,
+    [property: JsonRequired] List<SalesQuotePartnerInput> Partners,
+    [Required] List<ProjectQuoteLine> Lines,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<ProjectQuoteContractRow>? ContractRows = null);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow), JsonNumberHandling(JsonNumberHandling.Strict)]
+public sealed record SalesQuotePartnerInput(
+    [property: JsonRequired] Guid? ChannelId,
+    [property: JsonRequired] decimal Amount,
+    [property: JsonRequired] string[] Roles);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesDecisionInput(long Version, [property: JsonRequired] int Step,
     [property: JsonRequired] bool Approve, [StringLength(2000)] string Opinion);

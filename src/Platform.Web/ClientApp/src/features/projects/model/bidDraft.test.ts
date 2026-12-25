@@ -1,17 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import { activeBid, draftFromSheet, opinionError, sameDraft, selectBid, submissionIssue, validateSheet, type BidDraft, type BidLine } from './bidDraft'
 import { defaultPricing, priceByMargin, replaceProducts, switchPricing } from './quotePricing'
+import { editDeal, removeChannel, type DealField } from './contractChain'
 import type { ApprovalStep, ProjectQuote } from '../api/projectApi'
 
 const text = (zh: string) => zh
 const line: BidLine = { key: 1, groupKey: 1, category: 'service', product: '维保', name: '咨询服务', specification: '', unit: '小时', quantity: '1',
   costPrice: '0.80', unitPrice: '1.00', taxRate: '6%', remark: '' }
-const draft: BidDraft = { note: '', lines: [line], pricing: defaultPricing(), partners: [] }
+const draft: BidDraft = { note: '', lines: [line], pricing: defaultPricing(), partners: [], companyRoles: [], winningTier: 0 }
 const quote: ProjectQuote = {
   id: 'draft', code: 'BJ0001', projectName: '', status: 'draft', lines: [], note: '', total: 0, steps: [],
   costTotal: 0, pricing: { mode: 'discount', gateway: 0, cloud: 0, service: 0, total: 0, rates: { gateway: 1, cloud: 1, service: 1 } }, partners: [],
-  submittedAt: null, submittedBy: null, submittedByName: '', withdrawnBy: null, withdrawnByName: '', withdrawnAt: null,
+  companyRoles: [], winningTier: 0, submittedAt: null, submittedBy: null, submittedByName: '', withdrawnBy: null, withdrawnByName: '', withdrawnAt: null,
   customerName: '', approvalRouteId: null, approvalRouteName: null,
+}
+
+function savedQuote(input: NonNullable<ReturnType<typeof validateSheet>['input']>): ProjectQuote {
+  return { ...quote, ...input, partners: input.partners.map(item => ({ ...item, name: item.channelId && `渠道 ${item.channelId}` })) }
 }
 
 function check(values: Partial<typeof line>) {
@@ -21,34 +26,35 @@ function check(values: Partial<typeof line>) {
 describe('代理商定价', () => {
   const pricingFor = (service: string) => ({ ...defaultPricing(), rates: { gateway: '1', cloud: '1', service } })
 
-  it('原厂单价除以折扣率还原原价；毛利率只决定我司报价，不能重复打折', () => {
+  it('原厂折扣率单独保存；销售单价只按采购单价和目标毛利率计算', () => {
     const source = { ...draft, pricing: pricingFor('0.2'), lines: [{ ...line, costPrice: '80', quantity: '2', unitPrice: '' }] }
-    expect(validateSheet(source, text)).toMatchObject({ costTotal: 160, listTotal: 800, total: null, input: null })
+    expect(validateSheet(source, text)).toMatchObject({ costTotal: 160, total: null, input: null })
     const calculated = priceByMargin(source, 'service', '20', text)
     expect(calculated.lines[0].unitPrice).toBe('100')
     expect(source.lines[0].unitPrice).toBe('')
     const report = validateSheet(calculated, text)
-    expect(report).toMatchObject({ costTotal: 160, listTotal: 800, total: 200, profit: { amount: 40, margin: '20.00%' } })
-    expect(report.input?.lines[0]).toMatchObject({ costPrice: 80, listPrice: 400, unitPrice: 100, amount: 200 })
-    expect(validateSheet({ ...calculated, pricing: pricingFor('0.5') }, text)).toMatchObject({ costTotal: 160, listTotal: 320, total: 200, profit: report.profit })
-    expect(validateSheet(draftFromSheet({ ...quote, ...report.input! }), text).input).toEqual(report.input)
+    expect(report).toMatchObject({ costTotal: 160, total: 200, profit: { amount: 40, margin: '20.00%' } })
+    expect(report.input?.lines[0]).toMatchObject({ costPrice: 80, unitPrice: 100, amount: 200 })
+    expect(report.input?.lines[0]).not.toHaveProperty('listPrice')
+    expect(report).not.toHaveProperty('listTotal')
+    expect(report.input?.pricing.rates.service).toBe(0.2)
+    expect(validateSheet(draftFromSheet(savedQuote(report.input!)), text).input).toEqual(report.input)
     expect(sameDraft(calculated, { ...calculated, pricing: pricingFor('0.5') })).toBe(false)
   })
 
-  it('原厂折扣取千分位，原价按单件舍入至分，不以原价上限截断大额采购', () => {
-    const at = (costPrice: string, service: string) => validateSheet({ ...draft, pricing: pricingFor(service), lines: [{ ...line, costPrice }] }, text)
-    expect(at('0.01', '0.8').input?.lines[0].listPrice).toBe(0.01)
-    expect(at('0.01', '0.4').input?.lines[0].listPrice).toBe(0.03)
-    expect(at('80', '1').input?.lines[0].listPrice).toBe(80)
-    expect(at('100000000', '0.001').input?.lines[0].listPrice).toBe(100000000000)
-    expect(at('0', '0.123').input?.lines[0].listPrice).toBe(0)
+  it('折扣率允许千分位和边界值，最大采购单价不受折扣率影响', () => {
+    for (const service of ['0.001', '0.123', '1']) {
+      const report = validateSheet({ ...draft, pricing: pricingFor(service), lines: [{ ...line, costPrice: '100000000' }] }, text)
+      expect(report.input?.pricing.rates.service).toBe(Number(service))
+      expect(report.costTotal).toBe(100000000)
+    }
   })
 
   it('毛利率和折扣率边界、价格溢出及空成本均不可静默套用', () => {
     for (const margin of ['-1', '100', '', '23.009', '9e1']) expect(() => priceByMargin(draft, 'service', margin, text)).toThrow()
     for (const service of ['0', '80', '0.0001', '0.1234', '1.001', '-0.2', '0.2%', '1e-3', '']) {
       const report = validateSheet({ ...draft, pricing: pricingFor(service) }, text)
-      expect(report).toMatchObject({ input: null, listTotal: null, costTotal: 0.8, total: 1 })
+      expect(report).toMatchObject({ input: null, costTotal: 0.8, total: 1 })
       expect(report.rateErrors.service).toBeTruthy()
     }
     for (const costPrice of ['', '100000000']) expect(() => priceByMargin({ ...draft, lines: [{ ...line, costPrice }] }, 'service', '20', text)).toThrow()
@@ -56,18 +62,92 @@ describe('代理商定价', () => {
   })
 
   it('下游逐层以前一层成交价为成本，不覆盖我司报价，拒绝重复或不完整的渠道', () => {
-    const first = { name: '甲', amount: '1.25', contribution: '总包' }
-    const second = { name: '乙', amount: '1.2', contribution: '交付' }
-    const source = { ...draft, partners: [first, second] }
+    const first = { channelId: 'a', name: '甲', amount: '1.25', roles: ['集成总包', '商务推进'] }
+    const second = { channelId: 'b', name: '乙', amount: '1.2', roles: ['实施交付'] }
+    const source = { ...draft, partners: [first, second], companyRoles: ['售前支持'], winningTier: 2 }
     const report = validateSheet(source, text)
     expect(report.total).toBe(1)
     expect(report.chain.map(p => p.profit)).toEqual([{ amount: 0.25, margin: '20.00%' }, { amount: -0.05, margin: '-4.17%' }])
     expect(report.input?.partners[1].amount).toBe(1.2)
-    for (const partners of [[first, first], [{ ...first, contribution: ' ' }], [{ ...first, amount: '0' }],
-      Array.from({ length: 5 }, (_, i) => ({ ...first, name: String(i) }))]) {
+    expect(report.input?.partners[0].roles).toEqual(first.roles)
+    expect(validateSheet(draftFromSheet(savedQuote(report.input!)), text).input).toEqual(report.input)
+    expect(report.input?.partners[0]).toEqual({ channelId: 'a', amount: 1.25, roles: first.roles })
+    expect(validateSheet(source, text, new Set(['a'])).chain[1].errors.channelId).toContain('失效')
+    expect(validateSheet(source, text, new Set(['a'])).input).toBeNull()
+    expect(validateSheet(source, text, new Set(['b', 'a'])).input).toEqual(report.input)
+    expect(sameDraft(source, { ...source, partners: [{ ...first, name: '更名' }, second] })).toBe(true)
+    expect(sameDraft(source, { ...source, partners: [{ ...first, channelId: 'c' }, second] })).toBe(false)
+    for (const partners of [[first, { ...second, channelId: 'a' }], [{ ...first, channelId: '' }], [{ ...first, roles: [] }], [{ ...first, amount: '0' }],
+      [{ ...first, roles: ['集成总包', '集成总包'] }], [{ ...first, roles: ['未知'] }],
+      Array.from({ length: 5 }, (_, i) => ({ ...first, channelId: String(i), name: String(i) }))]) {
       expect(validateSheet({ ...draft, partners }, text).input).toBeNull()
     }
     expect(sameDraft(source, draft)).toBe(false)
+  })
+
+  it('无渠道权限时按原位保留多个隐藏引用，不把名称写回请求', () => {
+    const masked = { channelId: null, name: null, roles: ['实施交付'], amount: '1.5' }
+    const result = validateSheet({ ...draft, partners: [masked, { ...masked, amount: '2' }] }, text)
+    expect(result.input?.partners).toEqual([{ channelId: null, roles: masked.roles, amount: 1.5 }, { channelId: null, roles: masked.roles, amount: 2 }])
+  })
+})
+
+describe('签约层级与三项联算', () => {
+  const source = { ...draft, companyRoles: ['售前支持'], winningTier: 2, partners: [
+    { channelId: 'a', name: '甲', amount: '1.25', roles: ['过单垫资'] }, { channelId: 'b', name: '乙', amount: '2', roles: ['中标投标', '售后维保'] },
+  ] }
+  function edit(current: BidDraft, tier: number, field: DealField, raw: string) {
+    const report = validateSheet(current, text)
+    return editDeal(current, tier, field, raw, tier ? report.chain[tier - 1] : { purchase: report.costTotal, sale: report.total })
+  }
+
+  it('删除前序渠道保留中标对象，删除中标行回到我司，毛利按新的上一层重算', () => {
+    const removed = removeChannel(source, 1)
+    expect(removed.winningTier).toBe(1)
+    expect(removed.partners[0].name).toBe('乙')
+    expect(validateSheet(removed, text).chain[0].profit).toEqual({ amount: 1, margin: '50.00%' })
+    expect(removeChannel(removed, 1)).toMatchObject({ winningTier: 0, partners: [] })
+    expect(removeChannel(source, 0)).toBe(source)
+    for (const winningTier of [-1, 1.5, 3]) expect(validateSheet({ ...source, winningTier }, text).input).toBeNull()
+    expect(validateSheet({ ...source, companyRoles: ['未知'] }, text).input).toBeNull()
+    expect(sameDraft(source, { ...source, winningTier: 0 })).toBe(false)
+    expect(sameDraft(source, { ...source, companyRoles: [] })).toBe(false)
+  })
+
+  it('任一字段反算我司售价，按整单总价回填到物料，保留原厂折扣与渠道成交额', () => {
+    for (const [field, raw] of [['amount', '1.60'], ['profit', '0.80'], ['margin', '50']] as const) {
+      const result = validateSheet(edit(source, 0, field, raw), text)
+      expect(result.input?.pricing).toMatchObject({ mode: 'total', total: 1.6, rates: quote.pricing.rates })
+      expect(result.input?.lines[0]).toMatchObject({ unitPrice: 1.6, amount: 1.6 })
+      expect(result.profit).toEqual({ amount: 0.8, margin: '50.00%' })
+      expect(result.chain[0]).toMatchObject({ purchase: 1.6, sale: 1.25, profit: { amount: -0.35 } })
+    }
+  })
+
+  it('渠道支持负毛利和按分舍入；仅保存成交金额，不修改上游报价', () => {
+    for (const [field, raw] of [['amount', '0.8'], ['profit', '-0.2'], ['margin', '-25']] as const) {
+      const result = validateSheet(edit(source, 1, field, raw), text)
+      expect(result.total).toBe(1)
+      expect(result.chain[0].profit).toEqual({ amount: -0.2, margin: '-25.00%' })
+      expect(result.chain[1].purchase).toBe(0.8)
+      expect(result.input?.partners[0]).toEqual({ channelId: 'a', amount: 0.8, roles: ['过单垫资'] })
+    }
+    expect(validateSheet(edit(source, 1, 'margin', '30'), text).chain[0].sale).toBe(1.43)
+  })
+
+  it('空值、毛利率达到 100%、缺失基数、非正成交金额均阻止保存，可改用其他字段纠正', () => {
+    for (const [field, raw] of [['amount', ''], ['profit', '-1'], ['profit', '-'], ['margin', '100'], ['margin', '0.123']] as const) {
+      const invalid = edit(source, 1, field, raw)
+      expect(validateSheet(invalid, text).input).toBeNull()
+      expect(sameDraft(source, invalid)).toBe(false)
+      expect(validateSheet(edit(invalid, 1, 'profit', '0.25'), text).input).toBeTruthy()
+    }
+    const invalid = edit(source, 0, 'margin', '100')
+    expect(validateSheet(invalid, text)).toMatchObject({ total: null, input: null })
+    expect(edit(invalid, 1, 'profit', '10').partners[0].issue?.reason).toBe('base')
+    const repriced = replaceProducts(invalid, [{ ...line, unitPrice: '1.1' }])
+    expect(validateSheet(repriced, text).total).toBe(1.1)
+    expect(edit({ ...source, lines: [{ ...line, costPrice: '0' }] }, 0, 'margin', '20').companyIssue?.reason).toBe('zeroCost')
   })
 })
 
@@ -81,9 +161,9 @@ describe('分类与总价报价', () => {
     pricing: { mode: 'categoryTotal', rates, gateway, cloud, service, total: '0' } })
   const project = (total: string): BidDraft => ({ ...mixed, pricing: { mode: 'total', rates, gateway: '0', cloud: '0', service: '0', total } })
 
-  it('三类按各自折扣计价，反算只更新指定分类，同名产品不合并', () => {
+  it('分类汇总实际采购成本，毛利率测算只更新指定分类，同名产品不合并', () => {
     const report = validateSheet(mixed, text)
-    expect(report.breakdown.map(row => row.listTotal)).toEqual([2, 4, 1.6])
+    expect(report.breakdown.map(row => row.costTotal)).toEqual([1.6, 0.8, 0.8])
     expect(report.total).toBe(4)
     expect(priceByMargin(mixed, 'gateway', '50', text).lines.map(row => row.unitPrice)).toEqual(['1.6', '1.00', '1.00', '1.6'])
     expect(check({ category: '' }).input).toBeNull()
@@ -96,7 +176,7 @@ describe('分类与总价报价', () => {
     expect(result.input?.lines.map(row => row.amount)).toEqual([0.51, 0, 1.55, 0.5])
     expect(result.total).toBe(2.56)
     expect(priceByMargin(source, 'gateway', '20', text).pricing).toEqual({ ...source.pricing, gateway: '2' })
-    expect(validateSheet(draftFromSheet({ ...quote, ...result.input! }), text).input).toEqual(result.input)
+    expect(validateSheet(draftFromSheet(savedQuote(result.input!)), text).input).toEqual(result.input)
     expect(replaceProducts(source, [source.lines[1]]).pricing.gateway).toBe('0')
     const switched = switchPricing(source, result, 'discount')
     expect(switched.pricing).toEqual({ ...defaultPricing(), rates })
@@ -124,14 +204,24 @@ describe('分类与总价报价', () => {
     const changed = switchPricing(mixed, report, 'categoryTotal')
     expect(changed.pricing).toEqual(subtotal('2', '1', '1').pricing)
     expect(switchPricing(mixed, report, 'total').pricing).toEqual(project('4').pricing)
-    for (const source of [changed, project('10')]) {
+    expect(sameDraft(mixed, changed)).toBe(false)
+  })
+
+  it('三种报价方式下修改原厂折扣率均不改变采购、销售或毛利，清空仍阻止保存', () => {
+    for (const source of [mixed, subtotal('2', '1', '1'), project('10')]) {
       const calc = validateSheet(source, text)
       const adjusted = validateSheet({ ...source, pricing: { ...source.pricing, rates: { ...rates, gateway: '0.001' } } }, text)
-      expect(adjusted.rows.map(row => row.amount)).toEqual(calc.rows.map(row => row.amount))
-      expect(adjusted.listTotal).not.toBe(calc.listTotal)
+      expect(adjusted.input?.pricing.rates.gateway).toBe(0.001)
+      expect(adjusted.input?.lines).toEqual(calc.input?.lines)
+      expect(adjusted.breakdown).toEqual(calc.breakdown)
       expect(adjusted.profit).toEqual(calc.profit)
+      const blank = validateSheet({ ...source, pricing: { ...source.pricing, rates: { ...rates, gateway: '' } } }, text)
+      expect(blank.input).toBeNull()
+      expect(blank.rateErrors.gateway).toBeTruthy()
+      expect(blank.breakdown).toEqual(calc.breakdown)
+      const removed = replaceProducts({ ...source, pricing: { ...source.pricing, rates: { ...rates, gateway: '' } } }, [source.lines[1]])
+      expect(removed.pricing.rates.gateway).toBe('')
     }
-    expect(sameDraft(mixed, changed)).toBe(false)
   })
 })
 
@@ -140,7 +230,7 @@ describe('报价编制', () => {
     expect(draftFromSheet(quote).lines).toEqual([])
     for (const price of ['', '  ']) {
       const report = validateSheet({ ...draft, lines: [line, { ...line, key: 2, unitPrice: price }] }, text)
-      expect(report.rows[1].errors.unitPrice).toContain('请填写我司报价单价')
+      expect(report.rows[1].errors.unitPrice).toContain('请填写销售单价')
       expect(check({ costPrice: price })).toMatchObject({ costTotal: null, input: null })
       expect(report.rows[1].amount).toBeNull()
       expect(report.total).toBeNull()

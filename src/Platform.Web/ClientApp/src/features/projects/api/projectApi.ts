@@ -71,7 +71,7 @@ export type QuoteCategory = 'gateway' | 'cloud' | 'service'
 export type PricingMode = 'discount' | 'categoryTotal' | 'total'
 export type QuotePricing = {
   mode: PricingMode
-  /** Upstream purchase factors, independent of the sales targets below. */
+  /** Required vendor discounts, recorded independently of purchase and sales amounts. */
   rates: Record<QuoteCategory, number>
 } & Record<QuoteCategory | 'total', number>
 
@@ -85,20 +85,38 @@ export interface QuoteLine {
   specification: string
   quantity: number
   unit: string
-  /** Actual vendor quote. Never apply the vendor factor twice. */
+  /** Actual tax-inclusive purchase price. */
   costPrice: number
-  /** Derived vendor price before their discount. */
-  listPrice: number
   /** Our sale, not the vendor's unit price. */
   unitPrice: number
   taxRate: string
   remark: string
 }
 
-export interface QuotePartner {
+/** Plain non-price cells from the nine-column contract. No original file or executable content. */
+export interface ContractRow {
+  kind: 'group' | 'item' | 'note' | 'blank'
+  number: string
   name: string
+  specification: string
+  quantity: string
+  unit: string
+  taxRate: string
+  remark: string
+  height: number | null
+  merged: boolean
+}
+
+export interface QuotePartnerInput {
+  /** Null preserves a masked reference at its existing position. */
+  channelId: string | null
   amount: number
-  contribution: string
+  roles: string[]
+}
+
+export interface QuotePartner extends QuotePartnerInput {
+  /** Snapshot resolved by the server, never accepted as part of a write. */
+  name: string | null
 }
 
 export interface ApprovalStep {
@@ -113,7 +131,11 @@ export interface ApprovalStep {
 export interface ProjectQuote {
   note: string
   lines: QuoteLine[]
+  contractRows?: ContractRow[] | null
   partners: QuotePartner[]
+  companyRoles: string[]
+  /** Zero is our company; downstream companies are numbered in signing order. */
+  winningTier: number
   pricing: QuotePricing
   costTotal: number
   total: number

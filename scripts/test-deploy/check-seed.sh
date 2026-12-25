@@ -62,9 +62,9 @@ seed
     AND "Start" <= (now() AT TIME ZONE $$Asia/Shanghai$$)::date
     AND "ReviewedAt" IS NULL AND "ReviewJson" IS NULL AND "Revisions"::jsonb = $$[]$$::jsonb)
     FROM "MarketingPlans"') == t ]]
-# Check vendor list prices independently of sales; allocate sales by rounded purchase amounts, never downstream amounts.
+# Validate recorded discounts separately; allocate sales by rounded purchase amounts only.
 [[ $(sql 'WITH quotes AS (
-    SELECT q, q->$$pricing$$ AS pricing, jsonb_array_length(q->$$partners$$) AS partners
+    SELECT p."Name" AS project, q, q->$$pricing$$ AS pricing, jsonb_array_length(q->$$partners$$) AS partners
     FROM "SalesProjects" p, jsonb_array_elements(p."Content"::jsonb->$$quotes$$) AS q
   ), prices AS (
     SELECT *, pricing->>$$mode$$ AS mode, (pricing->>$$gateway$$)::numeric AS gateway,
@@ -74,6 +74,19 @@ seed
         (pricing->$$rates$$->>$$cloud$$)::numeric AS cloud_rate,
         (pricing->$$rates$$->>$$service$$)::numeric AS service_rate FROM quotes
   ) SELECT bool_and((NOT (q ? $$discountRate$$) AND partners BETWEEN 0 AND 4 AND items BETWEEN 1 AND 100
+        AND q->$$winningTier$$ = to_jsonb(partners)
+        AND q->$$companyRoles$$ = CASE WHEN partners = 0 THEN $$[]$$::jsonb ELSE $$["售前支持"]$$::jsonb END
+        AND (SELECT coalesce(jsonb_agg(item - $$channelId$$ ORDER BY n), $$[]$$::jsonb)
+             FROM jsonb_array_elements(q->$$partners$$) WITH ORDINALITY AS t(item, n)
+             JOIN "Channels" c ON item->$$channelId$$ = to_jsonb(c."Id") AND item->>$$name$$ = c."FullName"
+             HAVING count(*) = partners) = CASE
+            WHEN project LIKE $$%互联网出口防火墙更新$$ AND q->>$$code$$ = $$BJ0002$$ THEN
+                $$[{"name":"湖南桥桐系统集成有限公司","amount":270000,"roles":["商务推进"]},{"name":"杭州森序数据技术有限公司","amount":279000,"roles":["实施交付"]}]$$::jsonb
+            WHEN project LIKE $$%办公区高密无线扩容$$ AND q->>$$code$$ = $$BJ0001$$ THEN
+                $$[{"name":"湖南桥桐系统集成有限公司","amount":114000,"roles":["过单垫资"]},{"name":"南京格嵩图文科技有限公司","amount":123000,"roles":["实施交付","售后维保"]}]$$::jsonb
+            WHEN project LIKE $$%分支广域网改造$$ AND q->>$$code$$ = $$BJ0001$$ THEN
+                $$[{"name":"杭州森序数据技术有限公司","amount":196000,"roles":["实施交付"]}]$$::jsonb
+            ELSE $$[]$$::jsonb END
         AND pricing = jsonb_build_object($$mode$$, mode, $$gateway$$, round(gateway, 2), $$cloud$$, round(cloud, 2),
             $$service$$, round(service, 2), $$total$$, round(target, 2), $$rates$$, jsonb_build_object(
                 $$gateway$$, round(gateway_rate, 3), $$cloud$$, round(cloud_rate, 3), $$service$$, round(service_rate, 3)))
@@ -85,6 +98,7 @@ seed
             ELSE false END
         AND valid AND groups = group_specs AND sales > 0 AND sales <= 1000000000000 AND cost <= 1000000000000
         AND sales = (q->>$$total$$)::numeric AND cost = (q->>$$costTotal$$)::numeric) IS TRUE)
+    AND count(*) FILTER (WHERE partners > 0) = 3
     AND count(DISTINCT mode) = 3
     AND bool_or(q->>$$code$$ = $$BJ0001$$ AND q->>$$status$$ = $$draft$$ AND mode = $$discount$$
         AND gateway_rate <> cloud_rate AND cloud_rate <> service_rate AND gateway_rate <> service_rate
@@ -95,7 +109,7 @@ seed
     FROM prices CROSS JOIN LATERAL (
         WITH materials AS (
             SELECT l, n, l->>$$category$$ AS category, (l->>$$quantity$$)::numeric AS qty,
-                (l->>$$listPrice$$)::numeric AS original, (l->>$$costPrice$$)::numeric AS purchase,
+                (l->>$$costPrice$$)::numeric AS purchase,
                 (l->>$$unitPrice$$)::numeric AS price, (l->>$$amount$$)::numeric AS amount
             FROM jsonb_array_elements(q->$$lines$$) WITH ORDINALITY AS t(l, n)
         ), weights AS (
@@ -114,10 +128,10 @@ seed
             min(rate) FILTER (WHERE purchase > 0) AS min_rate, max(rate) FILTER (WHERE purchase > 0) AS max_rate,
             bool_and((category IN ($$gateway$$, $$cloud$$, $$service$$) AND qty > 0 AND qty <= 1000000 AND qty = round(qty, 3)
                 AND purchase BETWEEN 0 AND 100000000 AND purchase = round(purchase, 2)
-                AND original = round(purchase / nullif(rate, 0), 2)
+                AND NOT (l ? $$listPrice$$)
                 AND price BETWEEN 0 AND 100000000 AND price = round(price, 2) AND amount >= 0 AND length(l->>$$product$$) > 0
                 AND l ?& ARRAY[$$groupKey$$, $$name$$, $$specification$$, $$unit$$, $$taxRate$$, $$remark$$]
-                AND jsonb_typeof(l->$$costPrice$$) = $$number$$ AND jsonb_typeof(l->$$listPrice$$) = $$number$$
+                AND jsonb_typeof(l->$$costPrice$$) = $$number$$
                 AND jsonb_typeof(l->$$amount$$) = $$number$$ AND jsonb_typeof(l->$$unitPrice$$) = $$number$$
                 AND CASE WHEN mode = $$discount$$ THEN amount = round(qty * price, 2)
                     ELSE price = round(amount / qty, 2) AND amount * 100 = CASE WHEN weight = 0 THEN 0

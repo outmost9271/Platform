@@ -6,7 +6,7 @@ import {
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useEffect, useState } from 'react'
-import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { DetailBackLink } from '@Shared/ui/DetailBackLink'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { Empty } from '@Shared/ui/Empty'
@@ -116,8 +116,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   if (params.get('handled') === 'true') reviewQuery.set('handled', 'true')
   const reviewPage = Number(params.get('page'))
   if (Number.isInteger(reviewPage) && reviewPage > 1 && reviewPage <= 100000) reviewQuery.set('page', String(reviewPage))
-  const navigation = useNavigationType()
-  const { editQuoteId, ...origin } = location.state ?? {}
+  const origin = location.state ?? {}
   const plan = planReturn(origin.marketPlan)
   const state = approvals && !plan ? { listKey: origin.listKey } : origin
   const grouped = state.projectView === 'grouped'
@@ -153,7 +152,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   }
   const quoteId = params.get('quoteId')
   const [quoteListPosition, setQuoteListPosition] = useState<BidListPosition | null>(null)
-  function changeView(next: string, selected: string | null = null, created = false) {
+  function changeView(next: string, selected: string | null = null) {
     const query = new URLSearchParams()
     if (next !== 'stage') query.set('view', next)
     if (selected !== null) query.set('quoteId', selected)
@@ -162,7 +161,7 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
       reviewQuery.forEach((value, key) => query.set(key, value))
     }
     if (next !== 'quote') setQuoteListPosition(null)
-    setParams(query, { replace: selected === null, state: created ? { ...state, editQuoteId: selected } : state })
+    setParams(query, { replace: selected === null, state })
   }
   const backLabel = plan ? text('返回计划', 'Back to plan') : approvals ? text('返回报价审批', 'Back to approvals')
     : grouped ? text('返回分组看板', 'Back to grouped board') : text('返回项目列表', 'Back to projects')
@@ -196,10 +195,9 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   const refreshAction = <RefreshButton label={text('刷新项目', 'Refresh project')} loading={refreshing} disabled={locked || Boolean(editor)} onClick={refresh} />
   const bid = view === 'quote' && <BidDesk key={quoteId ?? 'list'} {...props} quoteId={quoteId}
     listPosition={quoteListPosition} rememberList={setQuoteListPosition}
-    startEditing={navigation === 'PUSH' && quoteId !== null && editQuoteId === quoteId}
     backLink={approvals ? returned : <DetailBackLink label={text('返回报价单列表', 'Back to quotes')} to="?view=quote" state={state} />}
     refresh={refreshAction}
-    onSelect={(selected) => changeView('quote', selected, selected !== null)}
+    onSelect={(selected) => changeView('quote', selected)}
     onHandled={() => approvals ? void navigate(back, { replace: true, state }) : changeView('history')} />
   if (bid && quoteId !== null) return <Stack gap="md">
     {feedback}

@@ -124,11 +124,19 @@ public sealed class ProjectContent
     // A display number is never reused after deletion. Decisions and links use the immutable ID.
     public ProjectQuote CreateQuote(ProjectQuote? source = null)
     {
-        var draft = new ProjectQuote {
-            Code = $"BJ{NextQuoteNumber++:D4}", Note = source?.Note ?? "",
-            Pricing = source is null ? ProjectQuotePricing.Default : source.Pricing, Partners = source?.Partners.ToList() ?? [],
-            Lines = source?.Lines.ToList() ?? [], Total = source?.Total ?? 0, CostTotal = source?.CostTotal ?? 0
-        };
+        var draft = new ProjectQuote { Code = $"BJ{NextQuoteNumber++:D4}" };
+        if (source != null)
+        {
+            draft.Note = source.Note;
+            draft.Pricing = source.Pricing;
+            draft.CompanyRoles = [.. source.CompanyRoles];
+            draft.WinningTier = source.WinningTier;
+            draft.Partners = [.. source.Partners.Select(p => p with { Roles = [.. p.Roles] })];
+            draft.Lines = [.. source.Lines];
+            if (source.ContractRows != null) draft.ContractRows = [.. source.ContractRows];
+            draft.Total = source.Total;
+            draft.CostTotal = source.CostTotal;
+        }
         Quotes.Add(draft);
         return draft;
     }
@@ -157,8 +165,12 @@ public sealed class ProjectQuote
     public string Status { get; set; } = "draft";
     public string Note { get; set; } = "";
     [JsonRequired] public ProjectQuotePricing Pricing { get; set; } = ProjectQuotePricing.Default;
-    public List<ProjectQuotePartner> Partners { get; set; } = [];
+    [JsonRequired] public string[] CompanyRoles { get; set; } = [];
+    [JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] public int WinningTier { get; set; }
+    [JsonRequired] public List<ProjectQuotePartner> Partners { get; set; } = [];
     public List<ProjectQuoteLine> Lines { get; set; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<ProjectQuoteContractRow>? ContractRows { get; set; }
     public decimal Total { get; set; }
     [JsonRequired] public decimal CostTotal { get; set; }
     public Guid? SubmittedBy { get; set; }
@@ -200,9 +212,10 @@ public sealed record ProjectQuotePricing(
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow), JsonNumberHandling(JsonNumberHandling.Strict)]
 public sealed record ProjectQuotePartner(
-    [property: JsonRequired] string Name,
+    [property: JsonRequired] Guid? ChannelId,
+    [property: JsonRequired] string? Name,
     [property: JsonRequired] decimal Amount,
-    [property: JsonRequired] string Contribution);
+    [property: JsonRequired] string[] Roles);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow), JsonNumberHandling(JsonNumberHandling.Strict)]
 public sealed record ProjectQuoteLine(
@@ -214,11 +227,24 @@ public sealed record ProjectQuoteLine(
     [property: JsonRequired] decimal Quantity,
     [property: JsonRequired] string Unit,
     [property: JsonRequired] decimal CostPrice,
-    [property: JsonRequired] decimal ListPrice,
     [property: JsonRequired] decimal UnitPrice,
     [property: JsonRequired] decimal Amount,
     [property: JsonRequired] string TaxRate,
     [property: JsonRequired] string Remark);
+
+// Only non-price cells and row layout. Prices always come from the corresponding quote line.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow), JsonNumberHandling(JsonNumberHandling.Strict)]
+public sealed record ProjectQuoteContractRow(
+    [property: JsonRequired] string Kind,
+    [property: JsonRequired] string Number,
+    [property: JsonRequired] string Name,
+    [property: JsonRequired] string Specification,
+    [property: JsonRequired] string Quantity,
+    [property: JsonRequired] string Unit,
+    [property: JsonRequired] string TaxRate,
+    [property: JsonRequired] string Remark,
+    [property: JsonRequired] decimal? Height,
+    [property: JsonRequired] bool Merged);
 
 public sealed record ProjectApprover(string Label, Guid UserId);
 public sealed class ProjectApprovalStep
