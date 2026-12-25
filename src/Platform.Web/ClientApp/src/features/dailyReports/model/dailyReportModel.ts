@@ -53,7 +53,10 @@ export function addBusinessDays(date: string, delta: number): string {
   return `${y}-${m}-${d}`
 }
 
+export type ReportMode = 'submit' | 'view'
+
 export interface ResolvedReportRoute {
+  mode: ReportMode
   date: string
   userId?: string
   invalidDate: boolean
@@ -71,6 +74,8 @@ export function resolveReportRoute(params: URLSearchParams, today: string): Reso
   const hasUserId = rawUserId !== null && rawUserId !== ''
   const validUserId = hasUserId && isUuid(rawUserId)
   return {
+    // An author link is always read-only, even when its ID is malformed.
+    mode: hasUserId || params.get('mode') === 'view' ? 'view' : 'submit',
     date,
     userId: validUserId ? rawUserId.toLowerCase() : undefined,
     invalidDate,
@@ -81,16 +86,21 @@ export function resolveReportRoute(params: URLSearchParams, today: string): Reso
 export function buildReportSearchParams(
   date: string,
   today: string,
-  userId: string | undefined,
+  userId: string,
   selfId: string,
-  current?: URLSearchParams,
+  current: URLSearchParams,
+  mode: ReportMode,
 ): URLSearchParams {
   // The shell carries service-ticket filters across reporting tabs.
   const next = new URLSearchParams(current)
   next.delete('date')
+  next.delete('mode')
   next.delete('userId')
   if (date && date !== today) next.set('date', date)
-  if (userId && userId !== selfId) next.set('userId', userId)
+  if (mode === 'view') {
+    next.set('mode', mode)
+    if (userId !== selfId) next.set('userId', userId)
+  }
   return next
 }
 
@@ -158,10 +168,11 @@ export function hasFieldErrors(errors: DraftFieldErrors): boolean {
   return Boolean(errors.otherWork || errors.review || errors.tomorrow)
 }
 
-export function buildDayStatusMap(days: readonly DailyReportDay[]): Map<string, CalendarDayStatus> {
+export function buildDayStatusMap(days: readonly DailyReportDay[], mode: ReportMode): Map<string, CalendarDayStatus> {
   const map = new Map<string, CalendarDayStatus>()
   for (const item of days) {
-    map.set(item.date, item.submitted ? 'submitted' : 'draft')
+    if (item.submitted) map.set(item.date, 'submitted')
+    else if (mode === 'submit') map.set(item.date, 'draft')
   }
   return map
 }
@@ -171,18 +182,6 @@ export function upsertDayEntry(days: readonly DailyReportDay[], date: string, su
   if (existing && existing.submitted === submitted) return [...days]
   const rest = days.filter((item) => item.date !== date)
   return [...rest, { date, submitted }].sort((a, b) => a.date.localeCompare(b.date))
-}
-
-export function sortDaysDescending(days: readonly DailyReportDay[]): DailyReportDay[] {
-  return [...days].sort((a, b) => b.date.localeCompare(a.date))
-}
-
-export function findLatestSubmitted(days: readonly DailyReportDay[]): string | null {
-  let latest: string | null = null
-  for (const item of days) {
-    if (item.submitted && (!latest || item.date > latest)) latest = item.date
-  }
-  return latest
 }
 
 export function findLatestSubmittedBefore(days: readonly DailyReportDay[], date: string): string | null {
@@ -208,22 +207,4 @@ export function formatDateHeading(date: string, language: string): { full: strin
     ? `${Number(match[1])} 年 ${Number(match[2])} 月 ${Number(match[3])} 日`
     : new Intl.DateTimeFormat(language, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(instant)
   return { full, weekday }
-}
-
-export function formatShortDate(date: string, today: string, language: string): string {
-  const match = datePattern.exec(date)
-  if (!match) return date
-  const sameYear = date.slice(0, 4) === today.slice(0, 4)
-  if (language.toLowerCase().startsWith('zh')) {
-    return sameYear
-      ? `${Number(match[2])} 月 ${Number(match[3])} 日`
-      : `${match[1]}-${match[2]}-${match[3]}`
-  }
-  const instant = new Date(date)
-  return new Intl.DateTimeFormat(language, {
-    ...(sameYear ? {} : { year: 'numeric' }),
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  }).format(instant)
 }

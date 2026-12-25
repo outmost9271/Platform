@@ -94,11 +94,11 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
   const [opened, setOpened] = useState({ key: location.key, day: today })
   if (opened.key !== location.key) setOpened({ key: location.key, day: today })
   const route = resolveReportRoute(searchParams, today)
-  const activeMode: ReportMode = route.mode
+  const activeMode = route.mode
   const isSubmitMode = activeMode === 'submit'
   const selectedDate = !searchParams.has('date') && opened.day < today ? opened.day : route.date
-  const selectedUserId = isSubmitMode ? selfId : (route.userId ?? selfId)
-  const queryUserId = isSubmitMode ? undefined : route.userId
+  const selectedUserId = route.userId ?? selfId
+  const queryUserId = selectedUserId === selfId ? undefined : selectedUserId
   const currentKey = `${selectedUserId}:${selectedDate}`
   const requestKey = `${activeMode}:${currentKey}`
   const latestRequestKeyRef = useRef(requestKey)
@@ -137,9 +137,8 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
   useBusinessDayTick(() => setToday(getBusinessToday()))
 
   const navigateTo = useCallback(
-    (nextDate: string, nextUserId: string | undefined, nextMode: ReportMode) => {
-      const targetUserId = nextMode === 'submit' ? undefined : nextUserId
-      setSearchParams(buildReportSearchParams(nextDate, today, targetUserId, selfId, searchParams, nextMode))
+    (nextDate: string, nextUserId: string, nextMode: ReportMode) => {
+      setSearchParams(buildReportSearchParams(nextDate, today, nextUserId, selfId, searchParams, nextMode))
     },
     [today, selfId, searchParams, setSearchParams],
   )
@@ -289,7 +288,79 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
     }
   }
 
-  const refreshRef = useRef<() => void>(() => {})
+  // Only the writing canvas needs to guard a refresh against unsaved changes.
+  const refreshRef = useRef<(() => void) | null>(null)
+  const refresh = () => {
+    if (refreshRef.current) refreshRef.current()
+    else void handleRefresh()
+  }
+  const validating = query.isValidating || reloading
+  const viewSelf = () => navigateTo(selectedDate, selfId, 'view')
+
+  function renderReport() {
+    if (phase === 'pending') {
+      return (
+        <PendingRegion minHeight={360}>
+          <Stack gap="lg">
+            <Skeleton h={56} radius="md" />
+            <Skeleton h={120} radius="md" />
+            <Skeleton h={140} radius="md" />
+          </Stack>
+        </PendingRegion>
+      )
+    }
+    if (phase === 'failed') {
+      if (!isSubmitMode && isNotFoundError(query.error)) {
+        return (
+          <Empty
+            appearance="panel"
+            title={text('未找到该填报人', 'Report author not found')}
+            description={text('该人员不存在或还没有提交过日报。', 'This person does not exist or has not submitted a report yet.')}
+            action={
+              <Button type="button" variant="light" size="sm" onClick={viewSelf}>
+                {text('查看本人日报', 'View my report')}
+              </Button>
+            }
+          />
+        )
+      }
+      if (isHttpStatus(query.error, 400)) {
+        return (
+          <Empty
+            appearance="panel"
+            title={text('日期不可用', 'Invalid report date')}
+            description={text('请在左上角选择不晚于北京时间今天的日期。', 'Select a date up to today (Beijing time) at the top left.')}
+          />
+        )
+      }
+      return <ReadError error={query.error} retry={refresh} loading={validating} />
+    }
+    if (!activeData) return null
+    if (!isSubmitMode) {
+      return <ViewReportCanvas key={currentKey} data={activeData} today={today} language={language} />
+    }
+    return (
+      <SubmitReportCanvas
+        key={currentKey}
+        data={activeData}
+        today={today}
+        language={language}
+        reloading={reloading}
+        editing={editing}
+        enteringEdit={enteringEdit}
+        onEnterEdit={() => void handleEnterEdit()}
+        onExitEdit={() => {
+          setLiveEdit(null)
+          void query.mutate()
+        }}
+        onRefresh={handleRefresh}
+        onDraftSaved={handleDraftSaved}
+        onSubmitted={handleSubmitted}
+        onSwitchToView={viewSelf}
+        refreshRef={refreshRef}
+      />
+    )
+  }
 
   return (
     <Stack gap="lg" miw={0} className={classes.workspace}>
@@ -367,9 +438,9 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
         />
         <RefreshButton
           label={text('刷新日报', 'Refresh report')}
-          loading={query.isValidating || reloading}
+          loading={validating}
           disabled={enteringEdit}
-          onClick={() => refreshRef.current()}
+          onClick={refresh}
         />
       </WorkspaceToolbar>
 
@@ -399,34 +470,8 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
         </Alert>
       )}
 
-      {isSubmitMode ? (
-        <div className={classes.main}>
-          <SubmitReportCanvas
-            key={`submit:${currentKey}`}
-            selfId={selfId}
-            today={today}
-            language={language}
-            data={activeData}
-            phase={phase}
-            error={editing ? undefined : query.error}
-            validating={query.isValidating || reloading}
-            reloading={reloading}
-            editing={editing}
-            enteringEdit={enteringEdit}
-            onEnterEdit={() => void handleEnterEdit()}
-            onExitEdit={() => {
-              setLiveEdit(null)
-              void query.mutate()
-            }}
-            onRefresh={handleRefresh}
-            onDraftSaved={handleDraftSaved}
-            onSubmitted={handleSubmitted}
-            onSwitchToView={() => navigateTo(selectedDate, selfId, 'view')}
-            refreshRef={refreshRef}
-          />
-        </div>
-      ) : (
-        <div className={classes.shell}>
+      <div className={isSubmitMode ? undefined : classes.shell}>
+        {!isSubmitMode && (
           <ReportSidebar
             users={users}
             loading={phase === 'pending' && users.length === 0}
@@ -434,36 +479,23 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
             selectedUserId={selectedUserId}
             onSelectUser={(nextUserId) => navigateTo(selectedDate, nextUserId, 'view')}
           />
-
-          <div className={classes.main}>
-            <ViewReportCanvas
-              key={`view:${currentKey}`}
-              selfId={selfId}
-              today={today}
-              language={language}
-              data={activeData}
-              phase={phase}
-              error={query.error}
-              validating={query.isValidating || reloading}
-              onRefresh={handleRefresh}
-              onSelectSelf={() => navigateTo(selectedDate, selfId, 'view')}
-              refreshRef={refreshRef}
-            />
-          </div>
-        </div>
-      )}
+        )}
+        <Stack gap="lg" className={classes.main}>
+          {phase === 'stale' && <ReadError error={query.error} retry={refresh} loading={validating} />}
+          {renderReport()}
+        </Stack>
+      </div>
     </Stack>
   )
 }
 
-interface SubmitReportCanvasProps {
-  selfId: string
+interface ReportCanvasProps {
   today: string
   language: string
-  data: DailyReportResponse | undefined
-  phase: ReturnType<typeof readPhase>
-  error: unknown
-  validating: boolean
+  data: DailyReportResponse
+}
+
+interface SubmitReportCanvasProps extends ReportCanvasProps {
   reloading: boolean
   editing: boolean
   enteringEdit: boolean
@@ -473,17 +505,13 @@ interface SubmitReportCanvasProps {
   onDraftSaved: (res: DailyReportSaveResponse, date: string) => void
   onSubmitted: (res: DailyReportSaveResponse, date: string, wasRevision: boolean) => void
   onSwitchToView: () => void
-  refreshRef: RefObject<() => void>
+  refreshRef: RefObject<(() => void) | null>
 }
 
 function SubmitReportCanvas({
-  selfId,
   today,
   language,
   data,
-  phase,
-  error,
-  validating,
   reloading,
   editing,
   enteringEdit,
@@ -496,8 +524,8 @@ function SubmitReportCanvas({
   refreshRef,
 }: SubmitReportCanvasProps) {
   const text = useBilingualText()
+  const { selfId } = data
   const editor = useDailyReportEditor({
-    workspaceMode: 'submit',
     data,
     editing,
     reloading,
@@ -513,35 +541,7 @@ function SubmitReportCanvas({
     })
   })
 
-  if (phase === 'pending') {
-    return (
-      <PendingRegion minHeight={360}>
-        <Stack gap="lg">
-          <Skeleton h={56} radius="md" />
-          <Skeleton h={120} radius="md" />
-          <Skeleton h={140} radius="md" />
-        </Stack>
-      </PendingRegion>
-    )
-  }
-
-  if (phase === 'failed') {
-    if (isHttpStatus(error, 400)) {
-      return (
-        <Empty
-          appearance="panel"
-          title={text('日期不可用', 'Invalid report date')}
-          description={text(
-            '只能填写不晚于北京时间今天的日报，请在左上角选择有效日期。',
-            'You can only write reports up to today (Beijing time). Select a valid date at the top left.',
-          )}
-        />
-      )
-    }
-    return <ReadError error={error} retry={() => void onRefresh()} loading={validating} />
-  }
-
-  if (!data) return null
+  if (data.userId !== selfId) return null
 
   const author = data.users.find((u) => u.id === selfId)
   const authorName = displayUserName(author, text('本人', 'Me'))
@@ -570,10 +570,6 @@ function SubmitReportCanvas({
 
   return (
     <Stack gap="lg" miw={0} component="section" aria-label={text('提交日报', 'Submit daily report')}>
-      {phase === 'stale' && (
-        <ReadError error={error} retry={() => refreshRef.current()} loading={validating} />
-      )}
-
       <header className={classes.docHeader}>
         <Stack gap={4} miw={0}>
           <Group gap="xs" wrap="wrap">
@@ -657,7 +653,7 @@ function SubmitReportCanvas({
             </ThemeIcon>
             <Stack gap={6} miw={0} style={{ flex: 1 }}>
               <h3 className={classes.submittedTitle} style={{ margin: 0 }}>
-                {text('该日期日报已提交', 'Report already submitted for this date')}
+                {text('这一天的日报已提交', 'Report submitted for this date')}
               </h3>
 
               <div className={classes.submittedMeta}>
@@ -676,11 +672,11 @@ function SubmitReportCanvas({
               <Text size="sm" c="dimmed">
                 {data.canEdit && deadline
                   ? text(
-                      `在 ${deadline} 前仍可修改已提交内容；保存修改时将同步刷新当日跟进快照。`,
+                      `可修改至 ${deadline} 当天结束。保存时会更新当日跟进快照。`,
                       `You can still revise this report until ${deadline}. Saving changes refreshes the follow-up snapshot.`,
                     )
                   : text(
-                      '已超过首次提交次日的可修改期限，当前日报已锁定，可在「查看日报」中只读查阅。',
+                      '已过修改期限，仍可查看提交的内容。',
                       'The edit window (submission day and the following day) has passed. View this report read-only under "View reports".',
                     )}
               </Text>
@@ -694,7 +690,7 @@ function SubmitReportCanvas({
                     leftSection={<Icon path={mdiPencilOutline} size={0.82} aria-hidden />}
                     onClick={onEnterEdit}
                   >
-                    {text('修改该日日报', 'Edit report')}
+                    {text('编辑日报', 'Edit report')}
                   </Button>
                 )}
                 <Button
@@ -736,85 +732,9 @@ function SubmitReportCanvas({
   )
 }
 
-interface ViewReportCanvasProps {
-  selfId: string
-  today: string
-  language: string
-  data: DailyReportResponse | undefined
-  phase: ReturnType<typeof readPhase>
-  error: unknown
-  validating: boolean
-  onRefresh: () => Promise<DailyReportResponse | undefined>
-  onSelectSelf: () => void
-  refreshRef: RefObject<() => void>
-}
-
-function ViewReportCanvas({
-  selfId,
-  today,
-  language,
-  data,
-  phase,
-  error,
-  validating,
-  onRefresh,
-  onSelectSelf,
-  refreshRef,
-}: ViewReportCanvasProps) {
+function ViewReportCanvas({ today, language, data }: ReportCanvasProps) {
   const text = useBilingualText()
-
-  useImperativeHandle(refreshRef, () => () => {
-    void onRefresh()
-  })
-
-  if (phase === 'pending') {
-    return (
-      <PendingRegion minHeight={360}>
-        <Stack gap="lg">
-          <Skeleton h={56} radius="md" />
-          <Skeleton h={120} radius="md" />
-          <Skeleton h={140} radius="md" />
-        </Stack>
-      </PendingRegion>
-    )
-  }
-
-  if (phase === 'failed') {
-    if (isNotFoundError(error)) {
-      return (
-        <Empty
-          appearance="panel"
-          title={text('未找到该填报人', 'Report author not found')}
-          description={text(
-            '该人员不存在或目前没有任何已提交的日报。',
-            'This person does not exist or has no submitted daily reports yet.',
-          )}
-          action={
-            <Button type="button" variant="light" size="sm" onClick={onSelectSelf}>
-              {text('查看本人日报', 'View my report')}
-            </Button>
-          }
-        />
-      )
-    }
-    if (isHttpStatus(error, 400)) {
-      return (
-        <Empty
-          appearance="panel"
-          title={text('日期不可用', 'Invalid report date')}
-          description={text(
-            '只能查看不晚于北京时间今天的日报，请在左上角选择有效日期。',
-            'You can only view reports up to today (Beijing time). Select a valid date at the top left.',
-          )}
-        />
-      )
-    }
-    return <ReadError error={error} retry={() => void onRefresh()} loading={validating} />
-  }
-
-  if (!data) return null
-
-  const isSelf = data.userId === selfId
+  const isSelf = data.userId === data.selfId
   const author = data.users.find((u) => u.id === data.userId)
   const authorName = displayUserName(author, text('已注销成员', 'Former member'))
   const { full: formattedDate, weekday } = formatDateHeading(data.date, language)
@@ -822,10 +742,6 @@ function ViewReportCanvas({
 
   return (
     <Stack gap="lg" miw={0} component="article" aria-label={`${authorName} ${data.date}`}>
-      {phase === 'stale' && (
-        <ReadError error={error} retry={() => refreshRef.current()} loading={validating} />
-      )}
-
       <header className={classes.docHeader}>
         <div className={classes.docAuthor}>
           <Avatar size={40} radius="xl" aria-hidden>

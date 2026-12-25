@@ -11,7 +11,6 @@ import {
   DRAFT_AUTOSAVE_DELAY_MS,
   type DraftFieldErrors,
   type DraftFields,
-  type ReportMode,
   canAutoSaveDraft,
   draftFromReport,
   hasFieldErrors,
@@ -22,7 +21,6 @@ import {
 export type AutoSaveStatus = 'idle' | 'pending' | 'saving' | 'saved' | 'error'
 
 interface UseDailyReportEditorOptions {
-  workspaceMode: ReportMode
   data: DailyReportResponse | undefined
   editing: boolean
   reloading: boolean
@@ -31,7 +29,6 @@ interface UseDailyReportEditorOptions {
 }
 
 export function useDailyReportEditor({
-  workspaceMode,
   data,
   editing,
   reloading,
@@ -41,14 +38,13 @@ export function useDailyReportEditor({
   const text = useBilingualText()
   const isSelf = Boolean(data && data.userId === data.selfId)
   const isSubmitted = Boolean(data?.report?.submittedAt)
-  const mode: 'read' | 'draft' | 'edit' =
-    workspaceMode !== 'submit' || !isSelf
-      ? 'read'
-      : !isSubmitted
-        ? 'draft'
-        : editing && data?.canEdit
-          ? 'edit'
-          : 'read'
+  const mode: 'read' | 'draft' | 'edit' = !isSelf
+    ? 'read'
+    : !isSubmitted
+      ? 'draft'
+      : editing && data?.canEdit
+        ? 'edit'
+        : 'read'
 
   const contextKey = data ? `${data.userId}:${data.date}` : ''
   const serverVersion = data?.report?.version ?? 0
@@ -128,7 +124,7 @@ export function useDailyReportEditor({
 
   const runDraftSave = useCallback(async (): Promise<boolean> => {
     if (inFlightDraftRef.current) return inFlightDraftRef.current
-    if (workspaceMode !== 'submit' || !data || data.userId !== data.selfId || data.report?.submittedAt) return true
+    if (!data || data.userId !== data.selfId || data.report?.submittedAt) return true
     const current = draftRef.current
     if (!isDraftDirty(current, baselineRef.current)) {
       setAutoSaveStatus('idle')
@@ -205,7 +201,7 @@ export function useDailyReportEditor({
     } finally {
       inFlightDraftRef.current = null
     }
-  }, [workspaceMode, data, onDraftSaved, text])
+  }, [data, onDraftSaved, text])
 
   const pending = mode === 'draft' && dirty && canAutoSaveDraft(draft) && !guardBusy && !conflict && !saveError && !authExpired
   const displayStatus: AutoSaveStatus = pending ? 'pending' : dirty && autoSaveStatus === 'saved' ? 'idle' : autoSaveStatus
@@ -234,7 +230,7 @@ export function useDailyReportEditor({
   }, [clearDebounce, runDraftSave])
 
   const submitReport = useCallback(async (): Promise<{ ok: boolean; firstErrorField?: keyof DraftFields }> => {
-    if (workspaceMode !== 'submit' || submitting || !data || data.userId !== data.selfId || mode === 'read') return { ok: false }
+    if (submitting || !data || data.userId !== data.selfId || mode === 'read') return { ok: false }
     const errors = validateDraftFields(draftRef.current, true, text)
     setFieldErrors(errors)
     if (hasFieldErrors(errors)) {
@@ -318,7 +314,7 @@ export function useDailyReportEditor({
     } finally {
       setSubmitting(false)
     }
-  }, [workspaceMode, submitting, mode, data, text, clearDebounce, commit, onSubmitted])
+  }, [submitting, mode, data, text, clearDebounce, commit, onSubmitted])
 
   return {
     mode,

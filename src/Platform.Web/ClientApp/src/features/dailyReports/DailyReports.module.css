@@ -136,11 +136,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.railButton[data-active] .railMeta {
-  color: inherit;
-  opacity: 0.85;
-}
-
 .main {
   min-inline-size: 0;
   max-inline-size: 56rem;
@@ -369,8 +364,21 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--mantine-spacing-sm);
-  padding-block-start: var(--mantine-spacing-md);
+  padding-block: var(--mantine-spacing-sm);
   border-block-start: 1px solid var(--app-hairline);
+  background: var(--app-page-surface);
+}
+
+@media (min-height: 38rem) {
+  .editorFooter {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 3;
+  }
+
+  .main form :is(textarea, button) {
+    scroll-margin-block-end: 6rem;
+  }
 }
 
 .autosaveStatus {
@@ -384,9 +392,4 @@
 
 .dateField {
   inline-size: 12.75rem;
-}
-
-.toolbarMeta {
-  font-size: var(--mantine-font-size-xs);
-  color: var(--mantine-color-dimmed);
 }
