@@ -1,6 +1,6 @@
 import { Alert, Badge, Button, Group, Stack, Text, Title, Tooltip } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
-import { mdiCheck, mdiContentCopy, mdiContentSaveOutline, mdiInformationOutline, mdiPlus } from '@mdi/js'
+import { mdiCheck, mdiContentCopy, mdiContentSaveOutline, mdiDownloadOutline, mdiInformationOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Empty } from '@Shared/ui/Empty'
@@ -11,6 +11,8 @@ import { BidSheet, QuoteShortcuts } from './BidSheet'
 import { useQuoteChannels } from './ContractChain'
 import { defaultPricing } from '../model/quotePricing'
 import { ImportQuote } from './ImportQuote'
+import { ExportQuote } from './ExportQuote'
+import { externalQuote, type ExternalQuote } from '../model/quoteExport'
 import { BidList, type BidListPosition } from './BidList'
 import { draftFromSheet, quoteStage, sameDraft, selectBid, validateSheet, type BidDraft } from '../model/bidDraft'
 import { useQuoteLabels } from '../model/projectLabels'
@@ -52,6 +54,7 @@ export default function BidDesk({
   const [changes, setChanges] = useState<BidDraft | null>(null)
   const [attempted, setAttempted] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [exporting, setExporting] = useState<ExternalQuote | null>(null)
   const [sheetKey, setSheetKey] = useState(0)
   const [opinion, setOpinion] = useState('')
   const [failure, setFailure] = useState<string | null>(null)
@@ -72,8 +75,9 @@ export default function BidDesk({
   const report = draft ? validateSheet(draft, text, channels.ids) : null
   const hasDraftChanges = canEdit && changes !== null
   const dirty = hasDraftChanges || opinion !== ''
-  const locked = dirty || importing || Boolean(busy || conflict || confirm)
-  const { confirmLeave, commit } = useWorkspaceGuard(dirty, importing || Boolean(busy))
+  const actionPending = importing || Boolean(exporting || busy)
+  const locked = dirty || actionPending || Boolean(conflict || confirm)
+  const { confirmLeave, commit } = useWorkspaceGuard(dirty, actionPending)
   const notifyLock = useEffectEvent((value: boolean) => onLock(value))
   useLayoutEffect(() => { approvalVersion.current = preview.version }, [preview.version])
   useLayoutEffect(() => { notifyLock(locked) }, [locked])
@@ -149,6 +153,20 @@ export default function BidDesk({
       field?.scrollIntoView({ block: 'center' })
     })
     return false
+  }
+
+  function previewExport() {
+    if (!quote || !report || conflict || busy || channelLookupBlocked) return
+    if (canEdit && !validateInput()) {
+      notifications.show({ color: 'orange', message: text('请补全报价并修正标记的字段后再导出。', 'Complete the quote and correct the marked fields before exporting.') })
+      return
+    }
+    const sale = externalQuote(project, quote, channels, canEdit ? report : undefined)
+    if (!sale) {
+      notifications.show({ color: 'orange', message: text('请核对报价明细和含税合计后再导出。', 'Check quoted items and the total before exporting.') })
+      return
+    }
+    setExporting(sale)
   }
 
   function ask(command: Confirmation) {
@@ -302,6 +320,11 @@ export default function BidDesk({
           <Stack gap="lg" ref={paper} className={styles.paper} role="region" aria-label={text('报价单', 'Quotation')}>
             <WorkspaceToolbar className={styles.toolbar} actions={<>
               {refresh}
+              {quote && <Button type="button" variant="light" h="var(--app-toolbar-field-size)" aria-haspopup="dialog"
+                leftSection={<Icon path={mdiDownloadOutline} size={0.85} aria-hidden />}
+                disabled={Boolean(conflict) || channelLookupBlocked || (!canEdit && !quote.lines.length)} onClick={previewExport}>
+                {text('导出报价单', 'Export quote')}
+              </Button>}
               {canCopy && <Tooltip label={text('请先保存或放弃当前修改后再复制', 'Save or discard unsaved changes before copying')}
                 disabled={!dirty || Boolean(conflict)} events={{ hover: true, focus: true, touch: false }}>
                 <Button type="button" variant="default" h="var(--app-toolbar-field-size)" loading={busy === 'copy'}
@@ -358,6 +381,7 @@ export default function BidDesk({
           </Group>}
         </>}
       </Stack>
+      {exporting && <ExportQuote quote={exporting} unsaved={hasDraftChanges} onClose={() => setExporting(null)} />}
       {importing && canEdit && quote && draft && <ImportQuote replacing={dirty || quote.lines.length > 0} onClose={() => setImporting(false)}
         onImport={lines => {
           updateDraft({ ...draft, lines, pricing: defaultPricing(), companyIssue: undefined })

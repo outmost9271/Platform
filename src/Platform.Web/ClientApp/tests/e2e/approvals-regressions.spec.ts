@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { utils, write } from 'xlsx'
+import { read, utils, write } from 'xlsx'
 import type {
   ApprovalConfiguration,
   ProjectDetail,
@@ -406,6 +406,36 @@ test('import-quote', { tag: '@导入采购单价后独立填写原厂折扣率�
   await expect(chain.getByLabel('与客户签约 · 成交金额')).toHaveValue('312.50')
   await page.getByRole('button', { name: '提交审批' }).click()
   await expect(page.getByRole('dialog', { name: '提交报价审批？' })).toContainText('250.00')
+})
+
+test('export-quote', { tag: '@导出当前我司含税报价给首家渠道，保留未保存修改，不使用下游价格' }, async ({ page }) => {
+  const project = await setup(page, 'owner', true)
+  const quote = project.content.quotes[0]
+  quote.partners = [{ channelId: 'a', name: '渠道甲', amount: 160, roles: ['过单垫资'] },
+    { channelId: 'b', name: '渠道乙', amount: 200, roles: ['实施交付'] }]
+  quote.winningTier = 2
+  await page.route('**/api/channels/options', route => route.fulfill({ json: quote.partners.map(p => ({ id: p.channelId, fullName: p.name })) }))
+  await page.goto(`/projects/${project.id}?view=quote&quoteId=${quote.id}`)
+  const price = page.getByLabel('第 1 行销售单价')
+  await price.fill('135.51')
+  await page.getByRole('button', { name: '导出报价单' }).click()
+  const dialog = page.getByRole('dialog', { name: '导出报价单' })
+  await expect(dialog).toContainText('报价对象：渠道甲')
+  await expect(dialog).toContainText('包含未保存的修改')
+  const pending = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: '下载 Excel' }).click()
+  const download = await pending
+  expect(download.suggestedFilename()).toMatch(/BJ0001\.xlsx$/)
+  const parts: Buffer[] = []
+  for await (const chunk of await download.createReadStream()) parts.push(chunk)
+  const book = read(Buffer.concat(parts), { type: 'buffer' })
+  const sheet = book.Sheets['报价单']
+  expect(sheet.C3.v).toBe('渠道甲')
+  expect(sheet.H7.v).toBe(135.51)
+  expect(JSON.stringify(utils.sheet_to_json(sheet, { header: 1 }))).not.toMatch(/渠道乙|采购成本|折扣|毛利|过单垫资/)
+  await expect(dialog).toHaveCount(0)
+  await expect(price).toHaveValue('135.51')
+  await expect(page.getByRole('button', { name: '撤销更改' })).toBeVisible()
 })
 
 test('quote-channel-reference', { tag: '@合同链从渠道档案重选失效引用，排除其他层已选项，保存只提交编号' }, async ({ page }) => {

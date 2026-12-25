@@ -43,7 +43,7 @@ describe('独立报价单', () => {
   it('编制中直接编辑，概览置于明细和计价区之前，保留保存、复制、删除与审批操作', () => {
     const html = render()
     expect(html).not.toMatch(/编辑报价|退出编辑|修改价格|原厂原价|原价合计/)
-    for (const action of ['保存报价', '提交审批', '复制报价', '删除报价', '导入合同清单', '新增产品']) expect(html).toContain(action)
+    for (const action of ['保存报价', '提交审批', '复制报价', '导出报价单', '删除报价', '导入合同清单', '新增产品']) expect(html).toContain(action)
     expect(html).toContain('aria-label="第 1 行采购单价"')
     expect(html).toContain('aria-label="第 1 行销售单价"')
     expect(html).toContain('20.00%')
@@ -84,6 +84,7 @@ describe('独立报价单', () => {
     expect(masked).not.toMatch(/新增渠道|删除第 1 家渠道|搜索并选择渠道|>丙</)
     const readonly = render(multi, { ...actor, userId: 'other' }, visible)
     expect(readonly).toContain('>丙<')
+    expect(readonly).toContain('导出报价单')
     expect(readonly).not.toMatch(/新增渠道|删除第 1 家渠道|aria-label="三级渠道 · 毛利率"/)
     expect(readonly).toContain('商务推进、售后维保')
     expect(readonly.match(/>中标</g)).toHaveLength(1)
