@@ -194,7 +194,7 @@ test('overview', { tag: '@两个看板按单周期展示，按周业绩或其他
   await expect(work).not.toContainText(/达成率|待跟进|待突破/)
   await expect(targets.getByText('已完成 3 / 6 项')).toBeVisible()
   const plan = targets.getByRole('link', { name: '计划制定' })
-  const review = targets.getByRole('link', { name: '计划完成' })
+  const review = targets.getByRole('link', { name: '计划检视', exact: true })
   await expectCenteredRow(plan, review)
   await expect(plan).toHaveAttribute('href', '/marketing?tab=weekly-monthly&kind=week&date=2030-02-25')
   await expect(review).toHaveAttribute('href', '/marketing?tab=weekly-monthly&kind=week&date=2030-02-25&review=1')
