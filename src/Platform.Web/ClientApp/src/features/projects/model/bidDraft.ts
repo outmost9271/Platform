@@ -70,7 +70,7 @@ export function opinionError(opinion: string, approve: boolean, text: BidText) {
   return undefined
 }
 
-export interface BidLine extends Omit<QuoteLine, 'quantity' | 'unitPrice' | 'costPrice' | 'listPrice' | 'category' | 'amount'> {
+export interface BidLine extends Omit<QuoteLine, 'quantity' | 'unitPrice' | 'costPrice' | 'category' | 'amount'> {
   key: number
   category: QuoteCategory | ''
   quantity: string
@@ -151,20 +151,20 @@ export function validateSheet(draft: BidDraft, text: BidText) {
     if (remark.length > 1000) errors.remark = text('最多 1000 字', 'Up to 1,000 characters.')
     if (!unit.trim() || unit.length > 20) errors.unit = text('请填写单位，最多 20 字', 'Enter a unit, up to 20 characters.')
     if (taxRate.length > 20) errors.taxRate = text('最多 20 字', 'Up to 20 characters.')
-    const { quantity: count, unitPrice, list, cost, sale } = calculated[index]
+    const { quantity: count, unitPrice, cost, sale } = calculated[index]
     const buy = price(costPrice)
     if (count === null) errors.quantity = text('大于 0 且不超过 100 万，最多 3 位小数', 'Use 0.001–1,000,000, up to three decimals.')
     const priceError = text('0 至 1 亿，最多 2 位小数', 'Use 0–100 million, up to two decimals.')
-    if (buy === null) errors.costPrice = costPrice.trim() ? priceError : text('请填写原厂单价', 'Enter the vendor unit price.')
+    if (buy === null) errors.costPrice = costPrice.trim() ? priceError : text('请填写采购单价', 'Enter the purchase price.')
     if (draft.pricing.mode === 'discount' && unitPrice === null) {
-      errors.unitPrice = line.unitPrice.trim() ? priceError : text('请填写我司报价单价或按毛利率计算', 'Enter a sale price or calculate from margin.')
+      errors.unitPrice = line.unitPrice.trim() ? priceError : text('请填写销售单价或按毛利率计算', 'Enter a sale price or calculate from margin.')
     }
     const amount = sale === null ? null : Number(sale) / 100
-    if (category && count !== null && buy !== null && list !== null && unitPrice !== null && amount !== null) {
+    if (category && count !== null && buy !== null && unitPrice !== null && amount !== null) {
       lines.push({ groupKey, category, product, name, unit, taxRate, specification, remark, quantity: count,
-        costPrice: buy, listPrice: list, unitPrice, amount })
+        costPrice: buy, unitPrice, amount })
     }
-    return { errors, unitPrice, listPrice: list, cost: cost === null ? null : Number(cost) / 100, amount }
+    return { errors, unitPrice, cost: cost === null ? null : Number(cost) / 100, amount }
   })
   const { chain, partners } = contractChain(draft, total, text)
   const countError = !rows.length || rows.length > 100 ? text('请配置 1 至 100 条物料', 'Configure 1 to 100 items.') : undefined

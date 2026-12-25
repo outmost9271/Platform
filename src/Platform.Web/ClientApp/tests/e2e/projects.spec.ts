@@ -20,7 +20,7 @@ function savedQuote(number = 1, product = '网络设备', cost = 80): ProjectQuo
     id: `01900000-0000-7000-8001-${String(number).padStart(12, '0')}`, code: `BJ${String(number).padStart(4, '0')}`,
     status: 'draft', note: '', total: 120, costTotal: cost, pricing: { mode: 'discount', gateway: 0, cloud: 0, service: 0, total: 0, rates: { gateway: 1, cloud: 1, service: 1 } }, partners: [],
     lines: [{ groupKey: 1, category: 'gateway', amount: 120, product, name: '交换机', specification: '', quantity: 1, unit: '台', unitPrice: 120,
-      costPrice: cost, listPrice: cost, taxRate: '13%', remark: '' }],
+      costPrice: cost, taxRate: '13%', remark: '' }],
     projectName: '', customerName: '', submittedBy: null, submittedByName: '', submittedAt: null,
     withdrawnBy: null, withdrawnByName: '', withdrawnAt: null, steps: [], approvalRouteId: null, approvalRouteName: null,
   }
@@ -790,7 +790,7 @@ test('stage-rollback', { tag: '@选择历史阶段只切换查看，确认回退
 test('analysis', { tag: '@三环和三表联动，独立存档、预览保留草稿，完结后只读' }, async ({ page }) => {
   const { project, writes } = await setup(page, 4)
   const latest = savedQuote(2, '机房改造')
-  latest.lines.push({ ...latest.lines[0], name: '配套安装', amount: 0, unitPrice: 0, costPrice: 0, listPrice: 0 })
+  latest.lines.push({ ...latest.lines[0], name: '配套安装', amount: 0, unitPrice: 0, costPrice: 0 })
   project.content.quotes.push(latest, { ...savedQuote(3), lines: [], total: 0, costTotal: 0 })
   const saved = { projectId, version: 0, canEdit: true, closed: false, items: {} }
   const archive = { version: 2, time: Date.now(), goals: ['business', 'process', 'nextPlan'] }

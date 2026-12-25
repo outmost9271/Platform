@@ -62,7 +62,7 @@ export function ImportQuote({ replacing, onClose, onImport }: ImportProps) {
           'Use the nine-column 05_合同产品清单 template with up to 100 priced items. The file stays on this device and is not attached.')}
         required accept=".xlsx" value={file} onChange={select} error={error || undefined}
         clearable clearButtonProps={{ 'aria-label': text('清除文件', 'Clear file') }} />
-      <Text size="sm">{text('清单中的「单价」为深信服给我司的含税采购价，导入后填入「采购单价」，「报价单价」留空；保留产品配置说明与合同链。',
+      <Text size="sm">{text('清单中的「单价」导入为含税采购单价，销售单价留空。保留产品配置说明和合同链。',
         'Sangfor’s tax-inclusive price sets only the purchase unit price. Quote unit prices stay blank. Configuration notes and the contract chain are kept.')}</Text>
       {reading && <Text role="status" size="sm">{text('正在读取合同清单…', 'Reading contract list…')}</Text>}
       {preview && <Stack gap="xs">
@@ -103,13 +103,13 @@ export function ImportQuote({ replacing, onClose, onImport }: ImportProps) {
           </BusinessTable>
         </Box>
         <Text size="sm" fw={600}>
-          {text('导入后请逐组选择产品分类；原厂折扣率可在「计价方式与分类汇总」按三类记录（0.001 至 1，最多三位小数，默认 1 表示不打折，仅作记录，不参与计算）。',
-            'Choose a category for each group. Vendor discount rates (0.001–1, up to three decimals; 1 means no discount) can be recorded in Pricing and category summary for reference only.')}
+          {text('导入后请逐组选择产品分类，并填写原厂折扣率。折扣率重置为 1（不打折），仅作记录。',
+            'Choose a category for each group and enter the vendor discount rates. Rates reset to 1 (no discount) and are for reference only.')}
           {preview.groupCount > 1 && text('无需展开物料，选好后自动定位到下一组。',
             ' Focus moves to the next uncategorized group without expanding the items.')}
         </Text>
-        <Text size="sm">{text('默认使用分项折扣报价，可按目标毛利率测算报价单价或直接手填，也可切换为分项总价报价或总价报价。',
-          'In the default discount mode, calculate quote unit prices from a target margin or enter them manually. You can also quote by category subtotal or project total.')}</Text>
+        <Text size="sm">{text('默认按销售单价计价，支持手填或按目标毛利率测算。也可改按分类总价或整单总价计价。',
+          'Enter sales prices or calculate them from a target margin. You can also price by category total or quote total.')}</Text>
       </Stack>}
       {replacing && <Alert color="orange">{text('确认后将替换当前全部明细，包括未保存的修改。',
         'Confirming replaces all current items, including unsaved changes.')}</Alert>}

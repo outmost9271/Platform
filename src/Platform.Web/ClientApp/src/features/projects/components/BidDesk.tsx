@@ -46,13 +46,12 @@ export default function BidDesk({
   const text = useBilingualText()
   const statuses = useQuoteLabels()
   const { quote, active, canEdit, canCreate, canCopy, canWithdraw, canSubmit, decisionStep, missing } = selectBid(project, meta, quoteId)
-  const editing = canEdit
   const [conflict, setConflict] = useState<Conflict | null>(null)
   const preview = useBidChain(canEdit, meta)
   const [changes, setChanges] = useState<BidDraft | null>(null)
   const [attempted, setAttempted] = useState(false)
   const [importing, setImporting] = useState(false)
-  const [importVersion, setImportVersion] = useState(0)
+  const [sheetKey, setSheetKey] = useState(0)
   const [opinion, setOpinion] = useState('')
   const [failure, setFailure] = useState<string | null>(null)
   const [busy, setBusy] = useState<Command | 'reload' | null>(null)
@@ -66,9 +65,9 @@ export default function BidDesk({
     if (quoteId !== null) window.scrollTo({ top: 0, behavior: 'instant' })
   }, [quoteId])
   const original = quote ? draftFromSheet(quote) : null
-  const draft = editing ? changes ?? original : original
+  const draft = canEdit ? changes ?? original : original
   const report = draft ? validateSheet(draft, text) : null
-  const hasDraftChanges = editing && changes !== null
+  const hasDraftChanges = canEdit && changes !== null
   const dirty = hasDraftChanges || opinion !== ''
   const locked = dirty || importing || Boolean(busy || conflict || confirm)
   const { confirmLeave, commit } = useWorkspaceGuard(dirty, importing || Boolean(busy))
@@ -149,14 +148,14 @@ export default function BidDesk({
   }
 
   function ask(command: Confirmation) {
-    if (command === 'submit' && editing && !validateInput()) return
+    if (command === 'submit' && (!canSubmit || !validateInput())) return
     setConfirm({ command, approvalVersion: preview.version })
   }
 
   async function run(command: Command) {
     if (inFlight.current || conflict) return
     if ((command === 'create' && !canCreate) || (command === 'copy' && (!canCopy || dirty))) return
-    if (command === 'save' && (!editing || !validateInput())) return
+    if (command === 'save' && (!canEdit || !validateInput())) return
     if (command === 'submit' && (!canSubmit || !preview.ready || preview.version !== confirm?.approvalVersion)) return
     if ((command === 'delete' && !canEdit) || (command === 'withdraw' && !canWithdraw)) return
     const baseVersion = inputVersion.current ?? project.version
@@ -199,30 +198,25 @@ export default function BidDesk({
         return
       }
       if (command === 'save' || command === 'submit') {
-        if (command === 'save' || hasDraftChanges) {
-          if (!report?.input) return
-          const saved = await write(path, report.input, 'put')
-          const savedQuote = saved.content.quotes.find((item) => item.id === quote.id)
-          if (savedQuote?.status !== 'draft') throw new Error('Invalid draft')
-          version = saved.version
-          resetInput()
-          onChange(saved)
-          if (command === 'save') {
-            success(text('报价已保存', 'Quote saved'))
-            return
-          }
-          // Do not silently submit after a settings refresh or a change in the confirmed amount.
-          if (approvalVersion.current !== preview.version || savedQuote.total !== report.total || savedQuote.costTotal !== report.costTotal ||
-            !selectBid(saved, meta, quote.id).canSubmit) {
-            setFailure(text('报价已保存。请核对报价和审批链后重新提交。', 'Quote saved. Check the quote and reviewers before submitting again.'))
-            return
-          }
+        if (!report?.input) return
+        const saved = await write(path, report.input, 'put')
+        const savedQuote = saved.content.quotes.find((item) => item.id === quote.id)
+        if (savedQuote?.status !== 'draft') throw new Error('Invalid draft')
+        version = saved.version
+        resetInput()
+        onChange(saved)
+        if (command === 'save') {
+          success(text('报价已保存', 'Quote saved'))
+          return
+        }
+        // Do not silently submit after a settings refresh or a change in the confirmed amount.
+        if (approvalVersion.current !== preview.version || savedQuote.total !== report.total || savedQuote.costTotal !== report.costTotal ||
+          !selectBid(saved, meta, quote.id).canSubmit) {
+          setFailure(text('报价已保存。请核对报价和审批链后重新提交。', 'Quote saved. Check the quote and reviewers before submitting again.'))
+          return
         }
         const submitted = await write(`${path}/submit`, { approvalVersion: preview.version })
-        commit(() => {
-          resetInput()
-          onChange(submitted)
-        })
+        commit(() => onChange(submitted))
         success(text('报价已提交审批', 'Quote submitted for approval'))
         return
       }
@@ -236,13 +230,10 @@ export default function BidDesk({
       success(text('审批决定已记录', 'Decision recorded'))
     } catch (error) {
       const saved = command === 'submit' && version !== baseVersion
-      if (command === 'submit' && (saved || !hasDraftChanges) && isApprovalSettingsChanged(error)) {
+      if (saved && isApprovalSettingsChanged(error)) {
         preview.chain.retry()
-        setFailure(saved
-          ? text('报价已保存，审批路线已更新。请核对最新审批预览后重新提交。',
-            'Quote saved. The approval route changed. Check the latest preview and submit again.')
-          : text('审批路线已更新。请核对最新审批预览后重新提交。',
-            'The approval route changed. Check the latest preview and submit again.'))
+        setFailure(text('报价已保存，审批路线已更新。请核对最新审批预览后重新提交。',
+          'Quote saved. The approval route changed. Check the latest preview and submit again.'))
       } else if (isConflictError(error)) {
         setConflict({ version, saved, reloadFailed: false })
       } else {
@@ -271,7 +262,6 @@ export default function BidDesk({
   }
 
   const hint = guidance()
-  const showSubmit = canSubmit && Boolean(quote)
   const submitLabel = text('提交审批', 'Submit for approval')
   const saveLabel = text('保存报价', 'Save quote')
   const create = canCreate && <Button type="button" h="var(--app-toolbar-field-size)"
@@ -322,9 +312,9 @@ export default function BidDesk({
               {dirty && <Badge size="lg" color="orange">{text('未保存', 'Unsaved')}</Badge>}
               {quote && <QuoteShortcuts />}
             </WorkspaceToolbar>
-            {quote && draft && report ? <BidSheet key={importVersion} project={project} quote={quote} draft={draft} report={report}
-              attempted={attempted} change={editing ? updateDraft : undefined}
-              onImport={editing && !conflict ? () => setImporting(true) : undefined} />
+            {quote && draft && report ? <BidSheet key={sheetKey} project={project} quote={quote} draft={draft} report={report}
+              attempted={attempted} change={canEdit ? updateDraft : undefined}
+              onImport={canEdit && !conflict ? () => setImporting(true) : undefined} />
               : <Empty appearance="panel" title={text('未找到指定报价单', 'Quote not found')} />}
           </Stack>
           {hint && <Group gap={8} className={styles.hint} wrap="nowrap">
@@ -337,7 +327,7 @@ export default function BidDesk({
               decide: (approve) => { void run(approve ? 'approve' : 'reject') },
               pending: busy === 'approve' || busy === 'reject' ? busy : null,
             } : undefined} />}
-          {editing && <Group className={styles.commands} justify="space-between" wrap="wrap" gap="sm">
+          {canEdit && <Group className={styles.commands} justify="space-between" wrap="wrap" gap="sm">
             {draft && report && <Group gap="lg" className={styles.totals}>
               <div><Text size="xs" c="dimmed">{text('采购成本', 'Purchase cost')}</Text>
                 <strong>{report.costTotal === null ? '—' : formatMoney(report.costTotal)}</strong></div>
@@ -350,21 +340,21 @@ export default function BidDesk({
             </Group>}
             <Group gap="xs" ms="auto">
               {hasDraftChanges && <Button type="button" variant="default" disabled={Boolean(conflict)}
-                onClick={() => confirmLeave(() => { resetInput(); setImportVersion(value => value + 1) })}>{text('放弃修改', 'Discard changes')}</Button>}
-              <Button type="button" variant={showSubmit ? 'default' : 'filled'}
+                onClick={() => confirmLeave(() => { resetInput(); setSheetKey(value => value + 1) })}>{text('撤销更改', 'Discard changes')}</Button>}
+              <Button type="button"
                 leftSection={<Icon path={mdiContentSaveOutline} size={0.85} aria-hidden />}
                 disabled={Boolean(conflict)} loading={busy === 'save'}
                 onClick={() => { void run('save') }}>{saveLabel}</Button>
-              {showSubmit && <Button type="button" aria-haspopup="dialog" onClick={() => ask('submit')}
+              {canSubmit && <Button type="button" variant="default" aria-haspopup="dialog" onClick={() => ask('submit')}
                 loading={busy === 'submit'} disabled={!preview.ready || Boolean(conflict)}>{submitLabel}</Button>}
             </Group>
           </Group>}
         </>}
       </Stack>
-      {importing && editing && quote && draft && <ImportQuote replacing={dirty || quote.lines.length > 0} onClose={() => setImporting(false)}
+      {importing && canEdit && quote && draft && <ImportQuote replacing={dirty || quote.lines.length > 0} onClose={() => setImporting(false)}
         onImport={lines => {
           updateDraft({ ...draft, lines, pricing: defaultPricing() })
-          setImportVersion(value => value + 1)
+          setSheetKey(value => value + 1)
           setAttempted(false)
           setFailure(null)
           setImporting(false)

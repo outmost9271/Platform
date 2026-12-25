@@ -214,7 +214,6 @@ public sealed record ProjectQuoteLine(
     [property: JsonRequired] decimal Quantity,
     [property: JsonRequired] string Unit,
     [property: JsonRequired] decimal CostPrice,
-    [property: JsonRequired] decimal ListPrice,
     [property: JsonRequired] decimal UnitPrice,
     [property: JsonRequired] decimal Amount,
     [property: JsonRequired] string TaxRate,

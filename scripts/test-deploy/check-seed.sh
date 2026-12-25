@@ -62,7 +62,7 @@ seed
     AND "Start" <= (now() AT TIME ZONE $$Asia/Shanghai$$)::date
     AND "ReviewedAt" IS NULL AND "ReviewJson" IS NULL AND "Revisions"::jsonb = $$[]$$::jsonb)
     FROM "MarketingPlans"') == t ]]
-# Check vendor list prices independently of sales; allocate sales by rounded purchase amounts, never downstream amounts.
+# Validate recorded discounts separately; allocate sales by rounded purchase amounts only.
 [[ $(sql 'WITH quotes AS (
     SELECT q, q->$$pricing$$ AS pricing, jsonb_array_length(q->$$partners$$) AS partners
     FROM "SalesProjects" p, jsonb_array_elements(p."Content"::jsonb->$$quotes$$) AS q
@@ -95,7 +95,7 @@ seed
     FROM prices CROSS JOIN LATERAL (
         WITH materials AS (
             SELECT l, n, l->>$$category$$ AS category, (l->>$$quantity$$)::numeric AS qty,
-                (l->>$$listPrice$$)::numeric AS original, (l->>$$costPrice$$)::numeric AS purchase,
+                (l->>$$costPrice$$)::numeric AS purchase,
                 (l->>$$unitPrice$$)::numeric AS price, (l->>$$amount$$)::numeric AS amount
             FROM jsonb_array_elements(q->$$lines$$) WITH ORDINALITY AS t(l, n)
         ), weights AS (
@@ -114,10 +114,10 @@ seed
             min(rate) FILTER (WHERE purchase > 0) AS min_rate, max(rate) FILTER (WHERE purchase > 0) AS max_rate,
             bool_and((category IN ($$gateway$$, $$cloud$$, $$service$$) AND qty > 0 AND qty <= 1000000 AND qty = round(qty, 3)
                 AND purchase BETWEEN 0 AND 100000000 AND purchase = round(purchase, 2)
-                AND original = round(purchase / nullif(rate, 0), 2)
+                AND NOT (l ? $$listPrice$$)
                 AND price BETWEEN 0 AND 100000000 AND price = round(price, 2) AND amount >= 0 AND length(l->>$$product$$) > 0
                 AND l ?& ARRAY[$$groupKey$$, $$name$$, $$specification$$, $$unit$$, $$taxRate$$, $$remark$$]
-                AND jsonb_typeof(l->$$costPrice$$) = $$number$$ AND jsonb_typeof(l->$$listPrice$$) = $$number$$
+                AND jsonb_typeof(l->$$costPrice$$) = $$number$$
                 AND jsonb_typeof(l->$$amount$$) = $$number$$ AND jsonb_typeof(l->$$unitPrice$$) = $$number$$
                 AND CASE WHEN mode = $$discount$$ THEN amount = round(qty * price, 2)
                     ELSE price = round(amount / qty, 2) AND amount * 100 = CASE WHEN weight = 0 THEN 0

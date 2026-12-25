@@ -97,21 +97,21 @@ function pricing(row: number, count: string, unit: string, price: string, subtot
   const cents = scaled(price, 2)
   const amount = scaled(subtotal, 2)
   if (cents === null || cents > 10_000_000_000n) throw rowError(row, text,
-    '原厂单价须为 0 至 1 亿元，最多 2 位小数。', 'Enter a vendor unit price from 0 to 100,000,000 with at most two decimal places.')
+    '采购单价须为 0 至 1 亿元，最多 2 位小数。', 'Enter a purchase price from 0 to 100,000,000 with at most two decimal places.')
   if (amount === null) throw rowError(row, text, '采购小计须为非负数，最多 2 位小数。', 'Enter a non-negative purchase subtotal with at most two decimal places.')
   const inferred = !count && !unit
   let milli = scaled(count, 3)
   if (inferred) {
     // Some billed services have B:E merged. The subtotal can represent more than one item.
     if (!cents || !amount || amount * 1000n % cents !== 0n) throw rowError(row, text,
-      '无法用采购小计和原厂单价准确推算数量，请补齐数量和单位。', 'Cannot infer the exact quantity. Fill in the quantity and unit.')
+      '无法用采购小计和采购单价准确推算数量，请补齐数量和单位。', 'Cannot infer the exact quantity. Fill in the quantity and unit.')
     milli = amount * 1000n / cents
   }
   if (!milli || milli > 1_000_000_000n) throw rowError(row, text,
     '数量须大于 0 且不超过 100 万，最多 3 位小数。', 'Enter a positive quantity up to 1,000,000 with at most three decimal places.')
   if (!inferred && (!unit || unit.length > 20)) throw rowError(row, text, '单位须为 1 至 20 字。', 'Enter a unit of 1 to 20 characters.')
   if ((milli * cents + 500n) / 1000n !== amount) throw rowError(row, text,
-    '采购小计与数量乘以原厂单价后四舍五入到分的金额不符。', 'The purchase subtotal must match quantity × vendor unit price rounded to cents.')
+    '采购小计与数量乘以采购单价后四舍五入到分的金额不符。', 'The purchase subtotal must match quantity × purchase price rounded to cents.')
   return { quantity: String(Number(milli) / 1000), unit: inferred ? '项' : unit, costPrice: (Number(cents) / 100).toFixed(2), amount, inferred }
 }
 

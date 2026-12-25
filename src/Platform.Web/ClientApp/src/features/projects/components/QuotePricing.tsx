@@ -28,7 +28,7 @@ function MarginCalculator({ category, draft, change }: {
   const [error, setError] = useState('')
   const field = useRef<HTMLInputElement>(null)
   const label = categoryLabel(category, text)
-  const action = draft.pricing.mode === 'discount' ? text('计算报价', 'Set prices') : text('计算分项', 'Set subtotal')
+  const action = draft.pricing.mode === 'discount' ? text('计算报价', 'Set prices') : text('计算总价', 'Set subtotal')
   function calculate() {
     try {
       change(priceByMargin(draft, category, target, text))
@@ -55,12 +55,12 @@ export function QuotePricing({ draft, report, attempted, change }: PricingProps)
   const text = useBilingualText()
   const { mode, rates } = draft.pricing
   const labels: Record<PricingMode, string> = {
-    discount: text('分项折扣报价', 'By item'), categoryTotal: text('分项总价报价', 'By category'), total: text('总价报价', 'Project total'),
+    discount: text('按销售单价', 'Unit price'), categoryTotal: text('按分类总价', 'Category total'), total: text('按整单总价', 'Quote total'),
   }
   const canCalculate = Boolean(change && mode !== 'total')
   const columns = {
     cost: text('采购成本', 'Purchase cost'),
-    sale: text('分项报价', 'Category quote'),
+    sale: text('分类报价', 'Category quote'),
     profit: text('毛利金额', 'Gross profit'),
     margin: text('毛利率', 'Gross margin'),
     target: text('目标毛利率测算', 'Target margin'),
@@ -85,8 +85,8 @@ export function QuotePricing({ draft, report, attempted, change }: PricingProps)
     </Group>
     {mode === 'total' && change && <div className={styles.totalBar}>
       <Group gap="xs" wrap="nowrap" align="flex-start">
-        <Text size="sm" pt={7} fw={600}>{text('项目含税总价', 'Project total incl. tax')}</Text>
-        <div className={styles.projectPrice}>{amountInput('total', text('项目总价', 'Project total'))}</div>
+        <Text size="sm" pt={7} fw={600}>{text('整单含税总价', 'Quote total incl. tax')}</Text>
+        <div className={styles.projectPrice}>{amountInput('total', text('整单含税总价', 'Quote total incl. tax'))}</div>
       </Group>
       <Text size="xs" c="dimmed" pt={9}>
         {text('按全部物料的采购成本比例自动分摊至明细；单价舍入至分，合计以分摊小计为准。',
@@ -130,16 +130,16 @@ export function QuotePricing({ draft, report, attempted, change }: PricingProps)
       </BusinessTable>
     </div>
     {change && mode !== 'total' && <Text id="margin-guide" size="xs" c="dimmed">{mode === 'discount'
-      ? text('可按目标毛利率测算本类报价单价（采购单价 ÷（1 − 目标毛利率）），也可在产品明细中直接手填报价单价。',
+      ? text('销售单价可在产品明细中手填，也可按采购单价 ÷（1 − 目标毛利率）计算。',
         'Calculate unit prices from target margin (purchase price ÷ (1 − target margin)), or enter quote unit prices directly in Product items.')
-      : text('各类分项报价按本类采购成本比例分摊至明细；计算分项仅更新本类，合计以分摊小计为准。',
+      : text('分类报价按本类采购成本比例分摊至明细。测算只更新当前分类，合计以销售小计为准。',
         'Each category quote is allocated across its items by purchase cost. Margin calculation updates one category at a time.')}
     </Text>}
     <div className={styles.vendorRates} role="group" aria-label={text('原厂折扣率', 'Vendor discount rate')}>
       <Group justify="space-between" gap="xs" wrap="wrap">
         <Text size="sm" fw={600}>{text('原厂折扣率', 'Vendor discount rate')}</Text>
         <Text id="vendor-guide" size="xs" c="dimmed">
-          {text('按三类填 0.001 至 1（最多三位小数，1 表示不打折），仅作记录，不参与采购成本或报价计算。',
+          {text('仅作记录，不参与计价。填写 0.001 至 1，最多三位小数，1 表示不打折。',
             'Enter 0.001–1 (up to three decimals; 1 means no discount) per category. Recorded for reference only; not used in calculations.')}
         </Text>
       </Group>
@@ -147,7 +147,7 @@ export function QuotePricing({ draft, report, attempted, change }: PricingProps)
         {categories.map(category => {
           const label = categoryLabel(category, text)
           const error = report.rateErrors[category]
-          return <TextInput key={category} label={label}
+          return <TextInput key={category} label={label} required
             aria-label={label + text('原厂折扣率', ' vendor discount rate')}
             placeholder="0.001–1" inputMode="decimal" error={error} aria-describedby="vendor-guide"
             data-bid-invalid={error ? '' : undefined}

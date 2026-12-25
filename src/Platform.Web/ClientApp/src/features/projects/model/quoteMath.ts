@@ -60,14 +60,6 @@ export function saleByMargin(cost: number, margin: number) {
   return cents > 100_000_000_000_000n ? null : Number(cents) / 100
 }
 
-/** Recover the vendor's pre-discount unit price from the actual purchase price and a 0.001–1 factor. */
-export function vendorListPrice(costPrice: number, factor: number) {
-  const divisor = toScaledBigInt(factor, 3)
-  if (divisor < 1n || divisor > 1000n) return null
-  const cents = (toScaledBigInt(costPrice, 2) * 1000n + divisor / 2n) / divisor
-  return Number(cents) / 100
-}
-
 /** Use saved tax-inclusive totals. Round the margin once to the nearest basis point, including losses. */
 export function computeGrossProfit(quoteTotal: number, costTotal: number) {
   const revenue = toScaledBigInt(quoteTotal, 2)

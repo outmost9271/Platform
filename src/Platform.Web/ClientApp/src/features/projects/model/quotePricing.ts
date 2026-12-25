@@ -1,6 +1,6 @@
 import type { PricingMode, QuoteCategory, QuotePricing } from '../api/projectApi'
 import type { BidDraft, BidLine } from './bidDraft'
-import { allocatedUnitPrice, allocateTotal, computeGrossProfit, computeQuoteLineCents, saleByMargin, vendorListPrice } from './quoteMath'
+import { allocatedUnitPrice, allocateTotal, computeGrossProfit, computeQuoteLineCents, saleByMargin } from './quoteMath'
 
 type Text = (zh: string, en: string) => string
 export const categories: readonly QuoteCategory[] = ['gateway', 'cloud', 'service']
@@ -33,15 +33,13 @@ export function price(value: string) {
 
 interface Material {
   quantity: number | null
-  list: number | null
   cost: bigint | null
-  original: bigint | null
   sale: bigint | null
   unitPrice: number | null
   category: BidLine['category']
 }
 
-function sum(rows: Material[], field: 'sale' | 'cost' | 'original') {
+function sum(rows: Material[], field: 'sale' | 'cost') {
   if (!rows.length) return null
   let cents = 0n
   for (const row of rows) {
@@ -53,9 +51,9 @@ function sum(rows: Material[], field: 'sale' | 'cost' | 'original') {
 }
 
 function summary(rows: Material[]) {
-  const costTotal = sum(rows, 'cost'), listTotal = sum(rows, 'original'), total = sum(rows, 'sale')
+  const costTotal = sum(rows, 'cost'), total = sum(rows, 'sale')
   const profit = total !== null && costTotal !== null ? computeGrossProfit(total, costTotal) : null
-  return { costTotal, listTotal, total, profit, count: rows.length }
+  return { costTotal, total, profit, count: rows.length }
 }
 
 export function calculatePricing(draft: BidDraft, text: Text) {
@@ -73,10 +71,9 @@ export function calculatePricing(draft: BidDraft, text: Text) {
     const quantity = count !== null && count > 0 && count <= 1_000_000 ? count : null
     const buy = price(line.costPrice)
     const category = line.category
-    const list = category && buy !== null && !rateErrors[category] ? vendorListPrice(buy, pricing.rates[category]) : null
     const unitPrice = mode === 'discount' ? price(line.unitPrice) : null
     const subtotal = (value: number | null) => quantity !== null && value !== null ? computeQuoteLineCents(quantity, value) : null
-    return { category, quantity, list, original: subtotal(list), cost: subtotal(buy), sale: subtotal(unitPrice), unitPrice }
+    return { category, quantity, cost: subtotal(buy), sale: subtotal(unitPrice), unitPrice }
   })
   const byCategory = (category: QuoteCategory) => rows.filter(row => row.category === category)
   function distribute(scope: Material[], key: QuoteCategory | 'total') {
@@ -133,12 +130,10 @@ export function switchPricing(draft: BidDraft, report: Summary, mode: PricingMod
 }
 
 export function replaceProducts(draft: BidDraft, lines: BidLine[]): BidDraft {
-  const pricing = { ...draft.pricing, rates: { ...draft.pricing.rates } }
+  const pricing = { ...draft.pricing }
   for (const category of categories) {
-    if (!lines.some(line => line.category === category)) {
-      pricing[category] = '0'
-      if (vendorRate(pricing.rates[category]) === null) pricing.rates[category] = '1'
-    } else if (pricing.mode === 'categoryTotal' && !draft.lines.some(line => line.category === category)) pricing[category] = ''
+    if (!lines.some(line => line.category === category)) pricing[category] = '0'
+    else if (pricing.mode === 'categoryTotal' && !draft.lines.some(line => line.category === category)) pricing[category] = ''
   }
   return { ...draft, pricing, lines }
 }
@@ -151,7 +146,7 @@ export function priceByMargin(draft: BidDraft, category: QuoteCategory, target: 
   if (mode === 'total' || !draft.lines.some(line => line.category === category)) throw Error(text('请先选择有物料的分项', 'Choose a populated category first.'))
   if (mode === 'categoryTotal') {
     const cost = calculatePricing(draft, text).breakdown.find(row => row.category === category)!.costTotal
-    if (cost === null) throw Error(text('请检查本类的原厂单价和数量', 'Check the vendor unit prices and quantities.'))
+    if (cost === null) throw Error(text('请检查本类的采购单价和数量', 'Check the purchase prices and quantities.'))
     const total = saleByMargin(cost, margin)
     if (total === null) throw Error(text('分项总价超过一万亿元', 'Subtotal exceeds one trillion.'))
     return { ...draft, pricing: { ...draft.pricing, [category]: String(total) } }
@@ -159,9 +154,9 @@ export function priceByMargin(draft: BidDraft, category: QuoteCategory, target: 
   const lines = draft.lines.map((line, i) => {
     if (line.category !== category) return line
     const cost = price(line.costPrice)
-    if (cost === null) throw Error(text(`请检查第 ${i + 1} 行原厂单价`, `Check vendor price on line ${i + 1}.`))
+    if (cost === null) throw Error(text(`请检查第 ${i + 1} 行采购单价`, `Check purchase price on line ${i + 1}.`))
     const result = saleByMargin(cost, margin)
-    if (result === null || result > 100_000_000) throw Error(text(`第 ${i + 1} 行我司报价单价超过 1 亿元，请调整毛利率`,
+    if (result === null || result > 100_000_000) throw Error(text(`第 ${i + 1} 行销售单价超过 1 亿元，请调整毛利率`,
       `Sale price exceeds 100 million on line ${i + 1}. Adjust the margin.`))
     return { ...line, unitPrice: String(result) }
   })

@@ -358,7 +358,7 @@ internal static partial class Workbench
                 quote.Pricing = offer.Pricing ?? ProjectQuotePricing.Default;
                 quote.Partners = offer.Partners ?? [];
                 var materials = offer.Materials.Select(m => new ProjectQuoteLine(m.GroupKey, m.Product ?? title, m.Category,
-                    m.Name, m.Specification, m.Quantity, m.Unit, m.CostPrice, 0, m.UnitPrice, 0, m.TaxRate, m.Remark)).ToList();
+                    m.Name, m.Specification, m.Quantity, m.Unit, m.CostPrice, m.UnitPrice, 0, m.TaxRate, m.Remark)).ToList();
                 (quote.Lines, quote.Total, quote.CostTotal) = SalesProjectRules.CalculateQuote(quote.Pricing, quote.Partners, materials);
                 Log(createdAt, "quote", $"新建报价 {quote.Code} 草稿");
                 Log(savedAt, "quote", $"保存报价 {quote.Code}，含税总额 {quote.Total:0.00} 元");

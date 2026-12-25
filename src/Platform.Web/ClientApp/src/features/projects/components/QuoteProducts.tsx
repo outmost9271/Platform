@@ -134,18 +134,20 @@ export function QuoteProducts({ lines, rows, pricingMode, attempted, onChange, o
     </Text>}
     {onChange && lines.length > 0 && <Group gap="xs" wrap="wrap">
       <Text size="sm" c="dimmed">
-        {text('以下金额均为含税价，采购单价为原厂实际采购价。', 'All amounts include tax. Purchase unit price is the actual vendor price to us.')}
+        {text('金额均含税。采购单价填写原厂实际供货价。', 'All amounts include tax. Purchase unit price is the actual vendor price to us.')}
         {manualPrice
-          ? text('报价单价可手填，也可在下方按目标毛利率测算。', ' Enter quote unit prices here or calculate them by target margin below.')
+          ? text('销售单价可手填，也可在下方按目标毛利率测算。', ' Enter quote unit prices here or calculate them by target margin below.')
           : pricingMode === 'categoryTotal'
-            ? text('当前按分项总价分摊报价单价。', ' Quote unit prices are allocated from category totals below.')
-            : text('当前按项目总价分摊报价单价。', ' Quote unit prices are allocated from the project total below.')}
+            ? text('销售单价按分类总价分摊。', ' Quote unit prices are allocated from category totals below.')
+            : text('销售单价按整单总价分摊。', ' Quote unit prices are allocated from the project total below.')}
       </Text>
       {!manualPrice && <Anchor component="button" type="button" size="sm" onClick={jumpToPricing}>
         {text('调整计价', 'Adjust pricing')}
       </Anchor>}
     </Group>}
-    {!lines.length && <Empty appearance="compact" description={text('暂无产品明细，请新增产品或导入合同清单', 'No product items yet. Add a product or import a contract sheet.')} />}
+    {!lines.length && <Empty appearance="compact" description={onChange
+      ? text('暂无产品明细，请新增产品或导入合同清单', 'No product items yet. Add a product or import a contract sheet.')
+      : text('暂无产品明细', 'No product items yet.')} />}
     {groups.map((items, index) => {
       const { groupKey, category } = items[0].line
       // Keep the selectors together for an unclassified batch, without hiding a newly added product.
@@ -184,8 +186,8 @@ function ProductGroup({ items, number, initiallyOpen, lines, manualPrice, attemp
     ['costPrice', text('采购单价', 'Purchase unit price')],
   ] as const
   const costLabel = text('采购小计', 'Purchase subtotal')
-  const unitPriceLabel = text('报价单价', 'Quote unit price')
-  const amountLabel = text('报价小计', 'Quote subtotal')
+  const unitPriceLabel = text('销售单价', 'Sales unit price')
+  const amountLabel = text('销售小计', 'Sales subtotal')
   const canEditPrice = !!onChange && manualPrice
   const requiredMark = onChange && <span aria-hidden className={styles.required}> *</span>
   const extra = [
