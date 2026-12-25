@@ -391,7 +391,7 @@ export function ReportEditor({
               disabled={Boolean(conflict)}
               leftSection={<Icon path={mdiCheck} size={0.82} aria-hidden />}
             >
-              {text('提交日报', 'Submit report')}
+              {text('确认提交', 'Confirm submission')}
             </Button>
           )}
         </div>

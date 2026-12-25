@@ -7,13 +7,11 @@ import {
   canAutoSaveDraft,
   draftFromReport,
   editDeadlineDate,
-  findLatestSubmitted,
   findLatestSubmittedBefore,
   hasFieldErrors,
   isDraftDirty,
   isValidBusinessDate,
   resolveReportRoute,
-  sortDaysDescending,
   upsertDayEntry,
   validateDraftFields,
 } from './dailyReportModel'
@@ -48,6 +46,7 @@ describe('daily report model', () => {
     const today = '2026-12-24'
 
     expect(resolveReportRoute(new URLSearchParams(), today)).toEqual({
+      mode: 'submit',
       date: today,
       userId: undefined,
       invalidDate: false,
@@ -55,6 +54,7 @@ describe('daily report model', () => {
     })
 
     expect(resolveReportRoute(new URLSearchParams(`date=2026-12-20&userId=${otherId}`), today)).toEqual({
+      mode: 'view',
       date: '2026-12-20',
       userId: otherId,
       invalidDate: false,
@@ -62,21 +62,25 @@ describe('daily report model', () => {
     })
 
     expect(resolveReportRoute(new URLSearchParams('date=2026-12-25&userId=not-a-uuid'), today)).toEqual({
+      mode: 'view',
       date: today,
       userId: undefined,
       invalidDate: true,
       invalidUserId: true,
     })
 
-    const previous = new URLSearchParams(`q=network&date=2026-12-21&userId=${otherId}`)
-    expect(buildReportSearchParams(today, today, selfId, selfId, previous).toString()).toBe('q=network')
-    expect(previous.get('userId')).toBe(otherId)
-    expect(buildReportSearchParams(today, today, selfId, selfId).toString()).toBe('')
-    expect(buildReportSearchParams('2026-12-21', today, selfId, selfId).toString()).toBe('date=2026-12-21')
-    expect(buildReportSearchParams(today, today, otherId, selfId).toString()).toBe(`userId=${otherId}`)
-    expect(buildReportSearchParams('2026-12-21', today, otherId, selfId).toString()).toBe(
-      `date=2026-12-21&userId=${otherId}`,
-    )
+    expect(resolveReportRoute(new URLSearchParams(`mode=submit&userId=${otherId}`), today).mode).toBe('view')
+    const date = '2026-12-21'
+    const previous = new URLSearchParams('q=network')
+    const colleague = buildReportSearchParams(date, today, otherId, selfId, previous, 'view')
+    expect(resolveReportRoute(colleague, today)).toMatchObject({ mode: 'view', date, userId: otherId })
+    const own = buildReportSearchParams(date, today, selfId, selfId, colleague, 'view')
+    expect(own.toString()).toBe(`q=network&date=${date}&mode=view`)
+    expect(resolveReportRoute(own, today)).toMatchObject({ mode: 'view', date, userId: undefined })
+    const writing = buildReportSearchParams(date, today, otherId, selfId, colleague, 'submit')
+    expect(writing.toString()).toBe(`q=network&date=${date}`)
+    expect(colleague.get('userId')).toBe(otherId)
+    expect(buildReportSearchParams(today, today, selfId, selfId, writing, 'submit').toString()).toBe('q=network')
   })
 
   it('tracks draft dirtiness and validates submission rules', () => {
@@ -110,19 +114,20 @@ describe('daily report model', () => {
     expect(validateDraftFields({ otherWork: 'a\0b', review: 'ok', tomorrow: 'ok' }, false, text).otherWork).toBeTruthy()
   })
 
-  it('maintains day status maps and locates latest submitted dates', () => {
+  it('marks drafts only when writing and finds the previous submitted goals', () => {
     const days = [
       { date: '2026-12-20', submitted: true },
       { date: '2026-12-22', submitted: false },
       { date: '2026-12-23', submitted: true },
     ]
-    const statusMap = buildDayStatusMap(days)
+    const statusMap = buildDayStatusMap(days, 'submit')
     expect(statusMap.get('2026-12-20')).toBe('submitted')
     expect(statusMap.get('2026-12-22')).toBe('draft')
     expect(statusMap.get('2026-12-24')).toBeUndefined()
 
-    expect(sortDaysDescending(days).map((d) => d.date)).toEqual(['2026-12-23', '2026-12-22', '2026-12-20'])
-    expect(findLatestSubmitted(days)).toBe('2026-12-23')
+    const published = buildDayStatusMap(days, 'view')
+    expect(published.has('2026-12-22')).toBe(false)
+    expect(published.get('2026-12-23')).toBe('submitted')
     expect(findLatestSubmittedBefore(days, '2026-12-24')).toBe('2026-12-23')
     expect(findLatestSubmittedBefore(days, '2026-12-23')).toBe('2026-12-20')
     expect(findLatestSubmittedBefore(days, '2026-12-20')).toBeNull()
