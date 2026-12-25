@@ -64,7 +64,7 @@ seed
     FROM "MarketingPlans"') == t ]]
 # Validate recorded discounts separately; allocate sales by rounded purchase amounts only.
 [[ $(sql 'WITH quotes AS (
-    SELECT q, q->$$pricing$$ AS pricing, jsonb_array_length(q->$$partners$$) AS partners
+    SELECT p."Name" AS project, q, q->$$pricing$$ AS pricing, jsonb_array_length(q->$$partners$$) AS partners
     FROM "SalesProjects" p, jsonb_array_elements(p."Content"::jsonb->$$quotes$$) AS q
   ), prices AS (
     SELECT *, pricing->>$$mode$$ AS mode, (pricing->>$$gateway$$)::numeric AS gateway,
@@ -74,6 +74,16 @@ seed
         (pricing->$$rates$$->>$$cloud$$)::numeric AS cloud_rate,
         (pricing->$$rates$$->>$$service$$)::numeric AS service_rate FROM quotes
   ) SELECT bool_and((NOT (q ? $$discountRate$$) AND partners BETWEEN 0 AND 4 AND items BETWEEN 1 AND 100
+        AND q->$$winningTier$$ = to_jsonb(partners)
+        AND q->$$companyRoles$$ = CASE WHEN partners = 0 THEN $$[]$$::jsonb ELSE $$["售前支持"]$$::jsonb END
+        AND q->$$partners$$ = CASE
+            WHEN project LIKE $$%互联网出口防火墙更新$$ AND q->>$$code$$ = $$BJ0002$$ THEN
+                $$[{"name":"云桥科技","amount":270000,"roles":["商务推进"]},{"name":"启辰集成","amount":279000,"roles":["实施交付"]}]$$::jsonb
+            WHEN project LIKE $$%办公区高密无线扩容$$ AND q->>$$code$$ = $$BJ0001$$ THEN
+                $$[{"name":"云桥科技","amount":114000,"roles":["过单垫资"]},{"name":"恒安网络","amount":123000,"roles":["实施交付","售后维保"]}]$$::jsonb
+            WHEN project LIKE $$%分支广域网改造$$ AND q->>$$code$$ = $$BJ0001$$ THEN
+                $$[{"name":"启辰集成","amount":196000,"roles":["实施交付"]}]$$::jsonb
+            ELSE $$[]$$::jsonb END
         AND pricing = jsonb_build_object($$mode$$, mode, $$gateway$$, round(gateway, 2), $$cloud$$, round(cloud, 2),
             $$service$$, round(service, 2), $$total$$, round(target, 2), $$rates$$, jsonb_build_object(
                 $$gateway$$, round(gateway_rate, 3), $$cloud$$, round(cloud_rate, 3), $$service$$, round(service_rate, 3)))
@@ -85,6 +95,7 @@ seed
             ELSE false END
         AND valid AND groups = group_specs AND sales > 0 AND sales <= 1000000000000 AND cost <= 1000000000000
         AND sales = (q->>$$total$$)::numeric AND cost = (q->>$$costTotal$$)::numeric) IS TRUE)
+    AND count(*) FILTER (WHERE partners > 0) = 3
     AND count(DISTINCT mode) = 3
     AND bool_or(q->>$$code$$ = $$BJ0001$$ AND q->>$$status$$ = $$draft$$ AND mode = $$discount$$
         AND gateway_rate <> cloud_rate AND cloud_rate <> service_rate AND gateway_rate <> service_rate

@@ -254,7 +254,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     private static JsonElement Quotes(JsonElement p) => p.GetProperty("content").GetProperty("quotes");
     private static string QuotePath(JsonElement project, int index = 0) =>
         $"/api/sales-projects/{project.GetProperty("id").GetGuid()}/quotes/{Quotes(project)[index].GetProperty("id").GetGuid()}";
-    private static SalesQuoteInput QuoteEdit(JsonElement p) => new(Version(p), "含税", ProjectQuotePricing.Default, [],
+    private static SalesQuoteInput QuoteEdit(JsonElement p) => new(Version(p), "含税", ProjectQuotePricing.Default, [], 0, [],
         [new(1, "服务", "service", "修改", "升级", 1, "项", 0, 10, 10, "", "")]);
     private static async Task<JsonElement> DeleteQuote(HttpClient client, string path, JsonElement p)
     {
@@ -288,6 +288,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
             Assert.NotEqual(original.GetProperty("id").GetGuid(), id);
             Assert.NotEqual(original.GetProperty("code").GetString(), code);
             expected.Lines = original.GetProperty("lines").Deserialize<List<ProjectQuoteLine>>(ProjectJson.Options)!;
+            expected.CompanyRoles = original.GetProperty("companyRoles").Deserialize<string[]>()!;
+            expected.WinningTier = original.GetProperty("winningTier").GetInt32();
             expected.Partners = original.GetProperty("partners").Deserialize<List<ProjectQuotePartner>>(ProjectJson.Options)!;
             expected.Pricing = original.GetProperty("pricing").Deserialize<ProjectQuotePricing>(ProjectJson.Options)!;
             expected.Total = original.GetProperty("total").GetDecimal();
@@ -328,7 +330,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         p = await Send(s.Client, $"/api/sales-projects/{id}/quotes", new SalesVersionInput(Version(p)));
         AssertDraft(Quotes(p)[index]);
         return await Send(s.Client, QuotePath(p, index), new SalesQuoteInput(Version(p), "含税报价", new("discount", 0, 0, 0, 0, new(0.5m, 1, 1)),
-            [new("分销商", 27, "备货"), new("集成商", 32, "交付")],
+            ["售前支持"], 2, [new("分销商", 27, ["过单垫资"]), new("集成商", 32, ["实施交付", "售后维保"])],
             [new(1, "设备", "gateway", "产品", "标准", 2, "套", 8, 12.35m, 24.70m, "13%", "含配件")]), true);
     }
 
@@ -1316,7 +1318,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     private static ProjectQuote BoardQuote(decimal total, string status = "approved", decimal cost = 5) => new() {
         Code = "BJ0001", Status = status, Total = total, CostTotal = cost, Pricing = new("discount", 0, 0, 0, 0, new(0.5m, 1, 1)),
         Lines = [new(1, "产品组", "gateway", "报价产品", "", 1, "套", cost, total, total, "13%", "")],
-        Partners = [new("下游渠道", 999, "分销")],
+        CompanyRoles = ["售前支持"], WinningTier = 1, Partners = [new("下游渠道", 999, ["过单垫资"])],
         WithdrawnAt = status == "withdrawn" ? DateTimeOffset.UtcNow : null,
         Steps = status == "draft" ? [] : [new() { Status = "approved" }, new() {
             Status = status is "pending" or "rejected" ? status : "approved", Opinion = "审批意见" }]
@@ -1818,10 +1820,13 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         await ExpectStatus(client, HttpMethod.Put, root + "/cost-sheet", new { version = Version(project) }, HttpStatusCode.NotFound);
         var empty = await Send(client, root + "/quotes", new SalesVersionInput(Version(project)));
         Assert.False(Quotes(empty)[0].TryGetProperty("discountRate", out _));
+        Assert.Empty(Quotes(empty)[0].GetProperty("companyRoles").EnumerateArray());
+        Assert.Equal(0, Quotes(empty)[0].GetProperty("winningTier").GetInt32());
+        Assert.Empty(Quotes(empty)[0].GetProperty("partners").EnumerateArray());
         AssertJson(Quotes(empty)[0].GetProperty("pricing"), new { mode = "discount", gateway = 0, cloud = 0, service = 0, total = 0,
             rates = new { gateway = 1, cloud = 1, service = 1 } });
         var edit = new SalesQuoteInput(Version(empty), new string('注', 4000), new("discount", 0, 0, 0, 0, new(0.4m, 0.001m, 1)),
-            [new("分销商", 20, "供货"), new("集成商", 19, "安装")], [
+            ["售前支持", "商务推进"], 1, [new("分销商", 20, ["过单垫资"]), new("集成商", 19, ["实施交付", "售后维保"])], [
                 new(7, "设备", "gateway", "主机", "标准", 2, "套", 15, 12.35m, 24.70m, "13%", "含配件"),
                 new(7, "设备", "gateway", "许可", "", 0.5m, "年", 0.03m, 0.01m, 0.01m, "13%", ""),
                 new(2, "服务", "service", "交付", "现场", 1, "项", 0, 0, 0, "", "赠送")]);
@@ -1830,7 +1835,12 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var quote = Assert.Single(Quotes(saved).EnumerateArray());
         AssertJson(quote.GetProperty("lines"), edit.Lines);
         Assert.All(quote.GetProperty("lines").EnumerateArray(), line => Assert.False(line.TryGetProperty("listPrice", out _)));
-        AssertJson(quote.GetProperty("partners"), edit.Partners);
+        AssertJson(quote.GetProperty("companyRoles"), edit.CompanyRoles);
+        Assert.Equal(edit.WinningTier, quote.GetProperty("winningTier").GetInt32());
+        AssertJson(quote.GetProperty("partners"), new[] {
+            new { name = "分销商", amount = 20, roles = new[] { "过单垫资" } },
+            new { name = "集成商", amount = 19, roles = new[] { "实施交付", "售后维保" } }
+        });
         Assert.Equal(edit.Note, quote.GetProperty("note").GetString());
         AssertJson(quote.GetProperty("pricing"), edit.Pricing);
         Assert.Equal(24.71m, quote.GetProperty("total").GetDecimal());
@@ -1847,9 +1857,10 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         using var client = sales.Client; using var c1 = first.Client; using var c2 = second.Client;
         var (id, p) = await ReadyDraft(sales, sales);
         var rates = new ProjectQuoteRates(0.5m, 0.001m, 1);
-        var pricing = new SalesQuoteInput(Version(p), "按分项报价", new("categoryTotal", 10, 0, 0, 0, rates), [new("分销商", 15, "备货")], [
-            new(1, "设备", "gateway", "网关", "", 3, "台", 2, 3.33m, 10, "13%", ""),
-            new(2, "云订阅", "cloud", "授权", "", 4, "月", 1, 0, 0, "6%", "")]);
+        var pricing = new SalesQuoteInput(Version(p), "按分项报价", new("categoryTotal", 10, 0, 0, 0, rates),
+            ["售前支持"], 1, [new("分销商", 15, ["过单垫资"])], [
+                new(1, "设备", "gateway", "网关", "", 3, "台", 2, 3.33m, 10, "13%", ""),
+                new(2, "云订阅", "cloud", "授权", "", 4, "月", 1, 0, 0, "6%", "")]);
         await BadRequest(client, QuotePath(p), pricing with { Lines = [pricing.Lines[0], pricing.Lines[1] with { UnitPrice = 0.01m }] }, true);
         p = await Send(client, QuotePath(p), pricing, true);
         var original = Quotes(p)[0];
@@ -1862,7 +1873,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var path = QuotePath(p, 1);
         var gateway = pricing.Lines[0] with { UnitPrice = 2, Amount = 6.01m };
         var cloud = pricing.Lines[1] with { UnitPrice = 1, Amount = 4 };
-        var edit = pricing with { Version = Version(p), Note = "整单报价", Pricing = new("total", 0, 0, 0, 10.01m, rates), Lines = [gateway, cloud] };
+        var edit = pricing with { Version = Version(p), Note = "整单报价", Pricing = new("total", 0, 0, 0, 10.01m, rates),
+            CompanyRoles = ["中标投标"], WinningTier = 0, Partners = [new("分销商", 15, ["过单垫资", "商务推进"])], Lines = [gateway, cloud] };
         var forged = edit with { Lines = [gateway with { Amount = 6 }, cloud with { Amount = 4.01m }] };
         await BadRequest(client, path, forged, true);
         await BadRequest(client, path, edit with { Lines = [gateway with { UnitPrice = 2.01m }, cloud] }, true);
@@ -1881,15 +1893,39 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
             await BadRequest(client, path + "/copy", new SalesVersionInput(Version(p)));
             await BadRequest(client, path + "/submit", submit);
         }
+        content.Quotes[1].Lines = edit.Lines;
+        content.Quotes[1].WinningTier = 2;
+        row.Write(content);
+        await db.SaveChangesAsync(Token);
+        await BadRequest(client, path + "/copy", new SalesVersionInput(Version(p)));
+        await BadRequest(client, path + "/submit", submit);
         p = await Send(client, path, edit with { Version = Version(p) }, true);
         p = await Send(client, path + "/submit", submit with { Version = Version(p) });
         var submitted = Quotes(p)[1];
         Assert.Equal("pending", submitted.GetProperty("status").GetString());
         AssertJson(submitted.GetProperty("pricing"), edit.Pricing);
+        AssertJson(submitted.GetProperty("companyRoles"), edit.CompanyRoles);
+        Assert.Equal(edit.WinningTier, submitted.GetProperty("winningTier").GetInt32());
+        AssertJson(submitted.GetProperty("partners"), edit.Partners);
         AssertJson(submitted.GetProperty("lines"), edit.Lines);
         Assert.Equal(10.01m, submitted.GetProperty("total").GetDecimal());
         Assert.Equal(10m, submitted.GetProperty("costTotal").GetDecimal());
         Assert.True(JsonElement.DeepEquals(original, Quotes(p)[0]));
+
+        // Approval checks the saved chain without recalculating or rewriting the submitted quote.
+        await db.Entry(row).ReloadAsync(Token);
+        var snapshot = row.Content;
+        var pending = row.Read();
+        pending.Quotes[1].Partners[0] = pending.Quotes[1].Partners[0] with { Roles = [] };
+        row.Write(pending);
+        await db.SaveChangesAsync(Token);
+        try {
+            await BadRequest(c1, path + "/decision", new SalesDecisionInput(Version(p), 0, true, "通过"));
+        }
+        finally {
+            row.Content = snapshot;
+            await db.SaveChangesAsync(Token);
+        }
     }
 
     [Fact]
@@ -1900,7 +1936,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var root = $"/api/sales-projects/{id}";
         var initial = await Draft(sales, id, await Detail(sales, id));
         var path = QuotePath(initial);
-        var edit = QuoteEdit(initial) with { Partners = [new("分销商", 12, "供货")] };
+        var edit = QuoteEdit(initial) with { Partners = [new("分销商", 12, ["过单垫资"])] };
         await BadRequest(client, path, new { edit.Version, edit.Note,
             lines = new[] { new { name = "旧报价", specification = "", quantity = 1, unit = "套", unitPrice = 10 } } }, true);
         var body = JsonSerializer.SerializeToNode(edit, JsonSerializerOptions.Web)!.AsObject();
@@ -1916,6 +1952,15 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
             body[field] = 1;
             await BadRequest(client, path, body, true);
             body.Remove(field);
+        }
+        body["winningTier"] = "0";
+        await BadRequest(client, path, body, true);
+        body["winningTier"] = 0;
+        var partner = body["partners"]![0]!.AsObject();
+        foreach (var field in new[] { "contribution", "grossProfit" }) {
+            partner[field] = "旧字段";
+            await BadRequest(client, path, body, true);
+            partner.Remove(field);
         }
         rates["other"] = 1;
         await BadRequest(client, path, body, true);
@@ -1937,6 +1982,12 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         await BadRequest(client, path, edit with { Note = new string('注', 4001) }, true);
         await BadRequest(client, path, edit with { Lines = [null!] }, true);
         await BadRequest(client, path, edit with { Partners = [null!] }, true);
+        await BadRequest(client, path, edit with { CompanyRoles = null! }, true);
+        await BadRequest(client, path, edit with { CompanyRoles = ["商务推进", "商务推进"] }, true);
+        await BadRequest(client, path, edit with { WinningTier = -1 }, true);
+        await BadRequest(client, path, edit with { WinningTier = 2 }, true);
+        foreach (var roles in new string[][] { null!, [], ["供货"], ["实施交付", "实施交付"] })
+            await BadRequest(client, path, edit with { Partners = [edit.Partners[0] with { Roles = roles }] }, true);
         await BadRequest(client, path, edit with { Lines = [] }, true);
         await BadRequest(client, path, edit with { Pricing = null! }, true);
         await BadRequest(client, path, edit with { Pricing = edit.Pricing with { Service = 80 } }, true);
@@ -2008,7 +2059,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var edited = Quotes(p)[1];
         p = await Send(o, root + "/stage", FirstStage(Version(p)), true);
         p = await Send(o, root + "/advance", new SalesVersionInput(Version(p)));
-        p = await Send(a, path, new SalesQuoteInput(Version(p), "单独计费", ProjectQuotePricing.Default, [],
+        p = await Send(a, path, new SalesQuoteInput(Version(p), "单独计费", ProjectQuotePricing.Default, [], 0, [],
             [new(1, "实施", "service", "服务", "现场", 2, "天", 40, 80, 160, "6%", "")]), true);
         Assert.Equal(160m, Quotes(p)[0].GetProperty("total").GetDecimal());
         Assert.True(JsonElement.DeepEquals(edited, Quotes(p)[1]));
@@ -2280,7 +2331,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         p = await Send(c1, QuotePath(p) + "/submit", new SalesQuoteSubmitInput(Version(p), approvalVersion));
         await AssertProcurementBlocked(c1, path, p);
         var inbox = await Read(c2, "/api/sales-projects/approvals");
-        Assert.Contains(inbox.GetProperty("items").EnumerateArray(), x => x.GetProperty("id").GetGuid() == id);
+        var pending = Assert.Single(inbox.GetProperty("items").EnumerateArray(), x => x.GetProperty("id").GetGuid() == id);
+        Assert.True(JsonElement.DeepEquals(Quotes(p)[0], pending.GetProperty("quote")));
         var decide = QuotePath(p) + "/decision";
         await BadRequest(c3, decide, new SalesDecisionInput(Version(p), 0, true, ""));
         await AssertSubmittedReadOnly(c1, QuotePath(p), p, approvalVersion);
@@ -2315,7 +2367,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal("approved", quotes[1].GetProperty("status").GetString());
         Assert.Equal(24.70m, quotes[1].GetProperty("total").GetDecimal());
         Assert.Equal(16m, quotes[1].GetProperty("costTotal").GetDecimal());
-        foreach (var field in new[] { "note", "pricing", "partners", "lines", "total", "costTotal" })
+        foreach (var field in new[] { "note", "pricing", "companyRoles", "winningTier", "partners", "lines", "total", "costTotal" })
             Assert.True(JsonElement.DeepEquals(alternative.GetProperty(field), quotes[1].GetProperty(field)));
         await BadRequest(c1, path + "/complete", new SalesVersionInput(Version(p)));
         p = await Send(c1, path + "/advance", new SalesVersionInput(Version(p)));

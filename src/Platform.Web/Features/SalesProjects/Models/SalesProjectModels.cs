@@ -103,7 +103,9 @@ public sealed record SalesQuoteInput(
     [property: JsonRequired] long Version,
     [Required(AllowEmptyStrings = true), StringLength(4000)] string Note,
     [property: JsonRequired] ProjectQuotePricing Pricing,
-    [Required] List<ProjectQuotePartner> Partners,
+    [property: JsonRequired] string[] CompanyRoles,
+    [property: JsonRequired] int WinningTier,
+    [property: JsonRequired] List<ProjectQuotePartner> Partners,
     [Required] List<ProjectQuoteLine> Lines);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesDecisionInput(long Version, [property: JsonRequired] int Step,

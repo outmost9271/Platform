@@ -15,6 +15,7 @@ internal static class SalesProjectBoard
         SELECT p."Id", doc."followUps" -> 0 IS NOT NULL AS "Followed", doc.quotes -> 0 IS NOT NULL AS "Quoted",
             (SELECT jsonb_agg(jsonb_build_object(
                 'id', q -> 'id', 'code', q -> 'code', 'status', q -> 'status', 'pricing', q -> 'pricing',
+                'companyRoles', q -> 'companyRoles', 'winningTier', q -> 'winningTier', 'partners', q -> 'partners',
                 'total', q -> 'total', 'costTotal', q -> 'costTotal', 'withdrawnAt', q -> 'withdrawnAt',
                 'steps', (SELECT jsonb_agg(jsonb_build_object('status', s -> 'status'))
                           FROM jsonb_path_query(q, '$.steps[*]') AS s)))::text

@@ -87,7 +87,7 @@ internal static partial class Workbench
                     new("安全订阅", "威胁情报与特征库", 2, "套", 18000, 0, 2, "云端安全", "13%", "三年期", Category: "cloud"),
                     new("策略迁移", "切换、验证和回退保障", 1, "项", 14400, 0, 3, "交付服务")],
                     "订阅范围已确认。", "报价与交付安排均符合要求。", Pricing: new("categoryTotal", 208000, 40000, 16000, 0, new(0.72m, 0.6m, 0.9m)),
-                    Partners: [new("云桥科技", 270000, "客户协调与商务签约"), new("启辰集成", 279000, "现场交付与验收")])]);
+                    Partners: [new("云桥科技", 270000, ["商务推进"]), new("启辰集成", 279000, ["实施交付"])])]);
 
         Add(13, 0, 4, 1, "办公区高密无线扩容", 125_000, "培训区同时接入人数增加，现有无线频繁掉线。", "综合布线与设备共十三万元。",
             "分区布点并调整射频功率。", "允许利用现有桥架走线。", "培训区可供三百人同时接入。",
@@ -96,7 +96,8 @@ internal static partial class Workbench
                 new("供电交换机", "24 口万兆上联", 3, "台", 4860, 6233.63m, 1, "无线网络设备", "13%", Category: "gateway"),
                 new("云端接入许可", "按接入点授权一年", 36, "份", 144, 190, 2, "无线云管理", Category: "cloud"),
                 new("无线调优", "含现场勘测和复测", 1, "项", 0, 6750, 3, "交付服务")],
-                Pricing: new("discount", 0, 0, 0, 0, new(0.725m, 0.001m, 1)), Partners: [new("云桥科技", 114000, "区域分销"), new("恒安网络", 123000, "现场布线与验收")]),
+                Pricing: new("discount", 0, 0, 0, 0, new(0.725m, 0.001m, 1)),
+                Partners: [new("云桥科技", 114000, ["过单垫资"]), new("恒安网络", 123000, ["实施交付", "售后维保"])]),
                 new("draft", "保留现有供电交换机，按区域交付。", [new("培训区无线覆盖", "含接入点、授权及调优", 3, "区", 26496, 0, Category: "gateway")],
                     Pricing: new("total", 0, 0, 0, 108100, new(0.8m, 1, 1)))]);
         Add(14, 3, 4, 3, "分支广域网改造", 198_000, "六处分支的单线故障会导致业务停摆。", "链路改造批复二十万元。",
@@ -105,7 +106,7 @@ internal static partial class Workbench
             offers: [new("pending", "运营商线路由客户自备，含三年设备保修。", [
                 new("双链路网关", "千兆加密转发", 6, "台", 19080, 0, 1, "广域网设备", "13%", Category: "gateway"),
                 new("分支割接服务", "策略迁移及回退保障", 6, "站", 4176, 0, 2, "分支实施")], "六处站点的上门费用已核实。",
-                Pricing: new("total", 0, 0, 0, 184100, new(0.725m, 1, 0.9m)), Partners: [new("启辰集成", 196000, "六地交付协调")])]);
+                Pricing: new("total", 0, 0, 0, 184100, new(0.725m, 1, 0.9m)), Partners: [new("启辰集成", 196000, ["实施交付"])])]);
         Add(15, 2, 4, 2, "业务库全闪存储升级", 568_000, "月末批处理时数据库读写排队严重。", "设备更新预算五十八万元。",
             "全闪阵列承接热点数据，旧盘保留归档。", "接受分两批迁移业务库。", "高峰读写平均时延低于两毫秒。",
             offers: [new("pending", "含双路径授权及两次夜间迁移。", [
@@ -357,9 +358,12 @@ internal static partial class Workbench
                 quote.Note = offer.Note;
                 quote.Pricing = offer.Pricing ?? ProjectQuotePricing.Default;
                 quote.Partners = offer.Partners ?? [];
+                quote.CompanyRoles = quote.Partners.Count == 0 ? [] : ["售前支持"];
+                quote.WinningTier = quote.Partners.Count;
+                if (SalesProjectRules.ContractChainError(quote) is { } error) throw new InvalidOperationException($"{project.Name}：{error}");
                 var materials = offer.Materials.Select(m => new ProjectQuoteLine(m.GroupKey, m.Product ?? title, m.Category,
                     m.Name, m.Specification, m.Quantity, m.Unit, m.CostPrice, m.UnitPrice, 0, m.TaxRate, m.Remark)).ToList();
-                (quote.Lines, quote.Total, quote.CostTotal) = SalesProjectRules.CalculateQuote(quote.Pricing, quote.Partners, materials);
+                (quote.Lines, quote.Total, quote.CostTotal) = SalesProjectRules.CalculateQuote(quote.Pricing, materials);
                 Log(createdAt, "quote", $"新建报价 {quote.Code} 草稿");
                 Log(savedAt, "quote", $"保存报价 {quote.Code}，含税总额 {quote.Total:0.00} 元");
                 return quote;

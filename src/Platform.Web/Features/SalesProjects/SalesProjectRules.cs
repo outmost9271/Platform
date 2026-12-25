@@ -226,19 +226,29 @@ public static class SalesProjectRules
         return categories;
     }
 
-    private static void ValidatePartners(IReadOnlyList<ProjectQuotePartner> partners)
+    private static readonly HashSet<string> QuoteRoles = [
+        "实施交付", "过单垫资", "中标投标", "商务推进", "集成总包", "售前支持", "售后维保"
+    ];
+
+    private static bool ValidRoles(string[]? roles) => roles != null && roles.Length <= QuoteRoles.Count &&
+        roles.All(QuoteRoles.Contains) && roles.Distinct().Count() == roles.Length;
+
+    internal static string? ContractChainError(ProjectQuote quote)
     {
-        if (partners is not { Count: <= 4 }) throw new ArgumentException("请提供下游渠道列表，最多 4 家");
+        if (quote.Partners is not { Count: <= 4 } partners) return "请提供下游渠道列表，最多 4 家";
+        if (quote.WinningTier < 0 || quote.WinningTier > partners.Count) return "请选择我司或合同链中的一家下游渠道作为中标方";
+        if (!ValidRoles(quote.CompanyRoles)) return "我司角色须为有效选项且不能重复";
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var partner in partners)
         {
             if (partner is null || string.IsNullOrWhiteSpace(partner.Name) || partner.Name.Length > 200 || !names.Add(partner.Name.Trim()))
-                throw new ArgumentException("下游渠道名称须为 1 至 200 字且不能重复");
+                return "下游渠道名称须为 1 至 200 字且不能重复";
             if (partner.Amount is <= 0 or > MaxTotal || Cents(partner.Amount) != partner.Amount)
-                throw new ArgumentException("下游渠道金额须大于零且不超过一万亿元，最多两位小数");
-            if (string.IsNullOrWhiteSpace(partner.Contribution) || partner.Contribution.Length > 200)
-                throw new ArgumentException("下游渠道贡献须为 1 至 200 字");
+                return "下游渠道金额须大于零且不超过一万亿元，最多两位小数";
+            if (partner.Roles is not { Length: > 0 } || !ValidRoles(partner.Roles))
+                return "每家下游渠道须选择至少一个有效角色且不能重复";
         }
+        return null;
     }
 
     private static void ValidateMaterials(IReadOnlyList<ProjectQuoteLine> lines,
@@ -298,10 +308,9 @@ public static class SalesProjectRules
     }
 
     internal static (List<ProjectQuoteLine> Lines, decimal Total, decimal CostTotal) CalculateQuote(ProjectQuotePricing pricing,
-        IReadOnlyList<ProjectQuotePartner> partners, IReadOnlyList<ProjectQuoteLine> lines)
+        IReadOnlyList<ProjectQuoteLine> lines)
     {
         var categories = ValidatePricing(pricing);
-        ValidatePartners(partners);
         ValidateMaterials(lines, categories);
         var amounts = new decimal[lines.Count];
         if (pricing.Mode == "total") Allocate(lines, amounts, pricing.Total);
@@ -329,10 +338,9 @@ public static class SalesProjectRules
         return (priced, total, cost);
     }
 
-    internal static (decimal Total, decimal CostTotal) QuoteTotals(ProjectQuotePricing pricing,
-        IReadOnlyList<ProjectQuotePartner> partners, IReadOnlyList<ProjectQuoteLine> lines)
+    internal static (decimal Total, decimal CostTotal) QuoteTotals(ProjectQuotePricing pricing, IReadOnlyList<ProjectQuoteLine> lines)
     {
-        var calculated = CalculateQuote(pricing, partners, lines);
+        var calculated = CalculateQuote(pricing, lines);
         if (!calculated.Lines.SequenceEqual(lines)) throw new ArgumentException("销售单价或销售小计与计价结果不符");
         return (calculated.Total, calculated.CostTotal);
     }

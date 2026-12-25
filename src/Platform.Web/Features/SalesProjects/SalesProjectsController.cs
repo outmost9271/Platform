@@ -492,6 +492,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         Change(id, version, token, (_, content, actor) => {
             var source = sourceId == null ? null : content.Quotes.Find(q => q.Id == sourceId);
             if (sourceId != null && source == null) return Task.FromResult<string?>("未找到指定报价单");
+            if (source != null && SalesProjectRules.ContractChainError(source) is { } chainError) return Task.FromResult<string?>(chainError);
             var draft = content.CreateQuote(source);
             if (draft.Lines.Count > 0 && RecalculateQuote(draft) is { } error) return Task.FromResult<string?>(error);
             Audit(content, actor, "quote", $"新建报价单 {draft.Code}");
@@ -510,7 +511,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
 
     private static string? RecalculateQuote(ProjectQuote quote)
     {
-        try { (quote.Total, quote.CostTotal) = SalesProjectRules.QuoteTotals(quote.Pricing, quote.Partners, quote.Lines); }
+        try { (quote.Total, quote.CostTotal) = SalesProjectRules.QuoteTotals(quote.Pricing, quote.Lines); }
         catch (ArgumentException e) { return e.Message; }
         return null;
     }
@@ -521,9 +522,11 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         if (quote is not { Status: "draft", SubmittedAt: null }) return Task.FromResult<string?>("仅可编辑未提交的报价单");
         quote.Note = input.Note;
         quote.Pricing = input.Pricing;
+        quote.CompanyRoles = input.CompanyRoles;
+        quote.WinningTier = input.WinningTier;
         quote.Partners = input.Partners;
         quote.Lines = input.Lines;
-        if (RecalculateQuote(quote) is { } error) return Task.FromResult<string?>(error);
+        if ((SalesProjectRules.ContractChainError(quote) ?? RecalculateQuote(quote)) is { } error) return Task.FromResult<string?>(error);
         Audit(content, actor, "quote", $"保存报价单 {quote.Code}，含税总额 {quote.Total:0.00} 元");
         return Task.FromResult<string?>(null);
     });
@@ -545,7 +548,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         if (input.ApprovalVersion != config.Version)
             return BadRequest(new { code = "approval_settings_changed", message = "审批设置已更新，请刷新并核对审批路线后重新提交" });
 
-        if (RecalculateQuote(quote) is { } error) return BadRequest(Error(error));
+        if ((SalesProjectRules.ContractChainError(quote) ?? RecalculateQuote(quote)) is { } error) return BadRequest(Error(error));
         var route = config.Read().RouteFor(actor.Id);
         if (route?.Steps is not { Count: >= 2 and <= 10 } steps) return BadRequest(Error("请先由管理员配置有效的报价审批路线"));
         var users = await ActiveApprovalUsers([.. steps.Select(s => s.UserId)]).ToDictionaryAsync(u => u.Id, token);
@@ -594,6 +597,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         if (q?.Status != "pending" || q.SubmittedBy == actor.Id) return Task.FromResult<string?>("该报价单不可审批");
         var index = q.Steps.FindIndex(s => s.Status == "pending");
         if (index < 0 || index != input.Step || q.Steps[index].UserId != actor.Id) return Task.FromResult<string?>("仅当前级指定审批人可处理");
+        if (SalesProjectRules.ContractChainError(q) is { } error) return Task.FromResult<string?>(error);
         if (!input.Approve && string.IsNullOrWhiteSpace(input.Opinion)) return Task.FromResult<string?>("驳回时请说明修改要求");
         var step = q.Steps[index]; step.Status = input.Approve ? "approved" : "rejected"; step.Opinion = input.Opinion?.Trim() ?? ""; step.DecidedAt = DateTimeOffset.UtcNow;
         if (!input.Approve) {

@@ -124,11 +124,18 @@ public sealed class ProjectContent
     // A display number is never reused after deletion. Decisions and links use the immutable ID.
     public ProjectQuote CreateQuote(ProjectQuote? source = null)
     {
-        var draft = new ProjectQuote {
-            Code = $"BJ{NextQuoteNumber++:D4}", Note = source?.Note ?? "",
-            Pricing = source is null ? ProjectQuotePricing.Default : source.Pricing, Partners = source?.Partners.ToList() ?? [],
-            Lines = source?.Lines.ToList() ?? [], Total = source?.Total ?? 0, CostTotal = source?.CostTotal ?? 0
-        };
+        var draft = new ProjectQuote { Code = $"BJ{NextQuoteNumber++:D4}" };
+        if (source != null)
+        {
+            draft.Note = source.Note;
+            draft.Pricing = source.Pricing;
+            draft.CompanyRoles = [.. source.CompanyRoles];
+            draft.WinningTier = source.WinningTier;
+            draft.Partners = [.. source.Partners.Select(p => p with { Roles = [.. p.Roles] })];
+            draft.Lines = [.. source.Lines];
+            draft.Total = source.Total;
+            draft.CostTotal = source.CostTotal;
+        }
         Quotes.Add(draft);
         return draft;
     }
@@ -157,7 +164,9 @@ public sealed class ProjectQuote
     public string Status { get; set; } = "draft";
     public string Note { get; set; } = "";
     [JsonRequired] public ProjectQuotePricing Pricing { get; set; } = ProjectQuotePricing.Default;
-    public List<ProjectQuotePartner> Partners { get; set; } = [];
+    [JsonRequired] public string[] CompanyRoles { get; set; } = [];
+    [JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] public int WinningTier { get; set; }
+    [JsonRequired] public List<ProjectQuotePartner> Partners { get; set; } = [];
     public List<ProjectQuoteLine> Lines { get; set; } = [];
     public decimal Total { get; set; }
     [JsonRequired] public decimal CostTotal { get; set; }
@@ -202,7 +211,7 @@ public sealed record ProjectQuotePricing(
 public sealed record ProjectQuotePartner(
     [property: JsonRequired] string Name,
     [property: JsonRequired] decimal Amount,
-    [property: JsonRequired] string Contribution);
+    [property: JsonRequired] string[] Roles);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow), JsonNumberHandling(JsonNumberHandling.Strict)]
 public sealed record ProjectQuoteLine(
