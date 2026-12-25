@@ -8,6 +8,7 @@ public sealed class SalesProjectListQuery
     [Range(1, 100000)] public int Page { get; init; } = 1;
     [StringLength(200)] public string? Search { get; init; }
     public bool Mine { get; init; }
+    public bool Starred { get; init; }
     public Guid? CustomerId { get; init; }
     public Guid[] OwnerId { get; init; } = [];
     public string[] ProjectStatus { get; init; } = [];
@@ -28,7 +29,8 @@ public sealed class SalesProjectListQuery
         bool InvalidNumber(string key, bool multiple = false) => query.TryGetValue(key, out var values) &&
             (!multiple && values.Count != 1 || values.Any(v => string.IsNullOrEmpty(v) || !v.All(char.IsAsciiDigit)));
 
-        if (InvalidSingle("mine") || InvalidSingle("page") || query["search"].Count > 1 || Search?.Contains('\0') == true)
+        if (InvalidSingle("mine") || InvalidSingle("starred") || InvalidSingle("page") ||
+            query["search"].Count > 1 || Search?.Contains('\0') == true)
             return "请检查项目筛选条件";
         if (InvalidSingle("dateField") || InvalidSingle("from") || InvalidSingle("to")) return "请选择有效的日期条件";
         if (InvalidSingle("customerId") || CustomerId == Guid.Empty) return "请选择客户";

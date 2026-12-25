@@ -142,16 +142,22 @@ public sealed partial class SalesProjectsTests
             Plan(admin, start, 100, 20), Plan(peer, next, 100.01m, 2),
             new MarketingPlan { UserId = viewer.UserId, Kind = "quarter", Start = next },
             new MarketingPlan { UserId = viewer.UserId, Kind = "month", Start = start, PerformanceGoal = 999, GrossProfitGoal = 1, Version = 1 });
-        db.SalesProjects.AddRange(BoardRow(input, "open"), BoardRow(input, "won", BoardQuote(10.15m)));
+        db.SalesProjects.AddRange(BoardRow(input with { IsImportant = true }, "open"), BoardRow(input, "won", BoardQuote(10.15m)));
         await db.SaveChangesAsync(Token);
 
         var mine = await Forecast(client, "&mine=true");
         Check(mine.GetProperty("current"), 0, 15, -201.5m);
         Check(mine.GetProperty("next"), null, null, null);
         var selected = $"&ownerId={viewer.UserId}&ownerId={peer.UserId}&ownerId={peer.UserId}&ownerId={member.UserId}";
-        var team = await Forecast(client, selected);
+        var team = await Forecast(client, selected + "&starred=false");
         Check(team.GetProperty("current"), 35.75m, 25, 156);
         Check(team.GetProperty("next"), 100.01m, 2, 1000.1m);
+        var starred = await Read(client, path + selected + "&starred=true");
+        Assert.Equal(1, starred.GetProperty("summary").GetProperty("count").GetInt32());
+        Assert.Equal(1, BoardMetrics(starred, "statuses", "committed").GetProperty("count").GetInt32());
+        var current = starred.GetProperty("forecast").GetProperty("current");
+        Check(current, 35.75m, 25, 257.5m);
+        AssertJson(current.GetProperty("predicted"), new { amount = 100, count = 1 });
         Check((await Forecast(client, selected + "&stage=1")).GetProperty("current"), 35.75m, 25, 357.5m);
         Check((await Forecast(client, $"&mine=true&ownerId={peer.UserId}")).GetProperty("current"), null, null, null);
 

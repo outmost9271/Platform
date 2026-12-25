@@ -111,6 +111,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         if (filter.Search?.Trim() is { Length: > 0 } search)
             q = q.Where(p => p.Name.Contains(search) || p.Code.Contains(search) || db.Customers.Any(c => c.Id == p.CustomerId && c.FullName.Contains(search)));
         if (filter.Mine) q = q.Where(p => p.OwnerId == ActorId);
+        if (filter.Starred) q = q.Where(p => p.IsImportant);
         if (filter.OwnerId.Length > 0) q = q.Where(p => filter.OwnerId.Contains(p.OwnerId));
         if (filter.ProjectStatus.Length > 0) q = q.Where(p => filter.ProjectStatus.Contains(p.ProjectStatus));
         if (filter.ProjectType.Length > 0) q = q.Where(p => filter.ProjectType.Contains(p.ProjectType));

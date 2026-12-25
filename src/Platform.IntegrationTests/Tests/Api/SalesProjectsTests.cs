@@ -1321,7 +1321,7 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         var input = (await Input(sales)) with { ExpectedSigningDate = Expected };
         var firstPage = Enumerable.Range(1, 20).Select(_ => ProjectRow(input)).ToArray();
         var last = ProjectRow(input with {
-            OwnerId = other.UserId, ProjectStatus = "highRisk", ProjectType = "renewal",
+            OwnerId = other.UserId, ProjectStatus = "highRisk", ProjectType = "renewal", IsImportant = true,
             OpportunityAmount = 100000, ExpectedSigningDate = Expected.AddDays(1)
         }, 7, "won");
         last.CreatedAt = last.UpdatedAt = new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -1331,7 +1331,7 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         await using (var scope = factory.Services.CreateAsyncScope()) {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             db.SalesProjects.AddRange(firstPage);
-            db.SalesProjects.AddRange(last, ProjectRow(input, 2), ProjectRow(input, 7, "lost"), smallest, largest,
+            db.SalesProjects.AddRange(last, ProjectRow(input with { IsImportant = true }, 2), ProjectRow(input, 7, "lost"), smallest, largest,
                 ProjectRow(input with { ProjectStatus = "committed" }), ProjectRow(input with { ProjectType = "under100k" }),
                 ProjectRow(input with { ExpectedSigningDate = Expected.AddDays(-1) }),
                 ProjectRow(input with { ExpectedSigningDate = Expected.AddDays(2) }));
@@ -1344,11 +1344,15 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
             $"&dateField=expectedSigningDate&from={Expected:yyyy-MM-dd}&to={Expected.AddDays(1):yyyy-MM-dd}&minAmount=50000&maxAmount=100000";
         var first = await Read(client, query);
         Assert.Equal(firstPage.Select(p => p.Id).Order(), OptionIds(first.GetProperty("items")));
-        var second = await Read(client, query + "&page=2");
+        var second = await Read(client, query + "&page=2&starred=false");
         Assert.Equal(21, second.GetProperty("total").GetInt32());
         Assert.Equal(last.Id, Assert.Single(second.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
         Assert.Equal(new[] { 20, 1, 0, 0, 0, 0, 2 }, second.GetProperty("stageCounts").Deserialize<int[]>());
 
+        var starred = await Read(client, query + "&starred=true");
+        Assert.Equal(1, starred.GetProperty("total").GetInt32());
+        Assert.Equal(last.Id, Assert.Single(starred.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
+        Assert.Equal(new[] { 0, 1, 0, 0, 0, 0, 1 }, starred.GetProperty("stageCounts").Deserialize<int[]>());
         var mine = await Read(client, query + "&mine=true");
         Assert.Equal(20, mine.GetProperty("total").GetInt32());
         Assert.Equal(new[] { 20, 1, 0, 0, 0, 0, 1 }, mine.GetProperty("stageCounts").Deserialize<int[]>());
@@ -1576,7 +1580,8 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
             "dateField=unknown", "dateField=", "dateField=updatedAt&from=2024-01-01", "from=&to=",
             "from=2024-01-02&to=2024-01-01", "from=2024-2-01&to=2024-02-29",
             "minAmount=0", "maxAmount=-1", "minAmount=1.5", "maxAmount=10000000000", "minAmount=2&maxAmount=1",
-            "minAmount=", "minAmount=0x10", "maxAmount=1&maxAmount=2", "page=0", "mine=true&mine=false"
+            "minAmount=", "minAmount=0x10", "maxAmount=1&maxAmount=2", "page=0", "mine=true&mine=false",
+            "starred=", "starred=bad", "starred=true&starred=false"
         }) {
             using var response = await client.GetAsync("/api/sales-projects?" + query, Token);
             Assert.True(response.StatusCode == HttpStatusCode.BadRequest, $"{query}: {response.StatusCode}");
