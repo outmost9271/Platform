@@ -222,53 +222,33 @@ test('team-filters', { tag: '@项目阶段按团队统计，筛选和分页在�
   await expect(row).toBeVisible()
 })
 
-test('project-board', { tag: '@列表看板共用筛选，看板不限页，切换毛利口径并按销售回查项目' }, async ({ page }) => {
+test('project-views', { tag: '@旧看板地址显示项目列表，列表与分组看板切换保留筛选' }, async ({ page }) => {
   await setup(page)
-  const metrics = {
-    count: 25, customerCount: 10, opportunityAmount: 3100000, open: 10, openAmount: 900000,
-    won: 9, lost: 6, invalid: 0, winRate: 60, quotedCount: 20, pending: 1, approvedCount: 15, approvedAmount: 1800000,
-    contractCount: 9, contractAmount: 990000, pairedCount: 9, pairedAmount: 990000, costAmount: 792000,
-    grossProfit: 198000, grossMargin: 20, negativeProfitCount: 0,
-    quotePairedCount: 15, quotePairedAmount: 1800000, quoteCostAmount: 1260000, quoteProfit: 540000, quoteMargin: 30,
-    highRisk: 10, highRiskAmount: 900000, overdue: 3, overdueAmount: 240000, unfollowed: 2,
-  }
-  await page.route((url) => url.pathname === `${api}/board`, route => {
-    const query = new URL(route.request().url()).searchParams
-    expect(query.get('projectStatus')).toBe('highRisk')
-    expect(query.has('page')).toBe(false)
-    return route.fulfill({ json: { today: date, summary: metrics, owners: [{ key: ownerId, label: '王晓', metrics }],
-      stages: [], results: [], types: [], months: [], statuses: [] } })
+  const metrics = { count: 1, opportunityAmount: 100, openAmount: 100, contractAmount: 0, highRisk: 0, overdue: 0, unfollowed: 0, pending: 0 }
+  const summaries: URLSearchParams[] = []
+  await page.route(url => url.pathname === `${api}/board`, route => {
+    summaries.push(new URL(route.request().url()).searchParams)
+    return route.fulfill({ json: { today: date, summary: metrics, results: [{ key: 'open', metrics }],
+      months: [], statuses: [{ key: 'sprint', metrics }] } })
   })
-  await page.goto('/projects')
-  await page.getByRole('button', { name: '高风险', exact: true }).click()
-  await page.getByRole('button', { name: '项目看板', exact: true }).click()
-  const board = page.getByRole('region', { name: '项目看板' })
-  await expect(board).toContainText('25 个项目')
-  await expect(board).toContainText('取自 9 张生效报价')
-  const definitions = board.getByRole('button', { name: '统计口径' })
-  await definitions.press('Enter')
-  await expect(page.getByRole('dialog', { name: '统计口径' })).toContainText('单张报价的毛利＝含税报价金额－本单含税成本')
-  await page.keyboard.press('Escape')
-  await expect(definitions).toBeFocused()
-  const summary = board.locator('dl[data-unit]')
-  await board.getByText('元', { exact: true }).click()
-  await expect(summary).toHaveAttribute('data-unit', 'yuan')
-  await expect(summary).toContainText('3,100,000.00')
-  await board.getByText('万元', { exact: true }).click()
-  await expect(summary).toContainText('310.00')
-  const total = board.getByRole('table').locator('tfoot')
-  await expect(total).toContainText('20.00%')
-  await board.getByText('报价毛利', { exact: true }).click()
-  await expect(summary).toContainText('取自 15 张生效报价')
-  await expect(total).toContainText('30.00%')
-  const request = page.waitForRequest(r => {
-    const url = new URL(r.url())
-    return url.pathname === api && url.searchParams.get('ownerId') === ownerId
-  })
-  await board.getByRole('button', { name: '查看王晓的项目' }).click()
-  expect(new URL((await request).url()).searchParams.get('projectStatus')).toBe('highRisk')
-  await expect(page.getByRole('group', { name: '已选条件' })).toContainText('王晓')
-  await expect(page.getByRole('list', { name: '项目列表' })).toBeVisible()
+  await page.goto('/projects?view=board')
+  const list = page.getByRole('list', { name: '项目列表' })
+  const removed = page.getByRole('button', { name: '项目看板', exact: true })
+  await expect(list).toBeVisible()
+  await expect(removed).toHaveCount(0)
+  await expect(page).not.toHaveTitle(/项目看板/)
+  expect(summaries).toHaveLength(0)
+  await page.getByRole('button', { name: /需求识别.*1/ }).click()
+  await page.getByRole('button', { name: '分组看板', exact: true }).click()
+  await expect(page).toHaveURL('/projects?view=grouped')
+  await expect(page.getByRole('region', { name: '冲刺项目' })).toBeVisible()
+  await expect(removed).toHaveCount(0)
+  expect(summaries[0].get('stage')).toBe('1')
+  expect(summaries[0].has('page')).toBe(false)
+  await page.getByRole('button', { name: '项目列表', exact: true }).click()
+  await expect(page).toHaveURL('/projects')
+  await expect(list).toBeVisible()
+  await expect(page.getByRole('button', { name: /需求识别.*1/ })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('grouped-board', { tag: '@分组看板独立翻页，进入详情后恢复展开栏和栏内滚动' }, async ({ page }) => {

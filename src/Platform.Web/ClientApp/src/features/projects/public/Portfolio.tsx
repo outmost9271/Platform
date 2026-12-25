@@ -13,11 +13,10 @@ import { usePagedSearch } from '@Shared/hooks/usePagedSearch'
 import { readPhase } from '@Shared/utils/readPhase'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
-import { PortfolioToolbar, type PortfolioView } from '../components/PortfolioToolbar'
-import { ProjectBoard } from '../components/ProjectBoard'
+import { PortfolioToolbar } from '../components/PortfolioToolbar'
 import { GroupedBoard } from '../components/GroupedBoard'
 import { useProjectLanes, type GroupedPosition } from '../hooks/useProjectLanes'
-import { defaultBoardOptions, type ProjectBoardData } from '../model/projectBoard'
+import type { ProjectBoardData } from '../model/projectBoard'
 import { getStageName, useProjectLabels, useProjectResults, useStageText } from '../model/projectLabels'
 import ProjectEntry from '../components/ProjectEntry'
 import { emptyFilters, projectQuery, selectStage, type ProjectFilters } from '../model/projectFilters'
@@ -31,19 +30,17 @@ import css from './Portfolio.module.css'
 interface PortfolioPosition { search: string; filters: ProjectFilters; grouped?: GroupedPosition }
 const defaults: PortfolioPosition = { search: '', filters: emptyFilters }
 
-function usePortfolio(view: PortfolioView) {
-  const board = view !== 'list'
+function usePortfolio(grouped: boolean) {
   const { initial, detailLink, remember, page, setPage, onPageLoaded } = useListReturn(defaults, projectsPageSize)
   const [filters, setFilters] = useState(initial.filters)
   const search = usePagedSearch(initial.search, setPage)
-  const grouped = view === 'grouped'
   const groups = useProjectLanes({ enabled: grouped && !search.pending, filters, search: search.query }, initial.grouped)
   const position = { filters, search: search.query }
   // Read column offsets at navigation time, not on every render or scroll event.
   const snapshot = () => grouped ? { ...position, grouped: groups.position() } : position
   const link = detailLink(position)
-  const query = projectQuery(board ? null : page, search.query, filters)
-  const key = `${projectsBaseUrl}${board ? '/board' : ''}${query ? `?${query}` : ''}`
+  const query = projectQuery(grouped ? null : page, search.query, filters)
+  const key = `${projectsBaseUrl}${grouped ? '/board' : ''}${query ? `?${query}` : ''}`
   const request = useSWR<ProjectListResponse | ProjectBoardData>(search.pending ? null : key, loadProjectsData, {
     keepPreviousData: false, shouldRetryOnError: false, dedupingInterval: 0,
     onSuccess: response => onPageLoaded('items' in response ? response : { total: response.summary.count }),
@@ -63,7 +60,7 @@ function usePortfolio(view: PortfolioView) {
     if (next.trim() !== search.query) groups.reset()
     search.setInput(next)
   }
-  const filtered = Boolean(search.input) || query !== (board ? '' : `page=${page}`)
+  const filtered = Boolean(search.input) || query !== (grouped ? '' : `page=${page}`)
   const searchBox = <SearchInput w="clamp(225px,20vw,320px)" miw={0} value={search.input} maxLength={200} loading={search.pending || request.isLoading}
     placeholder={text('搜索项目、客户或编号', 'Search name, customer or code')}
     onChange={(event) => changeSearch(event.currentTarget.value)}
@@ -88,10 +85,10 @@ function usePortfolio(view: PortfolioView) {
   return {
     data, overview, total, filters, feedback, footer, apply, reset, filtered, searchBox, refreshButton,
     groups, query, link: grouped ? {
-      state: { ...link.state, projectView: view },
+      state: { ...link.state, projectView: 'grouped' },
       onClick: (event: MouseEvent) => detailLink(snapshot()).onClick(event),
     } : link,
-    remember: () => ({ ...remember(snapshot()), projectView: view }),
+    remember: () => ({ ...remember(snapshot()), projectView: grouped ? 'grouped' : 'list' }),
   }
 }
 
@@ -112,11 +109,9 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
   const [adding, setAdding] = useState(false)
   const [params, setParams] = useSearchParams()
   const close = () => direct ? void navigate('/projects', { replace: true }) : setAdding(false)
-  const requested = !direct && params.get('view')
-  const view = requested === 'board' || requested === 'grouped' ? requested : 'list'
-  const [options, setOptions] = useState(defaultBoardOptions)
-  const list = usePortfolio(view)
-  const switchView = (next: PortfolioView) => setParams(next === 'list' ? {} : { view: next }, { replace: true })
+  const grouped = !direct && params.get('view') === 'grouped'
+  const list = usePortfolio(grouped)
+  const switchView = () => setParams(grouped ? {} : { view: 'grouped' }, { replace: true })
   const results = useProjectResults()
   const stageText = useStageText()
   const { statuses, types } = useProjectLabels()
@@ -128,9 +123,9 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
   const total = counts?.reduce((sum, count) => sum + count, 0)
   return <Stack gap="md" className={css.workspace}>
     <PortfolioToolbar meta={meta} steps={steps} results={results} filters={list.filters} apply={list.apply} filtered={list.filtered} total={list.total}
-      view={view} switchView={switchView} reset={list.reset} create={() => setAdding(true)}
+      grouped={grouped} switchView={switchView} reset={list.reset} create={() => setAdding(true)}
       search={list.searchBox} refresh={list.refreshButton} />
-    {view === 'list' && <div className={css.pipeline} role="group" aria-label={text('按项目阶段筛选', 'Filter by stage')}>
+    {!grouped && <div className={css.pipeline} role="group" aria-label={text('按项目阶段筛选', 'Filter by stage')}>
       {steps.map((label, index) => <UnstyledButton key={index} className={css.phase}
         aria-pressed={index ? list.filters.stage.includes(String(index)) : !list.filters.stage.length}
         onClick={() => list.apply(selectStage(list.filters, index))}>
@@ -139,10 +134,8 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
       </UnstyledButton>)}
     </div>}
     {list.feedback}
-    {list.overview && list.overview.summary.count > 0 && (view === 'grouped'
-      ? <GroupedBoard key={list.query} data={list.overview} groups={list.groups} filters={list.filters} apply={list.apply} steps={steps} link={list.link} />
-      : <ProjectBoard data={list.overview} steps={steps} results={results}
-        options={options} setOptions={setOptions} filters={list.filters} showList={next => { list.apply(next); switchView('list') }} />)}
+    {list.overview && list.overview.summary.count > 0 && <GroupedBoard key={list.query} data={list.overview}
+      groups={list.groups} filters={list.filters} apply={list.apply} steps={steps} link={list.link} />}
     {Boolean(list.data?.items.length) && <div>
       <div className={`${css.line} ${css.columns}`} aria-hidden="true">
         <span>{text('项目 / 编号', 'Project / Code')}</span><span>{text('客户 / 联系人', 'Customer / Contacts')}</span>

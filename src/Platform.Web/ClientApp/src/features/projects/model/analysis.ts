@@ -56,7 +56,7 @@ export function analysisChanged(draft: AnalysisDraft, items: Partial<AnalysisDra
   return keys.some(key => draft[key].text.trim() !== (items[key]?.text ?? '') || draft[key].achieved !== (items[key]?.achieved ?? false))
 }
 
-// A qualitative assessment, not the observed win rate on the project dashboard.
+// A qualitative assessment of one project, not a historical win rate.
 export function winOutlook(goals: readonly AnalysisKey[]) {
   const w = goals.includes('decision') ? 1 : 0
   const f = strengths.filter(key => goals.includes(key)).length

@@ -14,7 +14,7 @@ import { RecordList } from '@Shared/ui/RecordList'
 import { formatMoney, wanNumber } from '@Shared/utils/currency'
 import { projectsPageSize } from '../api/projectApi'
 import type { ProjectLane, useProjectLanes } from '../hooks/useProjectLanes'
-import { boardDrill, leadingSigningMonths, type ProjectBoardData, type ProjectMetrics } from '../model/projectBoard'
+import { leadingSigningMonths, selectSigningMonth, type ProjectBoardData, type ProjectMetrics } from '../model/projectBoard'
 import type { ProjectFilters } from '../model/projectFilters'
 import { useProjectLabels, useProjectResults } from '../model/projectLabels'
 import { projectResultColors } from '../public/customerRecords'
@@ -61,7 +61,7 @@ function GroupedSummary({ data, filters, apply }: Pick<Props, 'data' | 'filters'
         <Text size="xs" c="dimmed">{text('商机金额前四（万元）', 'Top 4 by value (10k CNY)')}</Text>
       </Group>
       {months.map(({ key, metrics }) => {
-        const next = boardDrill(filters, 'months', key)
+        const next = selectSigningMonth(filters, key)
         return <UnstyledButton className={css.month} key={key} disabled={!next} onClick={() => next && apply(next)}>
           <span>{key}</span>
           <Progress aria-hidden size={6} color="var(--app-measure)" bg="var(--app-hairline)"
