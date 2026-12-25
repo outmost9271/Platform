@@ -106,7 +106,8 @@ public sealed record SalesQuoteInput(
     [property: JsonRequired] string[] CompanyRoles,
     [property: JsonRequired] int WinningTier,
     [property: JsonRequired] List<SalesQuotePartnerInput> Partners,
-    [Required] List<ProjectQuoteLine> Lines);
+    [Required] List<ProjectQuoteLine> Lines,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<ProjectQuoteContractRow>? ContractRows = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow), JsonNumberHandling(JsonNumberHandling.Strict)]
 public sealed record SalesQuotePartnerInput(
     [property: JsonRequired] Guid? ChannelId,

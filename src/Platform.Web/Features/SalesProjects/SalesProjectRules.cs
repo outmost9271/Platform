@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Text.RegularExpressions;
 using Platform.Web.Features.Channels.Models;
 using Platform.Web.Features.SalesProjects.Models;
 
@@ -278,6 +279,73 @@ public static class SalesProjectRules
             if (!ValidPrice(line.CostPrice) || !ValidPrice(line.UnitPrice))
                 throw new ArgumentException("采购单价和销售单价须在 0 至 1 亿元之间，最多两位小数");
         }
+    }
+
+    // Called after material validation. Printed numbers identify rows in the workbook, not internal group keys.
+    internal static string? ContractRowsError(ProjectQuote quote)
+    {
+        if (quote.ContractRows is not { } rows) return null;
+        if (rows.Count is < 1 or > 499) return "合同清单版式须包含 1 至 499 行";
+
+        static bool Cell(string? text, int limit) => text != null && text.Length <= limit &&
+            !text.Any(c => char.IsControl(c) && c is not ('\t' or '\r' or '\n'));
+        static bool PositiveIndex(string value) => value.Length > 0 && value[0] != '0' && value.All(char.IsAsciiDigit);
+
+        var lines = quote.Lines;
+        var next = 0;
+        string? groupNumber = null;
+        int? groupKey = null;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            if (row == null || row.Kind is not ("group" or "item" or "note" or "blank") || row.Height is <= 0 or > 409.5m ||
+                !Cell(row.Number, 64) || !Cell(row.Name, row.Kind == "note" ? 1000 : 200) || !Cell(row.Specification, 1000) ||
+                !Cell(row.Quantity, 32) || !Cell(row.Unit, 20) || !Cell(row.TaxRate, 20) || !Cell(row.Remark, 1000))
+                return $"合同清单第 {i + 2} 行的类型、行高或文本无效";
+
+            var number = row.Number.Trim();
+            var name = row.Name.Trim();
+            if (row.Kind != "item" && (!string.IsNullOrWhiteSpace(row.Quantity) || !string.IsNullOrWhiteSpace(row.Unit) ||
+                !string.IsNullOrWhiteSpace(row.TaxRate))) return $"合同清单第 {i + 2} 行不能包含数量、单位或税率";
+            if (row.Kind == "blank")
+            {
+                if (row.Merged || number.Length != 0 || name.Length != 0 || !string.IsNullOrWhiteSpace(row.Specification) ||
+                    !string.IsNullOrWhiteSpace(row.Remark)) return $"合同清单第 {i + 2} 行不是空白行";
+                continue;
+            }
+            if (name.Length == 0 || row.Merged && !string.IsNullOrWhiteSpace(row.Specification))
+                return $"请核对合同清单第 {i + 2} 行的名称和合并范围";
+            if (row.Kind == "group")
+            {
+                // Each heading must start a new, nonempty group, even when two products have the same name.
+                if (!PositiveIndex(number) || next == lines.Count || lines[next].GroupKey == groupKey || lines[next].Product.Trim() != name)
+                    return $"合同清单第 {i + 2} 行的产品组与报价明细不符";
+                groupNumber = number;
+                groupKey = lines[next].GroupKey;
+                continue;
+            }
+
+            var parts = number.Split('.');
+            if (parts.Length != 2 || parts[0] != groupNumber || !PositiveIndex(parts[1]))
+                return $"请核对合同清单第 {i + 2} 行的编号和所属产品组";
+            if (row.Kind == "note") continue;
+            if (next == lines.Count || lines[next].GroupKey != groupKey || lines[next].Name.Trim() != name ||
+                !ContractQuantityMatches(row, lines[next])) return $"合同清单第 {i + 2} 行的物料、数量或单位与报价明细不符";
+            next++;
+        }
+        return next > 0 && next == lines.Count ? null : "合同清单缺少计价物料";
+    }
+
+    private static bool ContractQuantityMatches(ProjectQuoteContractRow row, ProjectQuoteLine line)
+    {
+        var quantity = row.Quantity.Trim();
+        var unit = row.Unit.Trim();
+        // The importer infers the quantity of a billed service and assigns 项; no original amounts are retained here.
+        if (quantity.Length == 0 && unit.Length == 0) return line.Unit.Trim() == "项";
+        return !row.Merged && unit == line.Unit.Trim() &&
+            Regex.IsMatch(quantity, @"\A(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]{1,3})?\z") &&
+            decimal.TryParse(quantity, NumberStyles.AllowThousands | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) &&
+            value == line.Quantity;
     }
 
     // Allocate whole cents. Even a single target × weight can exceed decimal.MaxValue.

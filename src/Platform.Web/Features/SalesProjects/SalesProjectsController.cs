@@ -524,7 +524,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     {
         try { (quote.Total, quote.CostTotal) = SalesProjectRules.QuoteTotals(quote.Pricing, quote.Lines); }
         catch (ArgumentException e) { return e.Message; }
-        return null;
+        return SalesProjectRules.ContractRowsError(quote);
     }
 
     // Save and submission take fresh snapshots from the whole catalog. Copy and approval use history only.
@@ -564,6 +564,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         quote.CompanyRoles = input.CompanyRoles;
         quote.WinningTier = input.WinningTier;
         quote.Lines = input.Lines;
+        quote.ContractRows = input.ContractRows;
         if (await PrepareDraft(quote, token) is { } error) return BadRequest(Error(error));
         Audit(content, actor, "quote", $"保存报价单 {quote.Code}，含税总额 {quote.Total:0.00} 元");
         return null;

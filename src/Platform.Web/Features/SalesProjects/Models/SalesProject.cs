@@ -133,6 +133,7 @@ public sealed class ProjectContent
             draft.WinningTier = source.WinningTier;
             draft.Partners = [.. source.Partners.Select(p => p with { Roles = [.. p.Roles] })];
             draft.Lines = [.. source.Lines];
+            if (source.ContractRows != null) draft.ContractRows = [.. source.ContractRows];
             draft.Total = source.Total;
             draft.CostTotal = source.CostTotal;
         }
@@ -168,6 +169,8 @@ public sealed class ProjectQuote
     [JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] public int WinningTier { get; set; }
     [JsonRequired] public List<ProjectQuotePartner> Partners { get; set; } = [];
     public List<ProjectQuoteLine> Lines { get; set; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<ProjectQuoteContractRow>? ContractRows { get; set; }
     public decimal Total { get; set; }
     [JsonRequired] public decimal CostTotal { get; set; }
     public Guid? SubmittedBy { get; set; }
@@ -228,6 +231,20 @@ public sealed record ProjectQuoteLine(
     [property: JsonRequired] decimal Amount,
     [property: JsonRequired] string TaxRate,
     [property: JsonRequired] string Remark);
+
+// Only non-price cells and row layout. Prices always come from the corresponding quote line.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow), JsonNumberHandling(JsonNumberHandling.Strict)]
+public sealed record ProjectQuoteContractRow(
+    [property: JsonRequired] string Kind,
+    [property: JsonRequired] string Number,
+    [property: JsonRequired] string Name,
+    [property: JsonRequired] string Specification,
+    [property: JsonRequired] string Quantity,
+    [property: JsonRequired] string Unit,
+    [property: JsonRequired] string TaxRate,
+    [property: JsonRequired] string Remark,
+    [property: JsonRequired] decimal? Height,
+    [property: JsonRequired] bool Merged);
 
 public sealed record ProjectApprover(string Label, Guid UserId);
 public sealed class ProjectApprovalStep

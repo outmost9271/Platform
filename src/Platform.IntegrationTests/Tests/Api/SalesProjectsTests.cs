@@ -290,6 +290,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
             Assert.NotEqual(original.GetProperty("id").GetGuid(), id);
             Assert.NotEqual(original.GetProperty("code").GetString(), code);
             expected.Lines = original.GetProperty("lines").Deserialize<List<ProjectQuoteLine>>(ProjectJson.Options)!;
+            if (original.TryGetProperty("contractRows", out var rows))
+                expected.ContractRows = rows.Deserialize<List<ProjectQuoteContractRow>>(ProjectJson.Options);
             expected.CompanyRoles = original.GetProperty("companyRoles").Deserialize<string[]>()!;
             expected.WinningTier = original.GetProperty("winningTier").GetInt32();
             expected.Partners = original.GetProperty("partners").Deserialize<List<ProjectQuotePartner>>(ProjectJson.Options)!;
@@ -1857,6 +1859,49 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
+    public async Task ContractRowsSurviveApprovalAndCopyButNeverProvidePricesOrReplaceManualQuotes()
+    {
+        var sales = await Login(); var first = await Login(); var second = await Login();
+        using var client = sales.Client; using var c1 = first.Client; using var c2 = second.Client;
+        var (id, draft) = await ReadyDraft(sales, sales);
+        var path = QuotePath(draft);
+        Assert.False(Quotes(draft)[0].TryGetProperty("contractRows", out _));
+        List<ProjectQuoteContractRow> rows = [
+            new("group", "7", " 设备 ", "", "", "", "", "组备注", 24.75m, true),
+            new("note", "7.1", "安装说明", "", "", "", "", "提前预约", null, true),
+            new("blank", "", "", "", "", "", "", "", 12, false),
+            new("item", "7.2", " 主机 ", "标准\n含配件", "1,000.00", "套", "13%", "原备注", 40, false),
+            new("item", "7.3", "交付", "", "", "", "6%", "", null, true)];
+        var edit = QuoteEdit(draft) with { ContractRows = rows, Lines = [
+            new(1, "设备", "gateway", "主机", "标准\n含配件", 1000, "套", 2, 3, 3000, "13%", "原备注\n组备注\n7.1 安装说明\n提前预约"),
+            new(1, "设备", "gateway", "交付", "", 1.25m, "项", 4, 8, 10, "6%", "")] };
+        await BadRequest(client, path, edit with { Lines = [edit.Lines[1], edit.Lines[0]] }, true);
+        var forged = JsonSerializer.SerializeToNode(edit, ProjectJson.Options)!;
+        forged["contractRows"]![3]!["listPrice"] = 99;
+        await BadRequest(client, path, forged, true);
+        Assert.True(JsonElement.DeepEquals(draft, await Detail(sales, id)));
+
+        var saved = await Send(client, path, edit, true);
+        AssertJson(Quotes(await Detail(sales, id))[0].GetProperty("contractRows"), rows);
+        var pending = await Send(client, path + "/submit", new SalesQuoteSubmitInput(Version(saved), await Configure(sales, first, second)));
+        var reviewed = await Send(c1, path + "/decision", new SalesDecisionInput(Version(pending), 0, true, ""));
+        var approved = await Send(c2, path + "/decision", new SalesDecisionInput(Version(reviewed), 1, true, ""));
+        var original = Quotes(approved)[0];
+        AssertJson(original.GetProperty("contractRows"), rows);
+        Assert.Equal(3010m, original.GetProperty("total").GetDecimal());
+        Assert.Equal(2005m, original.GetProperty("costTotal").GetDecimal());
+        var copy = await Send(client, path + "/copy", new SalesVersionInput(Version(approved)));
+        AssertDraft(Quotes(copy)[1], original);
+        var changed = edit with { Version = Version(copy), Lines = [edit.Lines[0] with { UnitPrice = 5, Amount = 5000 }, edit.Lines[1]] };
+        var updated = await Send(client, QuotePath(copy, 1), changed, true);
+        AssertJson(Quotes(updated)[1].GetProperty("contractRows"), rows);
+        Assert.Equal(5010m, Quotes(updated)[1].GetProperty("total").GetDecimal());
+        var manual = await Send(client, QuotePath(updated, 1), QuoteEdit(updated), true);
+        Assert.False(Quotes(manual)[1].TryGetProperty("contractRows", out _));
+        Assert.True(JsonElement.DeepEquals(original, Quotes(manual)[0]));
+    }
+
+    [Fact]
     public async Task SubmissionLocksAndRefreshesQuoteChannelsButDeletedChannelsRemainInHistoryAndCopies()
     {
         var sales = await Login(); var first = await Login(); var second = await Login();
@@ -2060,6 +2105,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         await BadRequest(client, path, new { edit.Version, edit.Note,
             lines = new[] { new { name = "旧报价", specification = "", quantity = 1, unit = "套", unitPrice = 10 } } }, true);
         var body = JsonSerializer.SerializeToNode(edit, JsonSerializerOptions.Web)!.AsObject();
+        Assert.False(body.ContainsKey("contractRows"));
         var rates = body["pricing"]!["rates"]!.AsObject();
         foreach (var section in new[] { body, body["pricing"]!.AsObject(), rates, body["lines"]![0]!.AsObject(), body["partners"]![0]!.AsObject() }) {
             foreach (var (key, value) in section.ToArray()) {
