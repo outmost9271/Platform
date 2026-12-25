@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using Platform.Web.Features.Channels.Models;
 using Platform.Web.Features.SalesProjects.Models;
 
 namespace Platform.Web.Features.SalesProjects;
@@ -188,6 +189,7 @@ public static class SalesProjectRules
         return new(normalized, defaultRouteId, assignments);
     }
 
+    internal const int MaxQuotePartners = 4;
     private const int MaxLines = 100;
     private const decimal MaxTotal = 1_000_000_000_000m;
 
@@ -235,14 +237,16 @@ public static class SalesProjectRules
 
     internal static string? ContractChainError(ProjectQuote quote)
     {
-        if (quote.Partners is not { Count: <= 4 } partners) return "请提供下游渠道列表，最多 4 家";
+        if (quote.Partners is not { Count: <= MaxQuotePartners } partners) return $"请提供下游渠道列表，最多 {MaxQuotePartners} 家";
         if (quote.WinningTier < 0 || quote.WinningTier > partners.Count) return "请选择我司或合同链中的一家下游渠道作为中标方";
         if (!ValidRoles(quote.CompanyRoles)) return "我司角色须为有效选项且不能重复";
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var ids = new HashSet<Guid>();
         foreach (var partner in partners)
         {
-            if (partner is null || string.IsNullOrWhiteSpace(partner.Name) || partner.Name.Length > 200 || !names.Add(partner.Name.Trim()))
-                return "下游渠道名称须为 1 至 200 字且不能重复";
+            if (partner?.ChannelId is not Guid id || id == Guid.Empty || !ids.Add(id))
+                return "请选择有效的下游渠道，不能重复";
+            if (string.IsNullOrWhiteSpace(partner.Name) || partner.Name.Length > Channel.MaxNameLength)
+                return "下游渠道全称无效";
             if (partner.Amount is <= 0 or > MaxTotal || Cents(partner.Amount) != partner.Amount)
                 return "下游渠道金额须大于零且不超过一万亿元，最多两位小数";
             if (partner.Roles is not { Length: > 0 } || !ValidRoles(partner.Roles))

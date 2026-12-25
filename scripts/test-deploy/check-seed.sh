@@ -76,13 +76,16 @@ seed
   ) SELECT bool_and((NOT (q ? $$discountRate$$) AND partners BETWEEN 0 AND 4 AND items BETWEEN 1 AND 100
         AND q->$$winningTier$$ = to_jsonb(partners)
         AND q->$$companyRoles$$ = CASE WHEN partners = 0 THEN $$[]$$::jsonb ELSE $$["售前支持"]$$::jsonb END
-        AND q->$$partners$$ = CASE
+        AND (SELECT coalesce(jsonb_agg(item - $$channelId$$ ORDER BY n), $$[]$$::jsonb)
+             FROM jsonb_array_elements(q->$$partners$$) WITH ORDINALITY AS t(item, n)
+             JOIN "Channels" c ON item->$$channelId$$ = to_jsonb(c."Id") AND item->>$$name$$ = c."FullName"
+             HAVING count(*) = partners) = CASE
             WHEN project LIKE $$%互联网出口防火墙更新$$ AND q->>$$code$$ = $$BJ0002$$ THEN
-                $$[{"name":"云桥科技","amount":270000,"roles":["商务推进"]},{"name":"启辰集成","amount":279000,"roles":["实施交付"]}]$$::jsonb
+                $$[{"name":"湖南桥桐系统集成有限公司","amount":270000,"roles":["商务推进"]},{"name":"杭州森序数据技术有限公司","amount":279000,"roles":["实施交付"]}]$$::jsonb
             WHEN project LIKE $$%办公区高密无线扩容$$ AND q->>$$code$$ = $$BJ0001$$ THEN
-                $$[{"name":"云桥科技","amount":114000,"roles":["过单垫资"]},{"name":"恒安网络","amount":123000,"roles":["实施交付","售后维保"]}]$$::jsonb
+                $$[{"name":"湖南桥桐系统集成有限公司","amount":114000,"roles":["过单垫资"]},{"name":"南京格嵩图文科技有限公司","amount":123000,"roles":["实施交付","售后维保"]}]$$::jsonb
             WHEN project LIKE $$%分支广域网改造$$ AND q->>$$code$$ = $$BJ0001$$ THEN
-                $$[{"name":"启辰集成","amount":196000,"roles":["实施交付"]}]$$::jsonb
+                $$[{"name":"杭州森序数据技术有限公司","amount":196000,"roles":["实施交付"]}]$$::jsonb
             ELSE $$[]$$::jsonb END
         AND pricing = jsonb_build_object($$mode$$, mode, $$gateway$$, round(gateway, 2), $$cloud$$, round(cloud, 2),
             $$service$$, round(service, 2), $$total$$, round(target, 2), $$rates$$, jsonb_build_object(

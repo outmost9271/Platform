@@ -209,7 +209,8 @@ public sealed record ProjectQuotePricing(
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow), JsonNumberHandling(JsonNumberHandling.Strict)]
 public sealed record ProjectQuotePartner(
-    [property: JsonRequired] string Name,
+    [property: JsonRequired] Guid? ChannelId,
+    [property: JsonRequired] string? Name,
     [property: JsonRequired] decimal Amount,
     [property: JsonRequired] string[] Roles);
 

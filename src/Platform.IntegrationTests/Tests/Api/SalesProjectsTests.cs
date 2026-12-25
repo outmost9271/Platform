@@ -108,14 +108,16 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         return new("核心流程测试", customerId, [contact.GetProperty("id").GetGuid()], s.UserId, 50000,
             "sprint", "initialContact", Expected.AddDays(7));
     }
+    private static async Task<ChannelOptionModel> AddChannel(HttpClient client, string fullName)
+    {
+        var channel = await Send(client, "/api/channels", new ChannelInput(fullName, "Core", MainVendors: "内部厂商"));
+        return new(channel.GetProperty("id").GetGuid(), fullName);
+    }
     private static async Task<ChannelOptionModel[]> LinkChannels(HttpClient client, Guid customerId, int count = 1)
     {
         var channels = new ChannelOptionModel[count];
-        for (var i = 0; i < count; i++) {
-            var input = new ChannelInput($"Project-{customerId:N}-{i}", "Core", MainVendors: "内部厂商");
-            var channel = await Send(client, "/api/channels", input);
-            channels[i] = new(channel.GetProperty("id").GetGuid(), input.FullName);
-        }
+        for (var i = 0; i < count; i++)
+            channels[i] = await AddChannel(client, $"Project-{customerId:N}-{i}");
         await Send(client, $"/api/customers/{customerId}/channels", new { channelIds = channels.Select(c => c.Id) }, true);
         return channels;
     }
@@ -324,13 +326,13 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Equal(route.Steps, quote.GetProperty("steps").EnumerateArray().Select(s =>
             new ProjectApprover(s.GetProperty("label").GetString()!, s.GetProperty("userId").GetGuid())));
     }
-    private static async Task<JsonElement> Draft(Session s, Guid id, JsonElement p)
+    private static async Task<JsonElement> Draft(Session s, Guid id, JsonElement p, params SalesQuotePartnerInput[] partners)
     {
         var index = Quotes(p).GetArrayLength();
         p = await Send(s.Client, $"/api/sales-projects/{id}/quotes", new SalesVersionInput(Version(p)));
         AssertDraft(Quotes(p)[index]);
         return await Send(s.Client, QuotePath(p, index), new SalesQuoteInput(Version(p), "含税报价", new("discount", 0, 0, 0, 0, new(0.5m, 1, 1)),
-            ["售前支持"], 2, [new("分销商", 27, ["过单垫资"]), new("集成商", 32, ["实施交付", "售后维保"])],
+            ["售前支持"], partners.Length, [.. partners],
             [new(1, "设备", "gateway", "产品", "标准", 2, "套", 8, 12.35m, 24.70m, "13%", "含配件")]), true);
     }
 
@@ -1318,7 +1320,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     private static ProjectQuote BoardQuote(decimal total, string status = "approved", decimal cost = 5) => new() {
         Code = "BJ0001", Status = status, Total = total, CostTotal = cost, Pricing = new("discount", 0, 0, 0, 0, new(0.5m, 1, 1)),
         Lines = [new(1, "产品组", "gateway", "报价产品", "", 1, "套", cost, total, total, "13%", "")],
-        CompanyRoles = ["售前支持"], WinningTier = 1, Partners = [new("下游渠道", 999, ["过单垫资"])],
+        CompanyRoles = ["售前支持"], WinningTier = 1, Partners = [new(Guid.NewGuid(), "下游渠道", 999, ["过单垫资"])],
         WithdrawnAt = status == "withdrawn" ? DateTimeOffset.UtcNow : null,
         Steps = status == "draft" ? [] : [new() { Status = "approved" }, new() {
             Status = status is "pending" or "rejected" ? status : "approved", Opinion = "审批意见" }]
@@ -1825,8 +1827,11 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         Assert.Empty(Quotes(empty)[0].GetProperty("partners").EnumerateArray());
         AssertJson(Quotes(empty)[0].GetProperty("pricing"), new { mode = "discount", gateway = 0, cloud = 0, service = 0, total = 0,
             rates = new { gateway = 1, cloud = 1, service = 1 } });
+        var first = await AddChannel(client, $"分销商-{id:N}");
+        var second = await AddChannel(client, $"集成商-{id:N}");
+        if (first.Id.CompareTo(second.Id) < 0) (first, second) = (second, first);
         var edit = new SalesQuoteInput(Version(empty), new string('注', 4000), new("discount", 0, 0, 0, 0, new(0.4m, 0.001m, 1)),
-            ["售前支持", "商务推进"], 1, [new("分销商", 20, ["过单垫资"]), new("集成商", 19, ["实施交付", "售后维保"])], [
+            ["售前支持", "商务推进"], 1, [new(first.Id, 20, ["过单垫资"]), new(second.Id, 19, ["实施交付", "售后维保"])], [
                 new(7, "设备", "gateway", "主机", "标准", 2, "套", 15, 12.35m, 24.70m, "13%", "含配件"),
                 new(7, "设备", "gateway", "许可", "", 0.5m, "年", 0.03m, 0.01m, 0.01m, "13%", ""),
                 new(2, "服务", "service", "交付", "现场", 1, "项", 0, 0, 0, "", "赠送")]);
@@ -1838,9 +1843,10 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         AssertJson(quote.GetProperty("companyRoles"), edit.CompanyRoles);
         Assert.Equal(edit.WinningTier, quote.GetProperty("winningTier").GetInt32());
         AssertJson(quote.GetProperty("partners"), new[] {
-            new { name = "分销商", amount = 20, roles = new[] { "过单垫资" } },
-            new { name = "集成商", amount = 19, roles = new[] { "实施交付", "售后维保" } }
+            new { channelId = first.Id, name = first.FullName, amount = 20, roles = new[] { "过单垫资" } },
+            new { channelId = second.Id, name = second.FullName, amount = 19, roles = new[] { "实施交付", "售后维保" } }
         });
+        Assert.Empty(saved.GetProperty("channels").EnumerateArray());
         Assert.Equal(edit.Note, quote.GetProperty("note").GetString());
         AssertJson(quote.GetProperty("pricing"), edit.Pricing);
         Assert.Equal(24.71m, quote.GetProperty("total").GetDecimal());
@@ -1851,14 +1857,119 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
+    public async Task SubmissionLocksAndRefreshesQuoteChannelsButDeletedChannelsRemainInHistoryAndCopies()
+    {
+        var sales = await Login(); var first = await Login(); var second = await Login();
+        using var client = sales.Client; using var c1 = first.Client; using var c2 = second.Client;
+        var (id, draft) = await ReadyDraft(sales, sales);
+        var path = QuotePath(draft);
+        var channel = await AddChannel(client, $"渠道-{id:N}");
+        var edit = QuoteEdit(draft) with { WinningTier = 1, Partners = [new(channel.Id, 15, ["商务推进"])] };
+        var saved = await Send(client, path, edit, true);
+        var submit = new SalesQuoteSubmitInput(Version(saved), await Configure(sales, first, second));
+        await BadRequest(client, path + "/submit", new { submit.Version, submit.ApprovalVersion,
+            partners = new[] { new { channelId = channel.Id, name = "冒名渠道" } } });
+
+        // A concurrent rename must commit before the submission can snapshot the channel.
+        var renamed = channel.FullName + "更名";
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var tx = await db.Database.BeginTransactionAsync(Token);
+        await db.Channels.Where(c => c.Id == channel.Id).ExecuteUpdateAsync(s => s.SetProperty(c => c.FullName, renamed), Token);
+        var submission = Send(client, path + "/submit", submit);
+        await WaitForBlockedRequest(db, submission);
+        await tx.CommitAsync(Token);
+        var pending = await submission;
+        var snapshot = new ProjectQuotePartner(channel.Id, renamed, 15, ["商务推进"]);
+        AssertJson(Quotes(pending)[0].GetProperty("partners"), new[] { snapshot });
+
+        await Send(client, $"/api/channels/{channel.Id}", new ChannelInput(renamed + "再次更名", "Core"), true);
+        Assert.True(JsonElement.DeepEquals(pending, await Detail(sales, id)));
+        using var removed = await client.DeleteAsync($"/api/channels/{channel.Id}", Token);
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        Assert.True(JsonElement.DeepEquals(pending, await Detail(sales, id)));
+        var inbox = await Read(c1, "/api/sales-projects/approvals");
+        AssertJson(Assert.Single(inbox.GetProperty("items").EnumerateArray()).GetProperty("quote").GetProperty("partners"), new[] { snapshot });
+        var rejected = await Send(c1, path + "/decision", new SalesDecisionInput(Version(pending), 0, false, "调整报价"));
+        AssertJson(Quotes(rejected)[0].GetProperty("partners"), new[] { snapshot });
+        var copy = await Send(client, path + "/copy", new SalesVersionInput(Version(rejected)));
+        AssertDraft(Quotes(copy)[1], Quotes(rejected)[0]);
+        var copyPath = QuotePath(copy, 1);
+        var replacement = await AddChannel(client, renamed);
+        await BadRequest(client, copyPath, edit with { Version = Version(copy) }, true);
+        await BadRequest(client, copyPath + "/submit", submit with { Version = Version(copy) });
+        Assert.True(JsonElement.DeepEquals(copy, await Detail(sales, id)));
+        var updated = await Send(client, copyPath, edit with { Version = Version(copy),
+            Partners = [edit.Partners[0] with { ChannelId = replacement.Id }] }, true);
+        AssertJson(Quotes(updated)[1].GetProperty("partners"), new[] { snapshot with { ChannelId = replacement.Id } });
+        Assert.True(JsonElement.DeepEquals(Quotes(rejected)[0], Quotes(updated)[0]));
+    }
+
+    [Fact]
+    public async Task HiddenQuoteChannelsKeepTheirPositionsAcrossEditsSubmissionAndApproval()
+    {
+        var admin = await Login(); var owner = await Login(Role.User); var reviewer = await Login(Role.User);
+        using var a = admin.Client; using var o = owner.Client; using var r = reviewer.Client;
+        await GrantProjectAccess(admin, owner, reviewer);
+        await GrantAccess(admin, PermissionCatalog.ProjectsApprove, reviewer);
+        var (id, draft) = await ReadyDraft(admin, owner);
+        var path = QuotePath(draft);
+        var first = await AddChannel(a, $"渠道甲-{id:N}");
+        var second = await AddChannel(a, $"渠道乙-{id:N}");
+        var edit = QuoteEdit(draft) with { Partners = [new(first.Id, 12, ["商务推进"]), new(second.Id, 14, ["实施交付"])] };
+        await ExpectStatus(o, HttpMethod.Put, path, edit, HttpStatusCode.Forbidden);
+        var roleId = await GrantAccess(admin, PermissionCatalog.ChannelsAccess, owner);
+        var options = ChannelOptions(await Read(o, "/api/channels/options"));
+        Assert.Contains(first, options);
+        Assert.Contains(second, options);
+        var saved = await Send(o, path, edit, true);
+        AssertJson(Quotes(saved)[0].GetProperty("partners"), new ProjectQuotePartner[] {
+            new(first.Id, first.FullName, 12, ["商务推进"]), new(second.Id, second.FullName, 14, ["实施交付"]) });
+        using var revoke = await a.DeleteAsync($"/api/admin/roles/users/{owner.UserId}/{roleId}", Token);
+        revoke.EnsureSuccessStatusCode();
+
+        static void AssertHidden(JsonElement quote, SalesQuoteInput input) =>
+            AssertJson(quote.GetProperty("partners"), input.Partners.Select(p => new { channelId = (Guid?)null, name = (string?)null, p.Amount, p.Roles }));
+        AssertHidden(Quotes(await Detail(owner, id))[0], edit);
+        var update = QuoteEdit(saved) with { Partners = [new(null, 13, ["售前支持"]), new(null, 16, ["实施交付", "售后维保"])] };
+        foreach (var invalid in new List<SalesQuotePartnerInput>[] {
+            [], [update.Partners[0]], [.. update.Partners, new(null, 18, ["商务推进"])],
+            [edit.Partners[0], update.Partners[1]], [edit.Partners[1], edit.Partners[0]] })
+            await ExpectStatus(o, HttpMethod.Put, path, update with { Partners = invalid }, HttpStatusCode.Forbidden);
+        var missing = JsonSerializer.SerializeToNode(update, JsonSerializerOptions.Web)!;
+        Assert.True(missing["partners"]![0]!.AsObject().Remove("channelId"));
+        await BadRequest(o, path, missing, true);
+        Assert.True(JsonElement.DeepEquals(saved, await Detail(admin, id)));
+
+        var edited = await Send(o, path, update, true);
+        AssertHidden(Quotes(edited)[0], update);
+        var expected = new ProjectQuotePartner[] {
+            new(first.Id, first.FullName, 13, ["售前支持"]), new(second.Id, second.FullName, 16, ["实施交付", "售后维保"]) };
+        AssertJson(Quotes(await Detail(admin, id))[0].GetProperty("partners"), expected);
+        var submitted = await Send(o, path + "/submit", new SalesQuoteSubmitInput(Version(edited), await Configure(admin, reviewer, admin)));
+        AssertHidden(Quotes(submitted)[0], update);
+        const string inbox = "/api/sales-projects/approvals";
+        AssertHidden(Assert.Single((await Read(r, inbox)).GetProperty("items").EnumerateArray()).GetProperty("quote"), update);
+        var reviewed = await Send(r, path + "/decision", new SalesDecisionInput(Version(submitted), 0, true, "同意"));
+        AssertHidden(Quotes(reviewed)[0], update);
+        AssertHidden(Assert.Single((await Read(r, inbox + "?handled=true")).GetProperty("items").EnumerateArray()).GetProperty("quote"), update);
+        var approved = await Send(a, path + "/decision", new SalesDecisionInput(Version(reviewed), 1, true, "同意"));
+        AssertJson(Quotes(approved)[0].GetProperty("partners"), expected);
+        var copy = await Send(o, path + "/copy", new SalesVersionInput(Version(approved)));
+        Assert.All(Quotes(copy).EnumerateArray(), q => AssertHidden(q, update));
+        AssertJson(Quotes(await Detail(admin, id))[1].GetProperty("partners"), expected);
+    }
+
+    [Fact]
     public async Task AllocatedAmountsSurviveCopyAndSubmissionAndAreRecheckedEvenWhenTotalsMatch()
     {
         var sales = await Login(); var first = await Login(); var second = await Login();
         using var client = sales.Client; using var c1 = first.Client; using var c2 = second.Client;
         var (id, p) = await ReadyDraft(sales, sales);
         var rates = new ProjectQuoteRates(0.5m, 0.001m, 1);
+        var channel = await AddChannel(client, $"分销商-{id:N}");
         var pricing = new SalesQuoteInput(Version(p), "按分项报价", new("categoryTotal", 10, 0, 0, 0, rates),
-            ["售前支持"], 1, [new("分销商", 15, ["过单垫资"])], [
+            ["售前支持"], 1, [new(channel.Id, 15, ["过单垫资"])], [
                 new(1, "设备", "gateway", "网关", "", 3, "台", 2, 3.33m, 10, "13%", ""),
                 new(2, "云订阅", "cloud", "授权", "", 4, "月", 1, 0, 0, "6%", "")]);
         await BadRequest(client, QuotePath(p), pricing with { Lines = [pricing.Lines[0], pricing.Lines[1] with { UnitPrice = 0.01m }] }, true);
@@ -1874,7 +1985,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var gateway = pricing.Lines[0] with { UnitPrice = 2, Amount = 6.01m };
         var cloud = pricing.Lines[1] with { UnitPrice = 1, Amount = 4 };
         var edit = pricing with { Version = Version(p), Note = "整单报价", Pricing = new("total", 0, 0, 0, 10.01m, rates),
-            CompanyRoles = ["中标投标"], WinningTier = 0, Partners = [new("分销商", 15, ["过单垫资", "商务推进"])], Lines = [gateway, cloud] };
+            CompanyRoles = ["中标投标"], WinningTier = 0, Partners = [new(channel.Id, 15, ["过单垫资", "商务推进"])], Lines = [gateway, cloud] };
         var forged = edit with { Lines = [gateway with { Amount = 6 }, cloud with { Amount = 4.01m }] };
         await BadRequest(client, path, forged, true);
         await BadRequest(client, path, edit with { Lines = [gateway with { UnitPrice = 2.01m }, cloud] }, true);
@@ -1899,6 +2010,12 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         await db.SaveChangesAsync(Token);
         await BadRequest(client, path + "/copy", new SalesVersionInput(Version(p)));
         await BadRequest(client, path + "/submit", submit);
+        content.Quotes[1].WinningTier = 0;
+        content.Quotes[1].Partners.Add(content.Quotes[1].Partners[0] with { Name = "同一渠道的旧名称" });
+        row.Write(content);
+        await db.SaveChangesAsync(Token);
+        await BadRequest(client, path + "/copy", new SalesVersionInput(Version(p)));
+        await BadRequest(client, path + "/submit", submit);
         p = await Send(client, path, edit with { Version = Version(p) }, true);
         p = await Send(client, path + "/submit", submit with { Version = Version(p) });
         var submitted = Quotes(p)[1];
@@ -1906,7 +2023,9 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         AssertJson(submitted.GetProperty("pricing"), edit.Pricing);
         AssertJson(submitted.GetProperty("companyRoles"), edit.CompanyRoles);
         Assert.Equal(edit.WinningTier, submitted.GetProperty("winningTier").GetInt32());
-        AssertJson(submitted.GetProperty("partners"), edit.Partners);
+        AssertJson(submitted.GetProperty("partners"), new[] {
+            new { channelId = channel.Id, name = channel.FullName, edit.Partners[0].Amount, edit.Partners[0].Roles }
+        });
         AssertJson(submitted.GetProperty("lines"), edit.Lines);
         Assert.Equal(10.01m, submitted.GetProperty("total").GetDecimal());
         Assert.Equal(10m, submitted.GetProperty("costTotal").GetDecimal());
@@ -1936,7 +2055,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var root = $"/api/sales-projects/{id}";
         var initial = await Draft(sales, id, await Detail(sales, id));
         var path = QuotePath(initial);
-        var edit = QuoteEdit(initial) with { Partners = [new("分销商", 12, ["过单垫资"])] };
+        var channel = await AddChannel(client, $"分销商-{id:N}");
+        var edit = QuoteEdit(initial) with { Partners = [new(channel.Id, 12, ["过单垫资"])] };
         await BadRequest(client, path, new { edit.Version, edit.Note,
             lines = new[] { new { name = "旧报价", specification = "", quantity = 1, unit = "套", unitPrice = 10 } } }, true);
         var body = JsonSerializer.SerializeToNode(edit, JsonSerializerOptions.Web)!.AsObject();
@@ -1957,11 +2077,14 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         await BadRequest(client, path, body, true);
         body["winningTier"] = 0;
         var partner = body["partners"]![0]!.AsObject();
-        foreach (var field in new[] { "contribution", "grossProfit" }) {
+        foreach (var field in new[] { "name", "contribution", "grossProfit" }) {
             partner[field] = "旧字段";
             await BadRequest(client, path, body, true);
             partner.Remove(field);
         }
+        partner["amount"] = "12";
+        await BadRequest(client, path, body, true);
+        partner["amount"] = 12;
         rates["other"] = 1;
         await BadRequest(client, path, body, true);
         rates.Remove("other");
@@ -1982,6 +2105,9 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         await BadRequest(client, path, edit with { Note = new string('注', 4001) }, true);
         await BadRequest(client, path, edit with { Lines = [null!] }, true);
         await BadRequest(client, path, edit with { Partners = [null!] }, true);
+        foreach (var invalid in new Guid?[] { null, Guid.Empty, Guid.NewGuid() })
+            await BadRequest(client, path, edit with { Partners = [edit.Partners[0] with { ChannelId = invalid }] }, true);
+        await BadRequest(client, path, edit with { Partners = [edit.Partners[0], edit.Partners[0] with { Amount = 20 }] }, true);
         await BadRequest(client, path, edit with { CompanyRoles = null! }, true);
         await BadRequest(client, path, edit with { CompanyRoles = ["商务推进", "商务推进"] }, true);
         await BadRequest(client, path, edit with { WinningTier = -1 }, true);
@@ -2344,7 +2470,9 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         p = await Detail(sales, id);
         await AssertProcurementBlocked(c1, path, p);
         var decided = Quotes(p)[0].GetProperty("steps")[0];
-        p = await Draft(sales, id, p);
+        var distributor = await AddChannel(c1, $"分销商-{id:N}");
+        var integrator = await AddChannel(c1, $"集成商-{id:N}");
+        p = await Draft(sales, id, p, new(distributor.Id, 27, ["过单垫资"]), new(integrator.Id, 32, ["实施交付", "售后维保"]));
         var alternative = Quotes(p)[1];
         p = await Send(c3, decide, new SalesDecisionInput(Version(p), 1, false, "补充说明"));
         await AssertProcurementBlocked(c1, path, p);

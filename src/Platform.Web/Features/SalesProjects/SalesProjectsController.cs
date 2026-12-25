@@ -157,13 +157,24 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         return Ok(new { items, total, page, stageCounts });
     }
 
+    // Only redact a fresh read for this response, never the aggregate used by a write.
+    private static ProjectContent ReadForResponse(SalesProject project, bool canReadChannels)
+    {
+        var content = project.Read();
+        if (!canReadChannels)
+        {
+            content.FollowUps = [.. content.FollowUps.Select(f => f with { Channels = null })];
+            foreach (var quote in content.Quotes)
+                quote.Partners = [.. quote.Partners.Select(p => p with { ChannelId = null, Name = null })];
+        }
+        return content;
+    }
+
     private async Task<object> Details(SalesProject p, CancellationToken token)
     {
-        var content = p.Read();
         var canReadChannels = await CanReadChannels(token);
-        // Redact only this response, never the aggregate used by a write.
+        var content = ReadForResponse(p, canReadChannels);
         content.Events = [.. content.Events.Select(e => e.StageChange == null ? e : e with { StageChange = null })];
-        if (!canReadChannels) content.FollowUps = [.. content.FollowUps.Select(f => f with { Channels = null })];
         return new { p.Id, p.Code, p.Name, p.CustomerId, p.OwnerId, p.Stage, p.Result,
             contacts = ContactsFrom(p.ContactIds, p.ContactNames),
             channels = canReadChannels ? ChannelsFrom(p.ChannelIds, p.ChannelNames) : null,
@@ -516,20 +527,47 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         return null;
     }
 
+    // Save and submission take fresh snapshots from the whole catalog. Copy and approval use history only.
+    private async Task<string?> PrepareDraft(ProjectQuote quote, CancellationToken token)
+    {
+        if (quote.Partners is { Count: > 0 and <= SalesProjectRules.MaxQuotePartners } partners)
+        {
+            var ids = partners.Select(p => p?.ChannelId ?? Guid.Empty).ToArray();
+            if (ids.Contains(Guid.Empty)) return "请选择有效的下游渠道";
+            var names = await db.Channels.FromSql($"""
+                SELECT * FROM "Channels" WHERE "Id" = ANY({ids}) ORDER BY "Id" FOR SHARE
+                """).Select(c => new { c.Id, c.FullName }).ToDictionaryAsync(c => c.Id, c => c.FullName, token);
+            // ANY returns each existing ID once. Lock in ID order, but preserve the contract tiers.
+            if (names.Count != ids.Length) return "下游渠道已失效或重复，请重新选择或移除";
+            for (var i = 0; i < partners.Count; i++)
+                partners[i] = partners[i] with { Name = names[ids[i]] };
+        }
+        return SalesProjectRules.ContractChainError(quote) ?? RecalculateQuote(quote);
+    }
+
     [HttpPut("{id:guid}/quotes/{quoteId:guid}")]
-    public Task<IActionResult> SaveQuote(Guid id, Guid quoteId, SalesQuoteInput input, CancellationToken token) => Change(id, input.Version, token, (_, content, actor) => {
+    public Task<IActionResult> SaveQuote(Guid id, Guid quoteId, SalesQuoteInput input, CancellationToken token) => ChangeCore(id, input.Version, async (_, content, actor) => {
         var quote = content.Quotes.Find(q => q.Id == quoteId);
-        if (quote is not { Status: "draft", SubmittedAt: null }) return Task.FromResult<string?>("仅可编辑未提交的报价单");
+        if (quote is not { Status: "draft", SubmittedAt: null }) return BadRequest(Error("仅可编辑未提交的报价单"));
+        if (input.Partners == null || input.Partners.Any(p => p == null)) return BadRequest(Error("请提供有效的下游渠道列表"));
+        var previous = quote.Partners;
+        if (input.Partners.Count > 0 || previous.Count > 0)
+        {
+            var canReadChannels = await CanReadChannels(token);
+            if (!canReadChannels && (input.Partners.Count != previous.Count || input.Partners.Any(p => p.ChannelId != null)))
+                return Forbid();
+            quote.Partners = [.. input.Partners.Select((p, i) => new ProjectQuotePartner(
+                canReadChannels ? p.ChannelId : previous[i].ChannelId, null, p.Amount, p.Roles))];
+        }
         quote.Note = input.Note;
         quote.Pricing = input.Pricing;
         quote.CompanyRoles = input.CompanyRoles;
         quote.WinningTier = input.WinningTier;
-        quote.Partners = input.Partners;
         quote.Lines = input.Lines;
-        if ((SalesProjectRules.ContractChainError(quote) ?? RecalculateQuote(quote)) is { } error) return Task.FromResult<string?>(error);
+        if (await PrepareDraft(quote, token) is { } error) return BadRequest(Error(error));
         Audit(content, actor, "quote", $"保存报价单 {quote.Code}，含税总额 {quote.Total:0.00} 元");
-        return Task.FromResult<string?>(null);
-    });
+        return null;
+    }, token);
 
     private IQueryable<UserInfo> ActiveApprovalUsers(Guid[] ids) => db.Users
         .FromSql($"""SELECT * FROM "AspNetUsers" WHERE "Id" = ANY({ids}) FOR SHARE""")
@@ -548,7 +586,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         if (input.ApprovalVersion != config.Version)
             return BadRequest(new { code = "approval_settings_changed", message = "审批设置已更新，请刷新并核对审批路线后重新提交" });
 
-        if ((SalesProjectRules.ContractChainError(quote) ?? RecalculateQuote(quote)) is { } error) return BadRequest(Error(error));
+        if (await PrepareDraft(quote, token) is { } error) return BadRequest(Error(error));
         var route = config.Read().RouteFor(actor.Id);
         if (route?.Steps is not { Count: >= 2 and <= 10 } steps) return BadRequest(Error("请先由管理员配置有效的报价审批路线"));
         var users = await ActiveApprovalUsers([.. steps.Select(s => s.UserId)]).ToDictionaryAsync(u => u.Id, token);
@@ -618,7 +656,10 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         var candidates = db.SalesProjects.FromSql($"SELECT * FROM \"SalesProjects\" WHERE \"Content\"::jsonb @> jsonb_build_object('quotes', jsonb_build_array(jsonb_build_object('steps', jsonb_build_array(jsonb_build_object('userId', {uid}::text)))))").AsNoTracking();
         if (!handled) candidates = candidates.Where(p => p.Stage == SalesProjectRules.QuoteStage);
         var projects = await candidates.OrderByDescending(p => p.UpdatedAt).ToListAsync(token);
-        var items = projects.SelectMany(p => p.Read().Quotes.Where(q => handled ? q.Steps.Any(s => s.UserId == ActorId && s.DecidedAt != null) : q.Status == "pending" && q.Steps.Any(s => s.UserId == ActorId && s.Status == "pending"))
+        var canReadChannels = await CanReadChannels(token);
+        var items = projects.SelectMany(p => ReadForResponse(p, canReadChannels).Quotes.Where(q => handled
+            ? q.Steps.Any(s => s.UserId == ActorId && s.DecidedAt != null)
+            : q.Status == "pending" && q.Steps.Any(s => s.UserId == ActorId && s.Status == "pending"))
             .Select(q => new { p.Id, Name = q.ProjectName, p.Code, p.Version, quote = q })).ToList();
         return Ok(new { items = items.Skip((page - 1) * 20).Take(20), total = items.Count });
     }

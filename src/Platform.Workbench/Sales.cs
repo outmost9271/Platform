@@ -1,5 +1,6 @@
 using System.Globalization;
 using Platform.Web.Features.Account.Models;
+using Platform.Web.Features.Channels.Models;
 using Platform.Web.Features.SalesProjects;
 using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Infrastructure.Database;
@@ -28,6 +29,11 @@ internal static partial class Workbench
 
         var week = today.DayNumber - WeekOf(today).Start.DayNumber;
         var projects = new List<SalesProject>();
+        var qiaotong = db.Channels.Local.Single(c => c.FullName == "湖南桥桐系统集成有限公司");
+        var senxu = db.Channels.Local.Single(c => c.FullName == "杭州森序数据技术有限公司");
+        var gesong = db.Channels.Local.Single(c => c.FullName == "南京格嵩图文科技有限公司");
+        static ProjectQuotePartner Partner(Channel channel, decimal amount, string[] roles) =>
+            new(channel.Id, channel.FullName, amount, roles);
         var channelContacts = db.ChannelContacts.Local.Where(c => c.IsEmployed == true)
             .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id).ToLookup(c => c.ChannelId);
         DateOnly Ago(int days) => InYear(today.AddDays(-days));
@@ -87,7 +93,7 @@ internal static partial class Workbench
                     new("安全订阅", "威胁情报与特征库", 2, "套", 18000, 0, 2, "云端安全", "13%", "三年期", Category: "cloud"),
                     new("策略迁移", "切换、验证和回退保障", 1, "项", 14400, 0, 3, "交付服务")],
                     "订阅范围已确认。", "报价与交付安排均符合要求。", Pricing: new("categoryTotal", 208000, 40000, 16000, 0, new(0.72m, 0.6m, 0.9m)),
-                    Partners: [new("云桥科技", 270000, ["商务推进"]), new("启辰集成", 279000, ["实施交付"])])]);
+                    Partners: [Partner(qiaotong, 270000, ["商务推进"]), Partner(senxu, 279000, ["实施交付"])])]);
 
         Add(13, 0, 4, 1, "办公区高密无线扩容", 125_000, "培训区同时接入人数增加，现有无线频繁掉线。", "综合布线与设备共十三万元。",
             "分区布点并调整射频功率。", "允许利用现有桥架走线。", "培训区可供三百人同时接入。",
@@ -97,7 +103,7 @@ internal static partial class Workbench
                 new("云端接入许可", "按接入点授权一年", 36, "份", 144, 190, 2, "无线云管理", Category: "cloud"),
                 new("无线调优", "含现场勘测和复测", 1, "项", 0, 6750, 3, "交付服务")],
                 Pricing: new("discount", 0, 0, 0, 0, new(0.725m, 0.001m, 1)),
-                Partners: [new("云桥科技", 114000, ["过单垫资"]), new("恒安网络", 123000, ["实施交付", "售后维保"])]),
+                Partners: [Partner(qiaotong, 114000, ["过单垫资"]), Partner(gesong, 123000, ["实施交付", "售后维保"])]),
                 new("draft", "保留现有供电交换机，按区域交付。", [new("培训区无线覆盖", "含接入点、授权及调优", 3, "区", 26496, 0, Category: "gateway")],
                     Pricing: new("total", 0, 0, 0, 108100, new(0.8m, 1, 1)))]);
         Add(14, 3, 4, 3, "分支广域网改造", 198_000, "六处分支的单线故障会导致业务停摆。", "链路改造批复二十万元。",
@@ -106,7 +112,7 @@ internal static partial class Workbench
             offers: [new("pending", "运营商线路由客户自备，含三年设备保修。", [
                 new("双链路网关", "千兆加密转发", 6, "台", 19080, 0, 1, "广域网设备", "13%", Category: "gateway"),
                 new("分支割接服务", "策略迁移及回退保障", 6, "站", 4176, 0, 2, "分支实施")], "六处站点的上门费用已核实。",
-                Pricing: new("total", 0, 0, 0, 184100, new(0.725m, 1, 0.9m)), Partners: [new("启辰集成", 196000, ["实施交付"])])]);
+                Pricing: new("total", 0, 0, 0, 184100, new(0.725m, 1, 0.9m)), Partners: [Partner(senxu, 196000, ["实施交付"])])]);
         Add(15, 2, 4, 2, "业务库全闪存储升级", 568_000, "月末批处理时数据库读写排队严重。", "设备更新预算五十八万元。",
             "全闪阵列承接热点数据，旧盘保留归档。", "接受分两批迁移业务库。", "高峰读写平均时延低于两毫秒。",
             offers: [new("pending", "含双路径授权及两次夜间迁移。", [

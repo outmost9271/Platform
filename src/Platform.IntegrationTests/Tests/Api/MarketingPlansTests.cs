@@ -205,7 +205,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
     private static ProjectQuote Quote(decimal total, string status = "approved", decimal cost = 8) => new()
     {
         Status = status, Total = total, CostTotal = cost, Pricing = new("discount", 0, 0, 0, 0, new(1, 1, 0.5m)),
-        CompanyRoles = ["售前支持"], WinningTier = 1, Partners = [new("集成商", 500, ["实施交付"])],
+        CompanyRoles = ["售前支持"], WinningTier = 1, Partners = [new(Guid.NewGuid(), "集成商", 500, ["实施交付"])],
         Lines = [new(1, "项目服务", "service", "含税报价", "", 1, "项", cost, total, total, "6%", "")],
         Steps = status == "draft" ? [] : [new() { Status = "approved" },
             new() { Status = status == "withdrawn" ? "approved" : status }]

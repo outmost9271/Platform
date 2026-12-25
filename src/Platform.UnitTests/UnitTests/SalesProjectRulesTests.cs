@@ -164,9 +164,9 @@ public sealed class SalesProjectRulesTests
         Assert.Null(SalesProjectRules.ContractChainError(quote));
         quote.WinningTier = 1;
         Assert.NotNull(SalesProjectRules.ContractChainError(quote));
-        var first = new ProjectQuotePartner("Team A", 1_000_000_000_000m, ["商务推进"]);
-        var second = new ProjectQuotePartner("分销", 0.01m, ["过单垫资"]);
-        quote.Partners = [first, second, new("集成", 2, ["集成总包", "中标投标"]), new("总代", 1, ["实施交付", "售后维保"])];
+        var first = new ProjectQuotePartner(Guid.NewGuid(), "渠道甲", 1_000_000_000_000m, ["商务推进"]);
+        var second = new ProjectQuotePartner(Guid.NewGuid(), "分销", 0.01m, ["过单垫资"]);
+        quote.Partners = [first, second, new(Guid.NewGuid(), "集成", 2, ["集成总包", "中标投标"]), new(Guid.NewGuid(), "总代", 1, ["实施交付", "售后维保"])];
         for (var tier = 0; tier <= 4; tier++) {
             quote.WinningTier = tier;
             Assert.Null(SalesProjectRules.ContractChainError(quote));
@@ -176,9 +176,10 @@ public sealed class SalesProjectRulesTests
         quote.WinningTier = 5;
         Assert.NotNull(SalesProjectRules.ContractChainError(quote));
         quote.WinningTier = 0;
-        quote.Partners.Add(new("区域代理", 1, ["商务推进"]));
+        quote.Partners.Add(new(Guid.NewGuid(), "区域代理", 1, ["商务推进"]));
         Assert.NotNull(SalesProjectRules.ContractChainError(quote));
-        foreach (var invalid in new[] { second with { Name = " team a " }, second with { Name = " " },
+        foreach (var invalid in new[] { second with { ChannelId = first.ChannelId }, second with { ChannelId = null },
+            second with { ChannelId = Guid.Empty }, second with { Name = null }, second with { Name = " " },
             second with { Name = new string('名', 201) }, second with { Amount = 0 },
             second with { Amount = 1_000_000_000_000.01m }, second with { Amount = 0.001m }, null! }) {
             quote.Partners = [first, invalid];
@@ -190,25 +191,26 @@ public sealed class SalesProjectRulesTests
     public void ContractRolesAreExactAndDistinctWithinEachTierAndOptionalOnlyForOurCompany()
     {
         string[] all = ["实施交付", "过单垫资", "中标投标", "商务推进", "集成总包", "售前支持", "售后维保"];
-        var quote = new ProjectQuote { CompanyRoles = all, Partners = [new("集成商", 10, all)] };
+        var partner = new ProjectQuotePartner(Guid.NewGuid(), "集成商", 10, all);
+        var quote = new ProjectQuote { CompanyRoles = all, Partners = [partner] };
         Assert.Null(SalesProjectRules.ContractChainError(quote));
         foreach (var roles in new string[][] { null!, [null!], [""], ["业务"], ["实施交付 "], ["售前支持", "售前支持"] }) {
             quote.CompanyRoles = roles;
             Assert.NotNull(SalesProjectRules.ContractChainError(quote));
             quote.CompanyRoles = [];
-            quote.Partners[0] = new("集成商", 10, roles);
+            quote.Partners[0] = partner with { Roles = roles };
             Assert.NotNull(SalesProjectRules.ContractChainError(quote));
-            quote.Partners[0] = new("集成商", 10, all);
+            quote.Partners[0] = partner;
         }
         Assert.Null(SalesProjectRules.ContractChainError(quote));
-        quote.Partners[0] = new("集成商", 10, []);
+        quote.Partners[0] = partner with { Roles = [] };
         Assert.NotNull(SalesProjectRules.ContractChainError(quote));
     }
 
     [Fact]
     public void QuoteSnapshotsRequireTheNewChainFieldsAndRejectLegacyPartnerData()
     {
-        var quote = new ProjectQuote { Partners = [new("渠道", 10, ["商务推进"])] };
+        var quote = new ProjectQuote { Partners = [new(Guid.NewGuid(), "渠道", 10, ["商务推进"])] };
         var snapshot = JsonSerializer.SerializeToNode(quote, ProjectJson.Options)!.AsObject();
         foreach (var key in new[] { "companyRoles", "winningTier", "partners" }) {
             var invalid = snapshot.DeepClone().AsObject();
@@ -219,9 +221,13 @@ public sealed class SalesProjectRulesTests
         Assert.Throws<JsonException>(() => snapshot.Deserialize<ProjectQuote>(ProjectJson.Options));
         snapshot["winningTier"] = 0;
         var partner = snapshot["partners"]![0]!.AsObject();
+        foreach (var key in new[] { "channelId", "name", "amount", "roles" }) {
+            var invalid = partner.DeepClone().AsObject();
+            Assert.True(invalid.Remove(key));
+            Assert.Throws<JsonException>(() => invalid.Deserialize<ProjectQuotePartner>(ProjectJson.Options));
+        }
+        Assert.Throws<JsonException>(() => partner.Deserialize<SalesQuotePartnerInput>(ProjectJson.Options));
         partner["contribution"] = "商务";
-        Assert.Throws<JsonException>(() => snapshot.Deserialize<ProjectQuote>(ProjectJson.Options));
-        Assert.True(partner.Remove("roles"));
         Assert.Throws<JsonException>(() => snapshot.Deserialize<ProjectQuote>(ProjectJson.Options));
     }
 
@@ -481,7 +487,7 @@ public sealed class SalesProjectRulesTests
         source.Pricing = new("total", 0, 0, 0, 90, new(0.16m, 0.001m, 1));
         source.CompanyRoles = ["售前支持"];
         source.WinningTier = 1;
-        source.Partners = [new("分销", 110, ["过单垫资"]), new("集成", 120, ["实施交付", "售后维保"])];
+        source.Partners = [new(Guid.NewGuid(), "分销", 110, ["过单垫资"]), new(Guid.NewGuid(), "集成", 120, ["实施交付", "售后维保"])];
         source.Total = 90;
         source.CostTotal = 16;
         source.Status = "withdrawn";
@@ -529,6 +535,8 @@ public sealed class SalesProjectRulesTests
         Assert.Equal(source.Pricing, restored.Quotes[0].Pricing);
         Assert.Equal(source.CompanyRoles, restored.Quotes[0].CompanyRoles);
         Assert.Equal(source.WinningTier, restored.Quotes[0].WinningTier);
+        Assert.Equal(source.Partners[1].ChannelId, restored.Quotes[0].Partners[1].ChannelId);
+        Assert.Equal(source.Partners[1].Name, restored.Quotes[0].Partners[1].Name);
         Assert.Equal(source.Partners[1].Roles, restored.Quotes[0].Partners[1].Roles);
         Assert.Equal("BJ0003", restored.CreateQuote().Code);
     }
