@@ -21,8 +21,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
     private readonly MarketingPlanService planService = new(db);
     private IQueryable<UserInfo> ActiveUsers => MarketingAccess.ActiveUsers(db);
 
-    private IQueryable<Department> Groups(MarketingAccess access) => db.Departments.AsNoTracking()
-        .Where(d => access.IsAdmin || d.Id == access.PrimaryGroupId || d.LeaderId == actorId)
+    private IQueryable<Department> Groups(MarketingAccess access) => access.VisibleGroups(db, actorId)
         .OrderBy(d => d.SortOrder).ThenBy(d => d.Name).ThenBy(d => d.Id);
 
     private sealed record BoardPerson(Guid Id, string Name);

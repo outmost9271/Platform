@@ -128,7 +128,8 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     public async Task<IActionResult> Board([FromQuery] SalesProjectListQuery filter, CancellationToken token)
     {
         if (FilterProjects(filter, out var projects, out _) is { } error) return error;
-        return Ok(await SalesProjectBoard.Load(db, projects, BusinessDate.Today, token));
+        await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+        return Ok(await SalesProjectBoard.Load(db, projects, filter, ActorId, BusinessDate.Today, token));
     }
 
     [HttpGet]

@@ -18,7 +18,7 @@ using Xunit;
 namespace Platform.IntegrationTests.Tests.Api;
 
 [Collection(nameof(IntegrationTestCollection))]
-public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
+public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory)
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
     private sealed record Session(HttpClient Client, Guid UserId);
@@ -1410,7 +1410,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
 
         var board = await Read(client, $"/api/sales-projects/board?customerId={input.CustomerId}");
         Assert.InRange(board.GetProperty("today").Deserialize<DateOnly>(), today, DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8)));
-        Assert.Equal(["months", "owners", "results", "stages", "statuses", "summary", "today", "types"],
+        Assert.Equal(["forecast", "months", "owners", "results", "stages", "statuses", "summary", "today", "types"],
             board.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
         var summary = board.GetProperty("summary");
         AssertJson(summary, new {
