@@ -96,7 +96,7 @@ export interface QuoteLine {
 export interface QuotePartner {
   name: string
   amount: number
-  contribution: string
+  roles: string[]
 }
 
 export interface ApprovalStep {
@@ -112,6 +112,9 @@ export interface ProjectQuote {
   note: string
   lines: QuoteLine[]
   partners: QuotePartner[]
+  companyRoles: string[]
+  /** Zero is our company; downstream companies are numbered in signing order. */
+  winningTier: number
   pricing: QuotePricing
   costTotal: number
   total: number

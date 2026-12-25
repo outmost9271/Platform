@@ -135,7 +135,8 @@ export function replaceProducts(draft: BidDraft, lines: BidLine[]): BidDraft {
     if (!lines.some(line => line.category === category)) pricing[category] = '0'
     else if (pricing.mode === 'categoryTotal' && !draft.lines.some(line => line.category === category)) pricing[category] = ''
   }
-  return { ...draft, pricing, lines }
+  const manualSale = pricing.mode === 'discount' && lines.some((line, i) => line.key === draft.lines[i]?.key && line.unitPrice !== draft.lines[i].unitPrice)
+  return { ...draft, pricing, lines, companyIssue: manualSale ? undefined : draft.companyIssue }
 }
 
 /** Margin is a one-time calculation for our sales price only. */

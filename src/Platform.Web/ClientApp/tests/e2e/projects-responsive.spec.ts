@@ -40,7 +40,7 @@ async function setup(page: Page, reviewer = false) {
         steps: reviewer ? steps.map((item, i) => ({
           ...item, userName: i ? '销售主管' : '复核人员', status: i ? 'waiting' : 'pending', decidedAt: null, opinion: '',
         })) : [],
-        costTotal: 120, pricing: { mode: 'discount', gateway: 0, cloud: 0, service: 0, total: 0, rates: { gateway: 1, cloud: 1, service: 0.5 } }, partners: [],
+        costTotal: 120, pricing: { mode: 'discount', gateway: 0, cloud: 0, service: 0, total: 0, rates: { gateway: 1, cloud: 1, service: 0.5 } }, partners: [], companyRoles: [], winningTier: 0,
         lines: [{ groupKey: 1, category: 'service', amount: 240, product: '网络安装', name: '安装服务', specification: 'A'.repeat(90), quantity: 2, unit: '次',
           costPrice: 60, unitPrice: 120, taxRate: '6%', remark: '' }],
       }],
@@ -235,7 +235,7 @@ for (const reviewer of [true, false]) {
   test(`conflict-${reviewer ? 'review' : 'quote'}`, { tag: `@${reviewer ? '审批意见' : '保存报价'}冲突时保留输入，不允许用旧缓存或刷新失败解除锁定` }, async ({ page }) => {
     const project = await setup(page, reviewer)
     project.content.quotes.push({
-      id: '01900000-0000-7000-8001-000000000002', code: 'BJ0002', status: 'draft', lines: [], total: 0, costTotal: 0, pricing: { mode: 'discount', gateway: 0, cloud: 0, service: 0, total: 0, rates: { gateway: 1, cloud: 1, service: 1 } }, partners: [], note: '另一张报价单',
+      id: '01900000-0000-7000-8001-000000000002', code: 'BJ0002', status: 'draft', lines: [], total: 0, costTotal: 0, pricing: { mode: 'discount', gateway: 0, cloud: 0, service: 0, total: 0, rates: { gateway: 1, cloud: 1, service: 1 } }, partners: [], companyRoles: [], winningTier: 0, note: '另一张报价单',
       projectName: '', customerName: '', submittedBy: null, submittedByName: '', submittedAt: null,
       withdrawnBy: null, withdrawnByName: '', withdrawnAt: null, approvalRouteId: null, approvalRouteName: null, steps: [],
     })
@@ -248,7 +248,7 @@ for (const reviewer of [true, false]) {
       expect(route.request().method()).toBe(reviewer ? 'POST' : 'PUT')
       expect(route.request().postDataJSON()).toEqual(reviewer
         ? { version: 1, step: 0, approve: false, opinion: '本地修改' }
-        : { version: 1, lines: project.content.quotes[0].lines, note: '本地修改', partners: [], pricing: project.content.quotes[0].pricing })
+        : { version: 1, lines: project.content.quotes[0].lines, note: '本地修改', partners: [], companyRoles: [], winningTier: 0, pricing: project.content.quotes[0].pricing })
       project.version++
       return route.fulfill({ status: 409, json: {} })
     })

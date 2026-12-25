@@ -1,18 +1,14 @@
-import { Anchor, Group, SegmentedControl, Stack, Table, Text, Textarea, TextInput, Title } from '@mantine/core'
+import { Anchor, Group, Stack, Text, Textarea, Title } from '@mantine/core'
 import { mdiCashMinus, mdiChartLine, mdiPercentOutline, mdiReceiptTextOutline } from '@mdi/js'
-import { useState } from 'react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
-import { BusinessTable } from '@Shared/ui/BusinessTable'
-import { DraggableModal } from '@Shared/ui/DraggableModal'
-import { FormActions } from '@Shared/ui/FormActions'
 import { MetricLabel } from '@Shared/ui/MetricDisplay'
 import metrics from '@Shared/ui/MetricDisplay.module.css'
-import table from '@Shared/styles/ResponsiveTable.module.css'
 import { formatDateTime } from '@Shared/utils/businessDate'
 import { formatMoney } from '@Shared/utils/currency'
 import type { ProjectDetail, ProjectQuote } from '../api/projectApi'
 import type { BidDraft, BidReport } from '../model/bidDraft'
 import { replaceProducts } from '../model/quotePricing'
+import { ContractChain } from './ContractChain'
 import { QuotePricing } from './QuotePricing'
 import { QuoteProducts } from './QuoteProducts'
 import styles from './BidDesk.module.css'
@@ -67,76 +63,6 @@ function OverviewFigures({ report }: { report: BidReport }) {
   </>
 }
 
-function ContractChain({ draft, change, report, attempted, customer }: SheetProps & { customer: string }) {
-  const text = useBilingualText()
-  const [reduction, setReduction] = useState<number | null>(null)
-  const { partners } = draft
-  const count = partners.length
-  const layerLabel = text('下游渠道层数', 'Reseller tiers')
-  const columns = [text('签约方', 'Seller'), text('采购金额', 'Purchase'), text('成交金额', 'Sale'), text('毛利金额', 'Gross profit'),
-    text('毛利率', 'Gross margin'), text('渠道贡献', 'Contribution')]
-  function resize(next: number) {
-    change?.({ ...draft, partners: Array.from({ length: next }, (_, index) => partners[index] ?? { name: '', amount: '', contribution: '' }) })
-    setReduction(null)
-  }
-  function select(value: string) {
-    const next = Number(value)
-    if (partners.slice(next).some(p => p.name || p.amount || p.contribution)) setReduction(next)
-    else resize(next)
-  }
-  const levels = [{ purchase: report.costTotal, sale: report.total, profit: report.profit }, ...report.chain]
-  const finalSale = levels[count].sale
-  return <Stack gap="sm">
-    <Group justify="space-between">
-      <Title order={2} fz="var(--app-section-title-size)">{text('合同链与利润分配', 'Contract chain and profit')}</Title>
-      {change && <Group gap="xs">
-        <Text size="sm" fw={500}>{layerLabel}</Text>
-        <SegmentedControl aria-label={layerLabel} value={String(count)} onChange={select}
-          data={[{ value: '0', label: text('直签', 'Direct') }, '1', '2', '3', '4']} />
-      </Group>}
-    </Group>
-    <div className={table.wide}>
-      <BusinessTable layout="fixed" tabularNums aria-label={text('利润分配', 'Profit allocation')} horizontalSpacing="xs" className={styles.chain}>
-        <Table.Thead><Table.Tr>{columns.map((label, i) => <Table.Th key={label} scope="col"
-          w={['22%', '16%', '17%', '15%', '11%', '19%'][i]} ta={i > 0 && i < 5 ? 'end' : 'start'}>{label}</Table.Th>)}</Table.Tr></Table.Thead>
-        <Table.Tbody>{levels.map(({ purchase, sale, profit }, i) => {
-          const partner = partners[i - 1]
-          const tier = text(`第 ${i} 层`, `Tier ${i}`)
-          function field(key: keyof typeof partner, label: string, placeholder: string) {
-            const error = attempted ? report.chain[i - 1].errors[key] : undefined
-            return <TextInput aria-label={`${tier}${label}`} placeholder={placeholder} value={partner[key]} required
-              inputMode={key === 'amount' ? 'decimal' : 'text'} error={error} data-bid-invalid={error ? '' : undefined}
-              classNames={{ input: key === 'amount' ? styles.numeric : undefined }}
-              onChange={event => change?.({ ...draft, partners: partners.map((row, j) =>
-                j === i - 1 ? { ...row, [key]: event.currentTarget.value } : row) })} />
-          }
-          return <Table.Tr key={i}>
-            <Table.Td className={table.primary}>{!i ? <Text size="sm" fw={600}>{text('我司', 'Our company')}</Text> :
-              change ? field('name', text('渠道名称', ' reseller'), text('渠道名称', 'Reseller')) : partner.name}
-              <Text size="xs" c="dimmed" mt={3}>{i === count ? text('与客户签约', 'Sells to customer') : i === 0
-                ? text('与首层渠道签约', 'Sells to first reseller') : tier}</Text>
-            </Table.Td>
-            <Table.Td data-label={columns[1]} ta="end">{money(purchase)}</Table.Td>
-            <Table.Td data-label={columns[2]} ta="end">{i && change ? field('amount', columns[2], text('含税金额', 'Incl. tax')) : money(sale)}</Table.Td>
-            <Table.Td data-label={columns[3]} ta="end" data-loss={profit && profit.amount < 0}>{money(profit?.amount ?? null)}</Table.Td>
-            <Table.Td data-label={columns[4]} ta="end" data-loss={profit && profit.amount < 0}>{profit?.margin ?? '—'}</Table.Td>
-            <Table.Td data-label={columns[5]}>{i === 0 ? '—' : change ? field('contribution', columns[5], text('如实施交付', 'e.g. delivery')) : partner.contribution}</Table.Td>
-          </Table.Tr>
-        })}</Table.Tbody>
-      </BusinessTable>
-    </div>
-    <Group justify="space-between" gap="sm">
-      <Text size="sm" c="dimmed">{text('最终客户：', 'End customer: ')}{customer}</Text>
-      <Text size="sm">{text('客户成交价（含税）', 'End price incl. tax')}　<strong>{money(finalSale)}</strong></Text>
-    </Group>
-    {reduction !== null && <DraggableModal opened title={text('减少渠道层数？', 'Remove tiers?')} size="sm" onClose={() => setReduction(null)}>
-      <Stack><Text size="sm">{text(`将移除最后 ${count - reduction} 层的渠道和成交金额。`, `Remove the last ${count - reduction} reseller entries and amounts.`)}</Text>
-        <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={() => setReduction(null)} submitColor="red"
-          submitLabel={text('确认移除', 'Remove')} onSubmitClick={() => resize(reduction)} /></Stack>
-    </DraggableModal>}
-  </Stack>
-}
-
 export function BidSheet({ project, quote, onImport, ...props }: SheetProps & {
   project: ProjectDetail; quote: ProjectQuote; onImport?: () => void
 }) {
@@ -168,7 +94,9 @@ export function BidSheet({ project, quote, onImport, ...props }: SheetProps & {
         {report.totalError}
       </Text>}
     </section>
-    <section id="quote-pricing" tabIndex={-1} className={styles.section}><QuotePricing {...props} /></section>
+    <section id="quote-pricing" tabIndex={-1} className={styles.section}>
+      <QuotePricing {...props} />
+    </section>
     <section id="quote-description" tabIndex={-1} className={styles.section}>
       <Title order={2} fz="var(--app-section-title-size)">{description}</Title>
       {change ? <Stack gap={4}>

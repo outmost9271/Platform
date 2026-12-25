@@ -18,7 +18,7 @@ const date = '2026-12-10'
 function savedQuote(number = 1, product = '网络设备', cost = 80): ProjectQuote {
   return {
     id: `01900000-0000-7000-8001-${String(number).padStart(12, '0')}`, code: `BJ${String(number).padStart(4, '0')}`,
-    status: 'draft', note: '', total: 120, costTotal: cost, pricing: { mode: 'discount', gateway: 0, cloud: 0, service: 0, total: 0, rates: { gateway: 1, cloud: 1, service: 1 } }, partners: [],
+    status: 'draft', note: '', total: 120, costTotal: cost, pricing: { mode: 'discount', gateway: 0, cloud: 0, service: 0, total: 0, rates: { gateway: 1, cloud: 1, service: 1 } }, partners: [], companyRoles: [], winningTier: 0,
     lines: [{ groupKey: 1, category: 'gateway', amount: 120, product, name: '交换机', specification: '', quantity: 1, unit: '台', unitPrice: 120,
       costPrice: cost, taxRate: '13%', remark: '' }],
     projectName: '', customerName: '', submittedBy: null, submittedByName: '', submittedAt: null,

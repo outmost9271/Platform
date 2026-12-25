@@ -1,6 +1,6 @@
-import { computeGrossProfit } from './quoteMath'
-import { calculatePricing, categories, decimal, price, type PricingDraft } from './quotePricing'
-import type { ApprovalStepConfig, ProjectDetail, ProjectMetadata, ProjectQuote, QuoteCategory, QuoteLine, QuotePartner } from '../api/projectApi'
+import { contractChain, type ChainDraft } from './contractChain'
+import { calculatePricing, categories, price, type PricingDraft } from './quotePricing'
+import type { ApprovalStepConfig, ProjectDetail, ProjectMetadata, ProjectQuote, QuoteCategory, QuoteLine } from '../api/projectApi'
 export { categories, categoryLabel } from './quotePricing'
 
 export const quoteStage = 4
@@ -78,11 +78,10 @@ export interface BidLine extends Omit<QuoteLine, 'quantity' | 'unitPrice' | 'cos
   unitPrice: string
 }
 
-export interface BidDraft {
+export interface BidDraft extends ChainDraft {
   lines: BidLine[]
   note: string
   pricing: PricingDraft
-  partners: (Omit<QuotePartner, 'amount'> & { amount: string })[]
 }
 
 export function draftFromSheet(sheet: ProjectQuote): BidDraft {
@@ -95,43 +94,28 @@ export function draftFromSheet(sheet: ProjectQuote): BidDraft {
     note: sheet.note,
     pricing: { mode, gateway: String(gateway), cloud: String(cloud), service: String(service), total: String(total),
       rates: { gateway: String(rates.gateway), cloud: String(rates.cloud), service: String(rates.service) } },
+    companyRoles: sheet.companyRoles, winningTier: sheet.winningTier,
     partners: sheet.partners.map(({ amount, ...partner }) => ({ ...partner, amount: String(amount) })),
   }
 }
 
 export function sameDraft(a: BidDraft, b: BidDraft) {
+  const sameRoles = (left: string[], right: string[]) => left.length === right.length && left.every((role, i) => role === right[i])
   return a.note === b.note && a.pricing.mode === b.pricing.mode && a.pricing.total === b.pricing.total &&
     categories.every(key => a.pricing[key] === b.pricing[key] && a.pricing.rates[key] === b.pricing.rates[key]) &&
-    a.partners.length === b.partners.length &&
-    a.partners.every(({ name, amount, contribution }, i) => name === b.partners[i].name && amount === b.partners[i].amount &&
-      contribution === b.partners[i].contribution) && a.lines.length === b.lines.length && a.lines.every((line, i) =>
+    a.companyIssue === b.companyIssue && a.winningTier === b.winningTier && sameRoles(a.companyRoles, b.companyRoles) &&
+    a.partners.length === b.partners.length && a.partners.every(({ name, amount, roles, issue }, i) =>
+      name === b.partners[i].name && amount === b.partners[i].amount && issue === b.partners[i].issue && sameRoles(roles, b.partners[i].roles)) &&
+    a.lines.length === b.lines.length && a.lines.every((line, i) =>
       (Object.keys(line) as (keyof BidLine)[]).every(key => key === 'key' || line[key] === b.lines[i][key]))
-}
-
-function contractChain(draft: BidDraft, total: number | null, text: BidText) {
-  const names = new Set<string>()
-  const partners: QuotePartner[] = []
-  let purchase = total
-  const chain = draft.partners.map(({ name, amount, contribution }) => {
-    const errors: Partial<Record<keyof QuotePartner, string>> = {}
-    const normalized = name.trim().toLowerCase()
-    if (!normalized || name.length > 200) errors.name = text('请填写渠道名称，最多 200 字', 'Enter a name, up to 200 characters.')
-    else if (names.has(normalized)) errors.name = text('渠道名称重复', 'Duplicate channel.')
-    names.add(normalized)
-    if (!contribution.trim() || contribution.length > 200) errors.contribution = text('请填写渠道贡献，最多 200 字', 'Enter contribution, up to 200 characters.')
-    const value = decimal(amount, 2)
-    const sale = value !== null && value > 0 && value <= 1_000_000_000_000 ? value : null
-    if (sale === null) errors.amount = text('须大于零，最多两位小数，不超过一万亿元', 'Use 0.01–1 trillion, up to two decimals.')
-    else partners.push({ name: name.trim(), amount: sale, contribution: contribution.trim() })
-    const row = { errors, purchase, sale, profit: sale !== null && purchase !== null ? computeGrossProfit(sale, purchase) : null }
-    purchase = sale
-    return row
-  })
-  return { chain, partners }
 }
 
 export function validateSheet(draft: BidDraft, text: BidText) {
   const { rows: calculated, pricing, errors: pricingErrors, rateErrors, ...summary } = calculatePricing(draft, text)
+  if (draft.companyIssue) {
+    summary.total = null
+    summary.profit = null
+  }
   const { total, costTotal } = summary
   const lines: QuoteLine[] = []
   const groups = new Map<number, BidLine>()
@@ -166,16 +150,16 @@ export function validateSheet(draft: BidDraft, text: BidText) {
     }
     return { errors, unitPrice, cost: cost === null ? null : Number(cost) / 100, amount }
   })
-  const { chain, partners } = contractChain(draft, total, text)
+  const { chain, partners, valid: chainValid } = contractChain(draft, total, text)
   const countError = !rows.length || rows.length > 100 ? text('请配置 1 至 100 条物料', 'Configure 1 to 100 items.') : undefined
   const totalError = total !== null && (total <= 0 || total > 1_000_000_000_000)
     ? text('报价总额须大于零且不超过一万亿元', 'The total must be above zero and at most CNY 1 trillion.')
     : costTotal !== null && costTotal > 1_000_000_000_000 ? text('采购成本不能超过一万亿元', 'Cost cannot exceed CNY 1 trillion.') : undefined
   const noteError = draft.note.length > 4000 ? text('产品配置说明不能超过 4000 字', 'Use at most 4,000 characters.') : undefined
-  const valid = !countError && !totalError && !noteError && chain.length <= 4 && lines.length === rows.length &&
-    !Object.keys(pricingErrors).length && !Object.keys(rateErrors).length && [...rows, ...chain].every(row => !Object.keys(row.errors).length)
+  const valid = !countError && !totalError && !noteError && chainValid && lines.length === rows.length &&
+    !Object.keys(pricingErrors).length && !Object.keys(rateErrors).length && rows.every(row => !Object.keys(row.errors).length)
   return { rows, ...summary, chain, countError, totalError, noteError, pricingErrors, rateErrors,
-    input: valid ? { lines, note: draft.note, partners, pricing } : null }
+    input: valid ? { lines, note: draft.note, partners, pricing, companyRoles: draft.companyRoles, winningTier: draft.winningTier } : null }
 }
 
 export type BidReport = ReturnType<typeof validateSheet>

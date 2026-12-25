@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { activeBid, draftFromSheet, opinionError, sameDraft, selectBid, submissionIssue, validateSheet, type BidDraft, type BidLine } from './bidDraft'
 import { defaultPricing, priceByMargin, replaceProducts, switchPricing } from './quotePricing'
+import { editDeal, removeChannel, type DealField } from './contractChain'
 import type { ApprovalStep, ProjectQuote } from '../api/projectApi'
 
 const text = (zh: string) => zh
 const line: BidLine = { key: 1, groupKey: 1, category: 'service', product: '维保', name: '咨询服务', specification: '', unit: '小时', quantity: '1',
   costPrice: '0.80', unitPrice: '1.00', taxRate: '6%', remark: '' }
-const draft: BidDraft = { note: '', lines: [line], pricing: defaultPricing(), partners: [] }
+const draft: BidDraft = { note: '', lines: [line], pricing: defaultPricing(), partners: [], companyRoles: [], winningTier: 0 }
 const quote: ProjectQuote = {
   id: 'draft', code: 'BJ0001', projectName: '', status: 'draft', lines: [], note: '', total: 0, steps: [],
   costTotal: 0, pricing: { mode: 'discount', gateway: 0, cloud: 0, service: 0, total: 0, rates: { gateway: 1, cloud: 1, service: 1 } }, partners: [],
-  submittedAt: null, submittedBy: null, submittedByName: '', withdrawnBy: null, withdrawnByName: '', withdrawnAt: null,
+  companyRoles: [], winningTier: 0, submittedAt: null, submittedBy: null, submittedByName: '', withdrawnBy: null, withdrawnByName: '', withdrawnAt: null,
   customerName: '', approvalRouteId: null, approvalRouteName: null,
 }
 
@@ -57,18 +58,80 @@ describe('代理商定价', () => {
   })
 
   it('下游逐层以前一层成交价为成本，不覆盖我司报价，拒绝重复或不完整的渠道', () => {
-    const first = { name: '甲', amount: '1.25', contribution: '总包' }
-    const second = { name: '乙', amount: '1.2', contribution: '交付' }
-    const source = { ...draft, partners: [first, second] }
+    const first = { name: '甲', amount: '1.25', roles: ['集成总包', '商务推进'] }
+    const second = { name: '乙', amount: '1.2', roles: ['实施交付'] }
+    const source = { ...draft, partners: [first, second], companyRoles: ['售前支持'], winningTier: 2 }
     const report = validateSheet(source, text)
     expect(report.total).toBe(1)
     expect(report.chain.map(p => p.profit)).toEqual([{ amount: 0.25, margin: '20.00%' }, { amount: -0.05, margin: '-4.17%' }])
     expect(report.input?.partners[1].amount).toBe(1.2)
-    for (const partners of [[first, first], [{ ...first, contribution: ' ' }], [{ ...first, amount: '0' }],
+    expect(report.input?.partners[0].roles).toEqual(first.roles)
+    expect(validateSheet(draftFromSheet({ ...quote, ...report.input! }), text).input).toEqual(report.input)
+    for (const partners of [[first, first], [{ ...first, roles: [] }], [{ ...first, amount: '0' }],
+      [{ ...first, roles: ['集成总包', '集成总包'] }], [{ ...first, roles: ['未知'] }],
       Array.from({ length: 5 }, (_, i) => ({ ...first, name: String(i) }))]) {
       expect(validateSheet({ ...draft, partners }, text).input).toBeNull()
     }
     expect(sameDraft(source, draft)).toBe(false)
+  })
+})
+
+describe('签约层级与三项联算', () => {
+  const source = { ...draft, companyRoles: ['售前支持'], winningTier: 2, partners: [
+    { name: '甲', amount: '1.25', roles: ['过单垫资'] }, { name: '乙', amount: '2', roles: ['中标投标', '售后维保'] },
+  ] }
+  function edit(current: BidDraft, tier: number, field: DealField, raw: string) {
+    const report = validateSheet(current, text)
+    return editDeal(current, tier, field, raw, tier ? report.chain[tier - 1] : { purchase: report.costTotal, sale: report.total })
+  }
+
+  it('删除前序渠道保留中标对象，删除中标行回到我司，毛利按新的上一层重算', () => {
+    const removed = removeChannel(source, 1)
+    expect(removed.winningTier).toBe(1)
+    expect(removed.partners[0].name).toBe('乙')
+    expect(validateSheet(removed, text).chain[0].profit).toEqual({ amount: 1, margin: '50.00%' })
+    expect(removeChannel(removed, 1)).toMatchObject({ winningTier: 0, partners: [] })
+    expect(removeChannel(source, 0)).toBe(source)
+    for (const winningTier of [-1, 1.5, 3]) expect(validateSheet({ ...source, winningTier }, text).input).toBeNull()
+    expect(validateSheet({ ...source, companyRoles: ['未知'] }, text).input).toBeNull()
+    expect(sameDraft(source, { ...source, winningTier: 0 })).toBe(false)
+    expect(sameDraft(source, { ...source, companyRoles: [] })).toBe(false)
+  })
+
+  it('任一字段反算我司售价，按整单总价回填到物料，保留原厂折扣与渠道成交额', () => {
+    for (const [field, raw] of [['amount', '1.60'], ['profit', '0.80'], ['margin', '50']] as const) {
+      const result = validateSheet(edit(source, 0, field, raw), text)
+      expect(result.input?.pricing).toMatchObject({ mode: 'total', total: 1.6, rates: quote.pricing.rates })
+      expect(result.input?.lines[0]).toMatchObject({ unitPrice: 1.6, amount: 1.6 })
+      expect(result.profit).toEqual({ amount: 0.8, margin: '50.00%' })
+      expect(result.chain[0]).toMatchObject({ purchase: 1.6, sale: 1.25, profit: { amount: -0.35 } })
+    }
+  })
+
+  it('渠道支持负毛利和按分舍入；仅保存成交金额，不修改上游报价', () => {
+    for (const [field, raw] of [['amount', '0.8'], ['profit', '-0.2'], ['margin', '-25']] as const) {
+      const result = validateSheet(edit(source, 1, field, raw), text)
+      expect(result.total).toBe(1)
+      expect(result.chain[0].profit).toEqual({ amount: -0.2, margin: '-25.00%' })
+      expect(result.chain[1].purchase).toBe(0.8)
+      expect(result.input?.partners[0]).toEqual({ name: '甲', amount: 0.8, roles: ['过单垫资'] })
+    }
+    expect(validateSheet(edit(source, 1, 'margin', '30'), text).chain[0].sale).toBe(1.43)
+  })
+
+  it('空值、毛利率达到 100%、缺失基数、非正成交金额均阻止保存，可改用其他字段纠正', () => {
+    for (const [field, raw] of [['amount', ''], ['profit', '-1'], ['profit', '-'], ['margin', '100'], ['margin', '0.123']] as const) {
+      const invalid = edit(source, 1, field, raw)
+      expect(validateSheet(invalid, text).input).toBeNull()
+      expect(sameDraft(source, invalid)).toBe(false)
+      expect(validateSheet(edit(invalid, 1, 'profit', '0.25'), text).input).toBeTruthy()
+    }
+    const invalid = edit(source, 0, 'margin', '100')
+    expect(validateSheet(invalid, text)).toMatchObject({ total: null, input: null })
+    expect(edit(invalid, 1, 'profit', '10').partners[0].issue?.reason).toBe('base')
+    const repriced = replaceProducts(invalid, [{ ...line, unitPrice: '1.1' }])
+    expect(validateSheet(repriced, text).total).toBe(1.1)
+    expect(edit({ ...source, lines: [{ ...line, costPrice: '0' }] }, 0, 'margin', '20').companyIssue?.reason).toBe('zeroCost')
   })
 })
 

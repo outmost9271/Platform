@@ -54,8 +54,13 @@ export function allocatedUnitPrice(amountCents: bigint, quantity: number) {
   return cents > 10_000_000_000n ? null : Number(cents) / 100
 }
 
+export function saleByProfit(cost: number, profit: number) {
+  return Number(toScaledBigInt(cost, 2) + toScaledBigInt(profit, 2)) / 100
+}
+
 export function saleByMargin(cost: number, margin: number) {
   const divisor = 10000n - toScaledBigInt(margin, 2)
+  if (divisor <= 0n) return null
   const cents = (toScaledBigInt(cost, 2) * 10000n + divisor / 2n) / divisor
   return cents > 100_000_000_000_000n ? null : Number(cents) / 100
 }

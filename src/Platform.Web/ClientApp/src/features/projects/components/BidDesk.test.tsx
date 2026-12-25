@@ -16,7 +16,7 @@ const meta: ProjectMetadata = {
   canApprove: false, canReadChannels: false, stages: [], users: [{ id: 'sales', name: '销售甲' }, { id: 'reviewer', name: '审批乙' }],
 }
 const draft: ProjectQuote = {
-  id: 'q1', code: 'BJ0001', projectName: '', customerName: '', status: 'draft', note: '含首年维保', partners: [], steps: [],
+  id: 'q1', code: 'BJ0001', projectName: '', customerName: '', status: 'draft', note: '含首年维保', partners: [], companyRoles: [], winningTier: 0, steps: [],
   lines: [{ groupKey: 1, category: 'gateway', product: '防火墙', name: '主机设备', specification: '标准配置', quantity: 2,
     unit: '台', costPrice: 80, unitPrice: 100, amount: 200, taxRate: '13%', remark: '' }],
   pricing: { mode: 'discount', gateway: 0, cloud: 0, service: 0, total: 0, rates: { gateway: 0.45, cloud: 1, service: 0.8 } },
@@ -63,6 +63,22 @@ describe('独立报价单', () => {
     for (const html of [render(), category, total]) {
       for (const label of ['网关产品', '大云产品', '服务']) expect(html).toContain(`aria-label="${label}原厂折扣率"`)
     }
+  })
+
+  it('合同链从我司出货开始，逐行增加渠道，末行签约，所有层级独立选分工和单选中标方', () => {
+    const single = render()
+    expect(single).toContain('新增渠道')
+    expect(single).not.toMatch(/下游渠道层数|渠道贡献|签约方|采购金额|与客户签约/)
+    const multi = { ...draft, partners: ['甲', '乙', '丙'].map(name => ({ name, amount: 300, roles: ['商务推进', '售后维保'] })), winningTier: 2 }
+    const html = render(multi)
+    expect(html).toContain('签约层级')
+    for (const tier of ['我司出货', '二级渠道', '三级渠道', '与客户签约']) {
+      for (const field of ['中标方', '角色分工', '成交金额', '毛利金额', '毛利率']) expect(html).toContain(`aria-label="${tier} · ${field}"`)
+    }
+    const readonly = render(multi, { ...meta, userId: 'other' })
+    expect(readonly).not.toMatch(/新增渠道|删除第 1 家渠道|aria-label="三级渠道 · 毛利率"/)
+    expect(readonly).toContain('商务推进、售后维保')
+    expect(readonly.match(/>中标</g)).toHaveLength(1)
   })
 
   it('负毛利告警；越权、已完结和审批中的单据不能改价，审批人可填写意见', () => {

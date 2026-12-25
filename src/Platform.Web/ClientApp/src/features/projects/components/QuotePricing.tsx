@@ -57,7 +57,9 @@ export function QuotePricing({ draft, report, attempted, change }: PricingProps)
   const labels: Record<PricingMode, string> = {
     discount: text('按销售单价', 'Unit price'), categoryTotal: text('按分类总价', 'Category total'), total: text('按整单总价', 'Quote total'),
   }
-  const canCalculate = Boolean(change && mode !== 'total')
+  // An explicit sales price replaces a pending chain adjustment. Recording a vendor discount must not.
+  const reprice = change && ((next: BidDraft) => change({ ...next, companyIssue: undefined }))
+  const canCalculate = Boolean(reprice && mode !== 'total')
   const columns = {
     cost: text('采购成本', 'Purchase cost'),
     sale: text('分类报价', 'Category quote'),
@@ -72,16 +74,16 @@ export function QuotePricing({ draft, report, attempted, change }: PricingProps)
     return <TextInput aria-label={label} inputMode="decimal"
       error={showError ? rawError : undefined} data-bid-invalid={rawError ? '' : undefined}
       classNames={{ input: styles.numeric, error: styles.pricingError }} value={draft.pricing[key]}
-      rightSection={text('元', '¥')} onChange={event => change?.({ ...draft,
+      rightSection={text('元', '¥')} onChange={event => reprice?.({ ...draft,
         pricing: { ...draft.pricing, [key]: event.currentTarget.value } })} />
   }
 
   return <Stack gap="sm">
     <Group justify="space-between" wrap="wrap" gap="sm">
       <Title order={2} fz="var(--app-section-title-size)">{text('计价方式与分类汇总', 'Pricing and category summary')}</Title>
-      {change ? <SegmentedControl<PricingMode> aria-label={text('计价方式', 'Pricing mode')} value={mode}
+      {reprice ? <SegmentedControl<PricingMode> aria-label={text('计价方式', 'Pricing mode')} value={mode}
         data={(['discount', 'categoryTotal', 'total'] as const).map(value => ({ value, label: labels[value] }))}
-        onChange={next => change(switchPricing(draft, report, next))} /> : <Badge size="lg" variant="light">{labels[mode]}</Badge>}
+        onChange={next => reprice(switchPricing(draft, report, next))} /> : <Badge size="lg" variant="light">{labels[mode]}</Badge>}
     </Group>
     {mode === 'total' && change && <div className={styles.totalBar}>
       <Group gap="xs" wrap="nowrap" align="flex-start">
@@ -123,7 +125,7 @@ export function QuotePricing({ draft, report, attempted, change }: PricingProps)
             <Table.Td data-label={columns.profit} ta="end" data-loss={profit && profit.amount < 0}>{money(profit?.amount ?? null)}</Table.Td>
             <Table.Td data-label={columns.margin} ta="end" data-loss={profit && profit.amount < 0}>{profit?.margin ?? '—'}</Table.Td>
             {canCalculate && <Table.Td data-label={columns.target} ta="end" className={table.full}>
-              {count && change ? <MarginCalculator key={mode} category={category} draft={draft} change={change} /> : '—'}
+              {count && reprice ? <MarginCalculator key={mode} category={category} draft={draft} change={reprice} /> : '—'}
             </Table.Td>}
           </Table.Tr>
         })}</Table.Tbody>

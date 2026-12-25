@@ -353,7 +353,7 @@ export default function BidDesk({
       </Stack>
       {importing && canEdit && quote && draft && <ImportQuote replacing={dirty || quote.lines.length > 0} onClose={() => setImporting(false)}
         onImport={lines => {
-          updateDraft({ ...draft, lines, pricing: defaultPricing() })
+          updateDraft({ ...draft, lines, pricing: defaultPricing(), companyIssue: undefined })
           setSheetKey(value => value + 1)
           setAttempted(false)
           setFailure(null)

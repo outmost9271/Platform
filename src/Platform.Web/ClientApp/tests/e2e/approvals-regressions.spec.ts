@@ -33,7 +33,7 @@ function quoteIdentity(number: number) {
 function draftQuote(number: number): ProjectQuote {
   return {
     ...quoteIdentity(number), status: 'draft', lines: [{ ...line }], note: '', total: line.unitPrice,
-    partners: [], costTotal: line.costPrice, pricing: { mode: 'discount', gateway: 0, cloud: 0, service: 0, total: 0, rates: { gateway: 1, cloud: 1, service: 0.5 } },
+    partners: [], winningTier: 0, companyRoles: [], costTotal: line.costPrice, pricing: { mode: 'discount', gateway: 0, cloud: 0, service: 0, total: 0, rates: { gateway: 1, cloud: 1, service: 0.5 } },
     projectName: '', customerName: '', submittedBy: null, submittedByName: '', submittedAt: null,
     withdrawnBy: null, withdrawnByName: '', withdrawnAt: null, steps: [], approvalRouteId: null, approvalRouteName: null,
   }
@@ -382,11 +382,21 @@ test('import-quote', { tag: '@导入采购单价后独立填写原厂折扣率�
   await expect(gateway).toHaveValue('0.5')
   await page.getByLabel('整单含税总价').fill('250')
   await expect(quotePaper(page).locator('output')).toHaveText(/250\.00$/)
-  await page.getByRole('radiogroup', { name: '下游渠道层数' }).getByText('1', { exact: true }).click()
-  await page.getByLabel('第 1 层渠道名称').fill('渠道甲')
-  await page.getByLabel('第 1 层成交金额').fill('400')
-  await page.getByLabel('第 1 层渠道贡献').fill('交付')
-  await expect(page.getByRole('table', { name: '利润分配' })).toContainText('37.50%')
+  const chain = page.getByRole('table', { name: '利润分配' })
+  await expect(chain.getByRole('radio', { name: '我司出货 · 中标方' })).toBeChecked()
+  await page.getByRole('button', { name: '新增渠道' }).click()
+  await chain.getByLabel('与客户签约 · 渠道', { exact: true }).fill('渠道甲')
+  await chain.getByLabel('与客户签约 · 角色分工').click()
+  for (const role of ['实施交付', '中标投标']) await page.getByRole('option', { name: role }).click()
+  await page.keyboard.press('Escape')
+  await chain.getByRole('radio', { name: '与客户签约 · 中标方' }).check()
+  await expect(chain.getByRole('radio', { checked: true })).toHaveCount(1)
+  await chain.getByLabel('与客户签约 · 成交金额').fill('400')
+  await expect(chain.getByLabel('与客户签约 · 毛利率')).toHaveValue('37.50')
+  await chain.getByLabel('与客户签约 · 毛利金额').fill('50')
+  await expect(chain.getByLabel('与客户签约 · 成交金额')).toHaveValue('300.00')
+  await chain.getByLabel('与客户签约 · 毛利率').fill('20')
+  await expect(chain.getByLabel('与客户签约 · 成交金额')).toHaveValue('312.50')
   await page.getByRole('button', { name: '提交审批' }).click()
   await expect(page.getByRole('dialog', { name: '提交报价审批？' })).toContainText('250.00')
 })
@@ -406,7 +416,7 @@ test('unit-price-validation', { tag: '@报价漏填时保存和提交均定位�
     writes.push(request.method())
     expect(request.method()).toBe('PUT')
     expect(request.headers()['x-csrf-token']).toBe('approval-test')
-    expect(body).toEqual({ version: project.version, partners: [], pricing: quote.pricing,
+    expect(body).toEqual({ version: project.version, partners: [], winningTier: 0, companyRoles: [], pricing: quote.pricing,
       lines: [line, { ...line, name: '赠送服务', costPrice: 0, unitPrice: 0, amount: 0 }], note: '' })
     quote.lines = body.lines
     quote.total = line.unitPrice

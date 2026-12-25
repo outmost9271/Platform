@@ -94,7 +94,15 @@
 .secondary { color: var(--mantine-color-dimmed); }
 .amount { font-weight: 600; }
 .sale { font-size: var(--mantine-font-size-lg); color: var(--mantine-color-anchor); }
-.chain td { vertical-align: top; }
+.chain {
+  & td { vertical-align: middle; }
+  & td[data-loss='true'] input { color: var(--mantine-color-error); }
+  & .numeric { padding-inline-start: var(--mantine-spacing-xs); }
+  & :global(.mantine-MultiSelect-pill) { max-inline-size: 100%; }
+}
+@container bid-paper (width < 52rem) {
+  .chain td[data-label] { align-items: start; text-align: start; }
+}
 .projectPrice { inline-size: 13rem; }
 .pricingError { text-align: start; }
 .pricing td { vertical-align: middle; }
