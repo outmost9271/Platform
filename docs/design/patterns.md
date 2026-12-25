@@ -9,7 +9,7 @@
 - [PageShell](../../src/Platform.Web/ClientApp/src/app/layout/PageShell.tsx) 提供固定 `65px` 图标侧栏，以独立底色和留白区分主区，不加分隔线。品牌居上，一级导航项在可用空间内居中，底部依次为管理模式、语言、主题和账号工具。一级入口为 `40×40px`，悬停或键盘聚焦时提示名称。当前栏目使用主题选中底色，管理模式用中性反色单独标明。矮窗可滚动主导航区；放不下品牌和工具时，整栏也可滚动。
 - 术语固定为：图标式侧边导航栏（侧栏）、主导航区、一级导航项、全局工具区、主内容区、二级导航标签栏。“管理”切换公共/后台导航模式，不叫侧栏展开/收起。
 - [AppNavbar](../../src/Platform.Web/ClientApp/src/app/layout/AppNavbar.tsx) 按路由切换公共与后台模式，标明当前一级栏目。[公共导航](../../src/Platform.Web/ClientApp/src/app/navigation/publicNavigation.ts)按权限过滤；[后台导航](../../src/Platform.Web/ClientApp/src/app/navigation/adminNavigation.ts)按用户与组织、系统管理分组。标签不是操作工具栏，内容页面不是弹窗。
-- 公共一级导航依次为汇报、往来单位、项目管理、市场计划。项目管理按权限显示。根地址 `/` 替换跳转至 `/reports`，品牌链接和未找到页面的返回链接直接进入汇报。已移除的地址统一显示未找到页面，不再作为管理模式的返回目标；无有效历史时返回汇报。
+- 公共一级导航从上到下依次为市场计划、项目管理、汇报、往来单位。项目管理按权限显示。根地址 `/` 替换跳转至 `/reports`，品牌链接和未找到页面的返回链接直接进入汇报。已移除的地址统一显示未找到页面，不再作为管理模式的返回目标；无有效历史时返回汇报。
 - [汇报页壳](../../src/Platform.Web/ClientApp/src/pages/Reports.tsx)的主标题为「汇报」，右上角依次是「日报」「周报」「服务工单」三个二级标签。`/reports` 默认选中「日报」，`/reports?section=weekly` 选中「周报」。浏览器标题由当前标签名和平台名称组成（如 `周报 - YIIXCRM`）。周报仍留空，不请求业务数据。[工单列表和详情](../business/service-tickets.md#工单与查询)均选中「服务工单」。
 - [往来单位](../../src/Platform.Web/ClientApp/src/app/layout/PartnerWorkspace.tsx)使用办公楼图标，默认进入「客户」（`/customers`）。右上角依次为「客户」「渠道」（`/channels`），渠道按[权限](../business/permissions.md)显示，只有客户可用时不显示单项标签。切换标签、刷新和后退按地址选中对应目录；客户详情保留自己的档案页头，侧栏仍选中「往来单位」。
 - [日报工作区](../../src/Platform.Web/ClientApp/src/features/dailyReports/DailyReportsWorkspace.tsx)未登录时提供登录入口。登录后在工具栏切换「提交日报」和「查看日报」。左上角 `DateField` 是唯一选日入口，今天、昨天和历史日期都在日历内选择。日历标明已提交日期，提交时另标本人草稿。切换模式或填报人不改变日期。
