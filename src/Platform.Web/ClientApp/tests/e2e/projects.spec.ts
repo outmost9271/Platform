@@ -15,6 +15,15 @@ const channelContacts: Record<string, typeof contacts> = {
 }
 const date = '2026-12-10'
 
+function boardForecast(sprintCount: number, amount: number, riskCount = 0) {
+  const zero = { count: 0, amount: 0 }
+  const next = { start: '2027-01-01', performanceGoal: null, grossProfitGoal: null, completed: zero, predicted: zero,
+    important: zero, grossProfit: zero, committed: zero, lowRisk: zero, otherSprint: zero, highRisk: zero, pipeline: zero, gap: null }
+  const current = { ...next, start: '2026-10-01', otherSprint: { count: sprintCount, amount: sprintCount * amount },
+    highRisk: { count: riskCount, amount: riskCount * amount }, pipeline: { count: sprintCount + riskCount, amount: (sprintCount + riskCount) * amount } }
+  return { current, next, weekNew: zero, monthNew: zero, createdAndWon: zero, nextSigning: zero }
+}
+
 function savedQuote(number = 1, product = '网络设备', cost = 80): ProjectQuote {
   return {
     id: `01900000-0000-7000-8001-${String(number).padStart(12, '0')}`, code: `BJ${String(number).padStart(4, '0')}`,
@@ -229,7 +238,7 @@ test('project-views', { tag: '@旧看板地址显示项目列表，列表与分�
   const summaries: URLSearchParams[] = []
   await page.route(url => url.pathname === `${api}/board`, route => {
     summaries.push(new URL(route.request().url()).searchParams)
-    return route.fulfill({ json: { today: date, summary: metrics, results: [{ key: 'open', metrics }],
+    return route.fulfill({ json: { today: date, forecast: boardForecast(1, 100), summary: metrics, results: [{ key: 'open', metrics }],
       months: [], statuses: [{ key: 'sprint', metrics }] } })
   })
   await page.goto('/projects?view=board')
@@ -258,7 +267,7 @@ test('grouped-board', { tag: '@分组看板独立翻页，进入详情后恢复�
   const metrics = (count: number) => ({ count, opportunityAmount: count * 10000, openAmount: count * 10000,
     contractAmount: 0, highRisk: 1, overdue: 0, unfollowed: 0, pending: 0 })
   await page.route(url => url.pathname === `${api}/board`, route => route.fulfill({ json: {
-    today: date, summary: metrics(41), results: [{ key: 'open', metrics: metrics(41) }], months: [],
+    today: date, forecast: boardForecast(40, 10000, 1), summary: metrics(41), results: [{ key: 'open', metrics: metrics(41) }], months: [],
     statuses: [{ key: 'sprint', metrics: metrics(40) }, { key: 'highRisk', metrics: metrics(1) }, { key: 'committed', metrics: metrics(0) }],
   } }))
   await page.route(url => url.pathname === api && url.searchParams.has('projectStatus'), route => {
@@ -276,13 +285,17 @@ test('grouped-board', { tag: '@分组看板独立翻页，进入详情后恢复�
   await page.goto('/projects')
   await page.getByRole('button', { name: '分组看板', exact: true }).click()
   const lane = page.getByRole('region', { name: '冲刺项目', exact: true })
+  const pipeline = page.getByRole('table', { name: '季度商机保有量' })
+  await expect(pipeline.getByRole('row', { name: /商机保有量/ })).toContainText('41.00 / 41')
   await expect(page.getByRole('region', { name: '必签项目' })).toContainText('暂无项目')
   await lane.getByRole('button', { name: '下一页' }).click()
   const row = lane.getByRole('link', { name: /回归验证项目/ })
   await expect(row).toBeVisible()
   await expect(lane).toContainText('40.00 万元')
   await expect(page.getByRole('link', { name: /highRisk-1-0/ })).toBeVisible()
+  await expect(pipeline.getByRole('row', { name: /冲刺未勾选/ })).toContainText('40.00 / 40')
   await lane.getByRole('button', { name: '展开冲刺项目' }).click()
+  await expect(pipeline).toHaveCount(0)
   // Navigate in the same frame, before the browser dispatches a deferred scroll event.
   await row.evaluate(link => {
     if (!(link instanceof HTMLAnchorElement)) throw new Error('项目行必须是详情链接')

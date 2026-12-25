@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Platform.Web.Features.MarketingPlans;
 using Platform.Web.Features.SalesProjects.Models;
@@ -102,13 +101,12 @@ internal static partial class SalesProjectBoard
             DateOnly today, CancellationToken token)
         {
             // Normalize each period from today, not from Monday (which may be in the previous quarter).
-            var date = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            MarketingPeriod Period(string kind) => MarketingPeriod.From(kind, date)!.Value;
-            var thisQuarter = Period("quarter");
+            var thisQuarter = MarketingPeriod.Containing("quarter", today);
             var nextQuarter = new MarketingPeriod("quarter", thisQuarter.End.AddDays(1));
             var goals = await LoadGoals(db, filter, actorId, thisQuarter.Start, nextQuarter.Start, token);
             Quarter WithGoals(MarketingPeriod period) => new(period, goals.GetValueOrDefault(period.Start));
-            return new(Period("week"), Period("month"), WithGoals(thisQuarter), WithGoals(nextQuarter));
+            return new(MarketingPeriod.Containing("week", today), MarketingPeriod.Containing("month", today),
+                WithGoals(thisQuarter), WithGoals(nextQuarter));
         }
 
         private Quarter? At(DateOnly date) => Current.Contains(date) ? Current : Next.Contains(date) ? Next : null;

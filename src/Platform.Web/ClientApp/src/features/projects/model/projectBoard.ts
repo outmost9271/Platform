@@ -11,9 +11,37 @@ interface ProjectGroup {
   metrics: ProjectMetrics
 }
 
+export type ForecastMetric = { amount: number; count: number }
+
+export interface ForecastQuarter {
+  start: string
+  performanceGoal: number | null
+  grossProfitGoal: number | null
+  completed: ForecastMetric
+  predicted: ForecastMetric
+  important: ForecastMetric
+  grossProfit: ForecastMetric
+  committed: ForecastMetric
+  lowRisk: ForecastMetric
+  otherSprint: ForecastMetric
+  highRisk: ForecastMetric
+  pipeline: ForecastMetric
+  gap: number | null
+}
+
+export interface ProjectForecast {
+  current: ForecastQuarter
+  next: ForecastQuarter
+  weekNew: ForecastMetric
+  monthNew: ForecastMetric
+  createdAndWon: ForecastMetric
+  nextSigning: ForecastMetric
+}
+
 /** Totals cover all matching projects, independent of each lane's current page. */
 export interface ProjectBoardData {
   today: string
+  forecast: ProjectForecast
   summary: ProjectMetrics & {
     openAmount: number
     contractAmount: number

@@ -7,7 +7,7 @@
 .summary {
   composes: strip from '../../../shared/ui/MetricDisplay.module.css';
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr) minmax(0, 1.38fr) minmax(0, 1fr);
-  padding-block: var(--mantine-spacing-md);
+  background: transparent;
   row-gap: var(--mantine-spacing-lg);
   & > section {
     min-inline-size: 0;
@@ -85,7 +85,7 @@
   .heading > svg { max-width: 16px; }
 }
 .scroll {
-  max-block-size: clamp(17rem, 100dvh - 28.5rem, 56rem);
+  max-block-size: clamp(17rem, 100dvh - 42rem, 56rem);
   overflow: auto;
   scrollbar-width: thin;
   scroll-padding-block-start: 3rem;
