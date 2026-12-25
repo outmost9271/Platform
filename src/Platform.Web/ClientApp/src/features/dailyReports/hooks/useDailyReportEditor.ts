@@ -11,6 +11,7 @@ import {
   DRAFT_AUTOSAVE_DELAY_MS,
   type DraftFieldErrors,
   type DraftFields,
+  type ReportMode,
   canAutoSaveDraft,
   draftFromReport,
   hasFieldErrors,
@@ -21,7 +22,7 @@ import {
 export type AutoSaveStatus = 'idle' | 'pending' | 'saving' | 'saved' | 'error'
 
 interface UseDailyReportEditorOptions {
-  workspaceMode: 'submit' | 'view'
+  workspaceMode: ReportMode
   data: DailyReportResponse | undefined
   editing: boolean
   reloading: boolean

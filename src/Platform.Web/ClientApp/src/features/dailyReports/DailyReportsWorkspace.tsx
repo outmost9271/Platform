@@ -38,6 +38,7 @@ import { ReportReader } from './components/ReportReader'
 import { ReportSidebar } from './components/ReportSidebar'
 import { useDailyReportEditor } from './hooks/useDailyReportEditor'
 import {
+  type ReportMode,
   addBusinessDays,
   buildDayStatusMap,
   buildReportSearchParams,
@@ -49,8 +50,6 @@ import {
   upsertDayEntry,
 } from './model/dailyReportModel'
 import classes from './DailyReports.module.css'
-
-type ReportWorkspaceMode = 'submit' | 'view'
 
 const DAY_MS = 86_400_000
 const BEIJING_OFFSET_MS = 28_800_000
@@ -95,7 +94,7 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
   const [opened, setOpened] = useState({ key: location.key, day: today })
   if (opened.key !== location.key) setOpened({ key: location.key, day: today })
   const route = resolveReportRoute(searchParams, today)
-  const activeMode: ReportWorkspaceMode = route.mode
+  const activeMode: ReportMode = route.mode
   const isSubmitMode = activeMode === 'submit'
   const selectedDate = !searchParams.has('date') && opened.day < today ? opened.day : route.date
   const selectedUserId = isSubmitMode ? selfId : (route.userId ?? selfId)
@@ -138,7 +137,7 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
   useBusinessDayTick(() => setToday(getBusinessToday()))
 
   const navigateTo = useCallback(
-    (nextDate: string, nextUserId: string | undefined, nextMode: ReportWorkspaceMode) => {
+    (nextDate: string, nextUserId: string | undefined, nextMode: ReportMode) => {
       const targetUserId = nextMode === 'submit' ? undefined : nextUserId
       setSearchParams(buildReportSearchParams(nextDate, today, targetUserId, selfId, searchParams, nextMode))
     },
@@ -211,11 +210,7 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
 
   const users = activeData?.users ?? knownUsers
   const days = activeData?.days ?? (knownDays?.userId === selectedUserId ? knownDays.days : [])
-  const calendarDays = useMemo(
-    () => (isSubmitMode ? days : days.filter((item) => item.submitted)),
-    [isSubmitMode, days],
-  )
-  const dayStatusMap = useMemo(() => buildDayStatusMap(calendarDays), [calendarDays])
+  const dayStatusMap = useMemo(() => buildDayStatusMap(days, route.mode), [days, route.mode])
 
   const datePresets = useMemo(
     () => [
@@ -338,7 +333,7 @@ function DailyReportsContent({ selfId }: { selfId: string }) {
             }
           }}
         />
-        <SegmentedControl<ReportWorkspaceMode>
+        <SegmentedControl<ReportMode>
           aria-label={text('日报模式', 'Daily report mode')}
           h="var(--app-toolbar-field-size)"
           className={classes.modeSwitch}
