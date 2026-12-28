@@ -82,6 +82,7 @@ public class InitializationTests(WebApplicationTestFactory factory)
         [
             "ApiTokens", "AspNetUsers", "Configs", "DataProtectionKeys", "Departments", "Files", "Logs", "SalesProjects",
             "RoleGroups", "DepartmentRoleGrants", "CustomerChannels", "ChannelContacts", "CustomerFollowUps",
+            "Suppliers", "SupplierContacts",
             "SalesProjectAnalyses", "SalesProjectAnalysisArchives", "ServiceTickets", "MarketingPlans", "DailyReports"
         ];
         foreach (var table in expected)

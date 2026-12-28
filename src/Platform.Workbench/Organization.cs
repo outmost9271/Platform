@@ -74,6 +74,8 @@ internal static partial class Workbench
             AssignableRole(business, "渠道协作", PermissionCatalog.ChannelsAccess) })
             foreach (var team in new[] { sales, partners })
                 db.DepartmentRoleGrants.Add(new DepartmentRoleGrant { DepartmentId = team.Id, RoleId = roleId });
+        var supplierRole = AssignableRole(business, "供应商管理", PermissionCatalog.SuppliersAccess);
+        db.DepartmentRoleGrants.Add(new DepartmentRoleGrant { DepartmentId = partners.Id, RoleId = supplierRole });
         var reviewer = AssignableRole(review, "报价审核", PermissionCatalog.ProjectsApprove);
         db.UserRoleGroupGrants.Add(new UserRoleGroupGrant { UserId = people[1].Id, GroupId = review.Id });
         db.UserRoles.Add(new IdentityUserRole<Guid> { UserId = people[2].Id, RoleId = reviewer });
