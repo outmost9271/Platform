@@ -543,7 +543,7 @@ export function GroupedBoard({ data, groups, filters, apply, steps, link }: Prop
     : groups.lanes
 
   return (
-    <section className={css.board} aria-label={text('分组看板', 'Grouped board')}>
+    <section className={css.board} aria-label={text('项目看板', 'Project board')}>
       {!activeExpanded && (
         <>
           <QuarterForecast data={data.forecast} />

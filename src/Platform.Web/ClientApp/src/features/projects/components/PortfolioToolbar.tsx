@@ -1,5 +1,5 @@
 import { Button, Group, Input, Pill, SegmentedControl, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
-import { mdiFilterVariant, mdiFormatListBulleted, mdiPlus, mdiViewColumnOutline } from '@mdi/js'
+import { mdiFilterVariant, mdiFormatListBulleted, mdiPlus, mdiStar, mdiStarOutline, mdiViewColumnOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useRef, useState, type ReactNode } from 'react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
@@ -143,12 +143,12 @@ export function PortfolioToolbar(props: Props) {
   const thisMonth = filters.dateField === 'expectedSigningDate' && filters.from === month.from && filters.to === month.to
   const highRisk = filters.projectStatus.length === 1 && filters.projectStatus[0] === 'highRisk'
   return <Stack gap="xs">
-    <WorkspaceToolbar actions={<>
+    <WorkspaceToolbar gap={8} actions={<>
       <Button h="var(--app-toolbar-field-size)" px="sm" variant="default" onClick={props.switchView}
         leftSection={<Icon path={props.grouped ? mdiFormatListBulleted : mdiViewColumnOutline} size={0.85} aria-hidden />}>
-        {props.grouped ? text('项目列表', 'Project list') : text('分组看板', 'Grouped board')}
+        {props.grouped ? text('项目列表', 'Project list') : text('项目看板', 'Project board')}
       </Button>
-      <Button h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />} onClick={create}>
+      <Button h="var(--app-toolbar-field-size)" px="sm" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />} onClick={create}>
         {text('新建项目', 'New project')}
       </Button>
     </>}>
@@ -156,7 +156,7 @@ export function PortfolioToolbar(props: Props) {
         value={filters.mine ? 'mine' : 'all'} onChange={value => apply({ ...filters, mine: value === 'mine', ownerId: [] })}
         data={[{ value: 'all', label: text('全团队', 'Team') }, { value: 'mine', label: text('我负责的', 'Mine') }]} />
       {search}
-      <Button ref={trigger} h="var(--app-toolbar-field-size)" variant={active.length ? 'light' : 'default'} aria-haspopup="dialog"
+      <Button ref={trigger} h="var(--app-toolbar-field-size)" px="sm" variant={active.length ? 'light' : 'default'} aria-haspopup="dialog"
         leftSection={<Icon path={mdiFilterVariant} size={0.8} aria-hidden />} onClick={() => setOpened(true)}>
         {text('组合筛选', 'Filters')}{active.length ? ` (${active.length})` : ''}
       </Button>
@@ -167,6 +167,10 @@ export function PortfolioToolbar(props: Props) {
       <Button h="var(--app-toolbar-field-size)" px="sm" variant={highRisk ? 'light' : 'default'} color={highRisk ? 'red' : undefined}
         aria-pressed={highRisk}
         onClick={() => apply({ ...filters, projectStatus: highRisk ? [] : ['highRisk'] })}>{text('高风险', 'High risk')}</Button>
+      <Button h="var(--app-toolbar-field-size)" px="sm" variant={filters.starred ? 'light' : 'default'} aria-pressed={filters.starred}
+        leftSection={<Icon path={filters.starred ? mdiStar : mdiStarOutline} size={0.8} aria-hidden
+          color={filters.starred ? 'light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-4))' : undefined} />}
+        onClick={() => apply({ ...filters, starred: !filters.starred })}>{text('只看星标', 'Starred only')}</Button>
       {refresh}
       {filtered && <Button variant="subtle" px="xs" h="var(--app-toolbar-field-size)" onClick={reset}>{text('清空筛选', 'Clear filters')}</Button>}
     </WorkspaceToolbar>

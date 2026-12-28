@@ -1,8 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { laneQuery, leadingSigningMonths, selectSigningMonth } from './projectBoard'
+import { isProjectBoard, laneQuery, leadingSigningMonths, selectSigningMonth } from './projectBoard'
 import { emptyFilters, projectQuery } from './projectFilters'
 
-describe('分组看板', () => {
+describe('项目看板', () => {
+  it('默认打开看板，只有指定列表才显示列表', () => {
+    expect(isProjectBoard(new URLSearchParams())).toBe(true)
+    expect(isProjectBoard(new URLSearchParams('view=grouped'))).toBe(true)
+    expect(isProjectBoard(new URLSearchParams('view=list'))).toBe(false)
+  })
+  it('只看星标叠加搜索及其他筛选，列表、汇总与分栏共用，清空后不限制', () => {
+    const filters = { ...emptyFilters, starred: true, mine: true, stage: ['4'] }
+    for (const query of [projectQuery(1, '园区', filters), projectQuery(null, '园区', filters), laneQuery('sprint', 1, '园区', filters)]) {
+      expect(Object.fromEntries(new URLSearchParams(query!))).toMatchObject({ starred: 'true', mine: 'true', stage: '4', search: '园区' })
+    }
+    expect(projectQuery(null, '', emptyFilters)).toBe('')
+  })
   it('汇总复用列表筛选和关键词，不带页码', () => {
     const filters = { ...emptyFilters, ownerId: ['a', 'b'], result: ['open'], stage: ['1', '4'], minAmount: '100' }
     const query = new URLSearchParams(projectQuery(null, '客户', filters))

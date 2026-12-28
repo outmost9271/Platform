@@ -55,6 +55,10 @@ export interface ProjectBoardData {
   results: ProjectGroup[]
 }
 
+export function isProjectBoard(params: URLSearchParams) {
+  return params.get('view') !== 'list'
+}
+
 // Never broaden a multi-status filter when reading a column independently.
 export function laneQuery(status: ProjectStatus, page: number, search: string, filters: ProjectFilters) {
   if (filters.projectStatus.length && !filters.projectStatus.includes(status)) return null

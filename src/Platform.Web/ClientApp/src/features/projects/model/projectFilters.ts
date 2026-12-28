@@ -6,6 +6,7 @@ export type Selection = typeof selectionKeys[number]
 export type ProjectDate = 'expectedSigningDate' | 'createdAt' | 'updatedAt' | 'completedDate'
 export type ProjectFilters = Record<Selection, string[]> & {
   mine: boolean
+  starred: boolean
   dateField: ProjectDate
   from: string
   to: string
@@ -14,7 +15,7 @@ export type ProjectFilters = Record<Selection, string[]> & {
 }
 
 export const emptyFilters: ProjectFilters = {
-  mine: false, ownerId: [], stage: [], projectType: [], projectStatus: [], result: [],
+  mine: false, starred: false, ownerId: [], stage: [], projectType: [], projectStatus: [], result: [],
   dateField: 'expectedSigningDate', from: '', to: '', minAmount: '', maxAmount: '',
 }
 
@@ -53,6 +54,7 @@ export function projectQuery(page: number | null, search: string, filters: Proje
   if (page !== null) params.set('page', String(page))
   if (search) params.set('search', search)
   if (filters.mine) params.set('mine', 'true')
+  if (filters.starred) params.set('starred', 'true')
   for (const key of selectionKeys) {
     if (key === 'ownerId' && filters.mine) continue
     for (const value of filters[key].toSorted()) params.append(key, value)

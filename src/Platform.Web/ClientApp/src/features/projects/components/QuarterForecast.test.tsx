@@ -34,7 +34,7 @@ function render(input: ProjectForecast) {
   ).replace(/<style[^>]*>.*?<\/style>/gs, '').replace(/<[^>]+>|\s/g, '')
 }
 
-describe('分组看板季度预测', () => {
+describe('项目看板季度预测', () => {
   it('对照跨年季度，展示金额、达成率、报价覆盖数和有正负号的缺口', () => {
     const view = render(data)
     for (const value of [
