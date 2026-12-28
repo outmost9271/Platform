@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
 import { getApiErrorMessage, isForbiddenError, isUnauthorizedError } from '@Shared/api/httpError'
 import { loadModule } from '@Shared/api/moduleApi'
-import { startSync, syncUrl, type RunPage, type SyncMode } from '../api/directorySync'
+import { startSync, syncUrl, type RunPage, type SyncMode, type SyncScope } from '../api/directorySync'
 import { useAdminReadOptions } from './useAdminReadOptions'
 
 function useSyncOptions(onDenied: () => void) {
@@ -65,13 +65,13 @@ export function useDirectorySync(onDenied: () => void, onAccepted: () => void) {
   }
   const canStart = !!data?.configured && !!data.requestToken && !latest.error && !failure?.uncertain
     && !running && !isValidating && !submitting
-  async function start(mode: SyncMode) {
-    if (!canStart || locked.current || !data) return
+  async function start(mode: SyncMode, scope: SyncScope) {
+    if (!canStart || locked.current || !data || (scope === 'organization' && !data.organizationEnabled)) return
     locked.current = true
     setSubmitting(mode)
     setFailure(undefined)
     try {
-      const id = await startSync(mode, data.requestToken)
+      const id = await startSync(mode, data.requestToken, scope)
       setAcceptedId(id)
       onAccepted()
     } catch (error) {
