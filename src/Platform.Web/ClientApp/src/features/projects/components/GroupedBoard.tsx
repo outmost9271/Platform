@@ -1,218 +1,578 @@
-import { ActionIcon, Badge, Group, Progress, Stack, Text, Title, Tooltip, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Badge, Center, Loader, Progress, Text, UnstyledButton } from '@mantine/core'
 import {
-  mdiAlertCircleOutline, mdiArrowCollapse, mdiArrowExpand, mdiBellOutline, mdiCalendarMonthOutline,
-  mdiCheckCircleOutline, mdiFlagOutline, mdiTarget,
+  mdiAlertCircleOutline,
+  mdiArrowCollapse,
+  mdiArrowExpand,
+  mdiCurrencyCny,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { Link, type LinkProps } from 'react-router'
+import type { MouseEvent } from 'react'
+import { Link } from 'react-router'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
-import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { Empty } from '@Shared/ui/Empty'
 import { PageNumbers } from '@Shared/ui/ListFooter'
 import { DistributionRing, MetricLabel } from '@Shared/ui/MetricDisplay'
+import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { RecordList } from '@Shared/ui/RecordList'
+import { RetryNotice } from '@Shared/ui/RetryNotice'
+import { formatDateTime } from '@Shared/utils/businessDate'
 import { formatMoney, wanNumber } from '@Shared/utils/currency'
-import { projectsPageSize } from '../api/projectApi'
+import { readPhase } from '@Shared/utils/readPhase'
+import { projectsPageSize, type ProjectStatus, type ProjectSummary } from '../api/projectApi'
 import type { ProjectLane, useProjectLanes } from '../hooks/useProjectLanes'
-import { leadingSigningMonths, selectSigningMonth, type ProjectBoardData, type ProjectMetrics } from '../model/projectBoard'
-import { projectPeriods, type ProjectFilters } from '../model/projectFilters'
+import {
+  leadingSigningMonths,
+  selectSigningMonth,
+  type ProjectBoardData,
+} from '../model/projectBoard'
+import type { ProjectFilters } from '../model/projectFilters'
 import { useProjectLabels, useProjectResults } from '../model/projectLabels'
 import { projectResultColors } from '../public/customerRecords'
 import { ProjectName } from './ProjectName'
 import { QuarterForecast } from './QuarterForecast'
 import css from './GroupedBoard.module.css'
 
+type ProjectRowItem = ProjectSummary & { analysisCount: number }
+
+export interface BoardDetailLink {
+  state?: Record<string, unknown>
+  onClick?: (event: MouseEvent) => void
+}
+
 interface Props {
   data: ProjectBoardData
+  groups: ReturnType<typeof useProjectLanes>
   filters: ProjectFilters
   apply: (next: ProjectFilters) => void
-  groups: ReturnType<typeof useProjectLanes>
   steps: string[]
-  link: Pick<LinkProps, 'state' | 'onClick'>
+  link: BoardDetailLink
 }
 
-const amount = (value: number) => <span title={formatMoney(value)}>{wanNumber(value, 'fixed2')}</span>
+const resultKeys = ['open', 'won', 'lost', 'invalid'] as const
 
-function GroupedSummary({ data, filters, apply }: Pick<Props, 'data' | 'filters' | 'apply'>) {
-  const text = useBilingualText()
-  const results = useProjectResults()
-  const { summary, today } = data
-  const months = leadingSigningMonths(data.months)
-  const composition = data.results.filter(({ metrics }) => metrics.opportunityAmount > 0)
-  const signals = [
-    { key: 'highRisk', label: text('进行中高风险', 'Open high risk'), count: summary.highRisk, severity: 'danger' },
-    { key: 'overdue', label: text('预签已逾期', 'Overdue signing'), count: summary.overdue, severity: 'danger' },
-    { key: 'unfollowed', label: text('进行中未跟进', 'Never followed up'), count: summary.unfollowed, severity: 'warning' },
-    { key: 'pending', label: text('报价审批中', 'Quotes in review'), count: summary.pending, severity: 'info' },
-  ] as const
-  return <div className={css.summary}>
-    <section className={css.totals}>
-      <MetricLabel icon={mdiTarget}>{text('商机总额（万元）', 'Opportunity value (10k CNY)')}</MetricLabel>
-      <div className={css.total}>{amount(summary.opportunityAmount)}</div>
-      <Progress.Root size={4} mb={8} aria-hidden="true">
-        {composition.map(({ key, metrics }) => <Progress.Section key={key} color={projectResultColors[key]}
-          title={`${results[key]} · ${formatMoney(metrics.opportunityAmount)}`}
-          value={metrics.opportunityAmount / summary.opportunityAmount * 100} />)}
-      </Progress.Root>
-      <div className={css.fact}>
-        <span className={css.factLabel}>{text('进行中商机', 'Open value')}</span>
-        <strong>{amount(summary.openAmount)}</strong>
-      </div>
-      <div className={css.fact}>
-        <span className={css.factLabel}>{text('合同金额', 'Contract value')}</span>
-        <strong>{amount(summary.contractAmount)}</strong>
-      </div>
-    </section>
-    <section className={css.outcomes} aria-label={text('项目结果', 'Outcomes')}>
-      <DistributionRing label={text('项目总数', 'Projects')} value={String(summary.count)}
-        sections={data.results.map(({ key, metrics }) => ({ color: projectResultColors[key], value: metrics.count / summary.count * 100 }))} />
-      <div className={css.outcomeList}>{data.results.map(({ key, metrics }) => {
-        const active = filters.result.length === 1 && filters.result[0] === key
-        return <UnstyledButton key={key} className={css.outcome} aria-pressed={active} disabled={!metrics.count}
-          onClick={() => apply({ ...filters, result: active ? [] : [key] })}>
-          <span className={css.legend}><i style={{ background: projectResultColors[key] }} />{results[key]}</span>
-          <strong>{metrics.count}</strong>
-        </UnstyledButton>
-      })}</div>
-    </section>
-    <section>
-      <Group justify="space-between" gap="xs" wrap="nowrap" className={css.summaryHeader}>
-        <MetricLabel icon={mdiCalendarMonthOutline}>{text('预签月份', 'Expected signing')}</MetricLabel>
-        <Text size="xs" c="dimmed">{text('商机金额前四（万元）', 'Top 4 by value (10k CNY)')}</Text>
-      </Group>
-      <div className={css.monthList}>
-        {months.map(({ key, metrics }) => {
-          const next = selectSigningMonth(filters, key)
-          const monthRange = projectPeriods(`${key}-01`).month
-          const active = filters.dateField === 'expectedSigningDate' && filters.from === monthRange.from && filters.to === monthRange.to
-          return <UnstyledButton className={css.month} key={key} aria-current={active} disabled={!next}
-            onClick={() => next && apply(next)}>
-            <span className={css.monthKey}>{key}</span>
-            <Progress aria-hidden size={6} color="var(--app-measure)" bg="var(--app-hairline)"
-              value={metrics.opportunityAmount / months[0].metrics.opportunityAmount * 100} />
-            <strong>{amount(metrics.opportunityAmount)}</strong>
-          </UnstyledButton>
-        })}
-      </div>
-    </section>
-    <section>
-      <Group justify="space-between" gap="xs" wrap="nowrap" className={css.summaryHeader}>
-        <MetricLabel icon={mdiBellOutline}>{text('重点关注', 'Needs attention')}</MetricLabel>
-        <Text size="xs" c="dimmed" className={css.todayBadge}>{today}</Text>
-      </Group>
-      <div className={css.signals}>
-        {signals.map(({ key, label, count, severity }) => <div className={css.signal} key={key}
-          data-severity={count > 0 ? severity : 'clear'}>
-          <span>{label}</span>
-          <strong>{text(`${count} 个`, `${count}`)}</strong>
-        </div>)}
-      </div>
-    </section>
-  </div>
+function StageMeter({ stage, stagePath }: Pick<ProjectSummary, 'stage' | 'stagePath'>) {
+  const index = stagePath.indexOf(stage)
+  if (index < 0) return null
+  return (
+    <div className={css.stageMeter}>
+      <span className={css.meterTrack} aria-hidden="true">
+        {stagePath.map((id, stepIndex) => (
+          <i key={id} data-past={stepIndex < index} data-current={stepIndex === index} />
+        ))}
+      </span>
+      <span>{index + 1}/{stagePath.length}</span>
+    </div>
+  )
 }
 
-const symbols = { sprint: mdiFlagOutline, highRisk: mdiAlertCircleOutline, committed: mdiCheckCircleOutline }
+function SigningDate({ date, overdue, label }: { date: string; overdue: boolean; label: string }) {
+  if (!overdue) return <span>{date}</span>
+  return (
+    <span className={css.overdue} title={label}>
+      <Icon path={mdiAlertCircleOutline} size={0.62} aria-hidden="true" />
+      {date}
+    </span>
+  )
+}
 
-function Lane({ lane, metrics, steps, link, today, expanded, toggle, detailed }: Pick<Props, 'steps' | 'link'> & {
-  lane: ProjectLane; metrics: ProjectMetrics; today: string; expanded: boolean; toggle: () => void; detailed: boolean
+function OutcomeOrStage({
+  item,
+  steps,
+  results,
+  lowRiskLabel,
+  compact = false,
+}: {
+  item: ProjectRowItem
+  steps: string[]
+  results: Record<string, string>
+  lowRiskLabel: string
+  compact?: boolean
 }) {
+  const showLowRisk = item.projectStatus === 'sprint' && item.isLowRisk
+  const stageName = steps[item.stage] ?? ''
+  if (item.result !== 'open') {
+    return (
+      <span className={css.stageBadges}>
+        <Badge size="xs" variant="light" color={item.result === 'won' ? 'teal' : 'gray'}>
+          {results[item.result]}
+        </Badge>
+        {showLowRisk && <Badge size="xs" variant="light">{lowRiskLabel}</Badge>}
+      </span>
+    )
+  }
+  return (
+    <div className={css.dealStage}>
+      <span className={css.stageBadges}>
+        <Text span size="xs" fw={500}>{stageName}</Text>
+        {showLowRisk && <Badge size="xs" variant="light">{lowRiskLabel}</Badge>}
+      </span>
+      {!compact && <StageMeter stage={item.stage} stagePath={item.stagePath} />}
+    </div>
+  )
+}
+
+function PortfolioPulse({
+  data,
+  filters,
+  apply,
+  results,
+}: Pick<Props, 'data' | 'filters' | 'apply'> & { results: Record<string, string> }) {
+  const text = useBilingualText()
+  const { summary } = data
+  const unitWan = text('万元', '10k CNY')
+  const countUnit = text('个', '')
+
+  const resultMap = new Map(data.results.map((entry) => [entry.key, entry.metrics]))
+  const resultEntries = resultKeys.map((key) => ({
+    key,
+    label: results[key],
+    color: projectResultColors[key],
+    metrics: resultMap.get(key) ?? { count: 0, opportunityAmount: 0 },
+  }))
+  const ringSections = resultEntries.map(({ color, metrics }) => ({
+    color,
+    value: summary.count > 0 ? (metrics.count * 100) / summary.count : 0,
+  }))
+
+  const toggleResult = (key: string) => {
+    const sole = filters.result.length === 1 && filters.result[0] === key
+    apply({ ...filters, result: sole ? [] : [key] })
+  }
+
+  const topMonths = leadingSigningMonths(data.months)
+  const peakMonth = topMonths[0]?.metrics.opportunityAmount ?? 0
+
+  const attentionItems = [
+    { key: 'highRisk', label: text('进行中高风险', 'Open high risk'), count: summary.highRisk, tone: 'danger' },
+    { key: 'overdue', label: text('预签已逾期', 'Signing overdue'), count: summary.overdue, tone: 'warning' },
+    { key: 'unfollowed', label: text('进行中未跟进', 'Unfollowed open'), count: summary.unfollowed, tone: 'caution' },
+    { key: 'pending', label: text('报价审批中', 'Quotes in review'), count: summary.pending, tone: 'info' },
+  ] as const
+
+  return (
+    <div className={css.pulse}>
+      <section className={css.pulsePanel} aria-label={text('商机汇总', 'Opportunity summary')}>
+        <div>
+          <MetricLabel icon={mdiCurrencyCny}>{text('商机总额（万元）', 'Total pipeline (10k CNY)')}</MetricLabel>
+          <div className={css.heroAmount} title={formatMoney(summary.opportunityAmount)}>
+            {wanNumber(summary.opportunityAmount, 'fixed2')}
+          </div>
+        </div>
+        <div className={css.subAmounts}>
+          <div className={css.subMetric}>
+            <span>{text('进行中商机', 'Open pipeline')}</span>
+            <strong title={formatMoney(summary.openAmount)}>{wanNumber(summary.openAmount, 'fixed2')}</strong>
+          </div>
+          <div className={css.subMetric}>
+            <span>{text('合同金额', 'Won contracts')}</span>
+            <strong title={formatMoney(summary.contractAmount)}>{wanNumber(summary.contractAmount, 'fixed2')}</strong>
+          </div>
+        </div>
+      </section>
+
+      <section className={css.pulsePanel} aria-label={text('项目结果', 'Project outcomes')}>
+        <div className={css.panelHeader}>
+          <h3>{text('项目结果', 'Project outcomes')}</h3>
+          <span className={css.panelHint}>{text('数量 / 万元 · 点击筛选', 'Count / 10k CNY · Click to filter')}</span>
+        </div>
+        <div className={css.outcomeBody}>
+          <DistributionRing
+            label={text('项目总数', 'Projects')}
+            value={String(summary.count)}
+            sections={ringSections}
+          />
+          <div className={css.outcomeList} role="group" aria-label={text('按项目结果筛选', 'Filter by outcome')}>
+            {resultEntries.map(({ key, label, color, metrics }) => {
+              const active = filters.result.includes(key)
+              return (
+                <UnstyledButton
+                  key={key}
+                  type="button"
+                  className={css.outcomeRow}
+                  aria-pressed={active}
+                  disabled={!metrics.count && !active}
+                  onClick={() => toggleResult(key)}
+                >
+                  <span className={css.legend}>
+                    <i style={{ backgroundColor: color }} aria-hidden="true" />
+                    {label}
+                  </span>
+                  <strong>{metrics.count}</strong>
+                  <span className={css.outcomeAmount} title={formatMoney(metrics.opportunityAmount)}>
+                    {wanNumber(metrics.opportunityAmount, 'fixed2')}
+                  </span>
+                </UnstyledButton>
+              )
+            })}
+          </div>
+        </div>
+      </section>
+
+      <section className={css.pulsePanel} aria-label={text('预签月份', 'Expected signing months')}>
+        <div className={css.panelHeader}>
+          <h3>{text('预签月份', 'Signing months')}</h3>
+          <span className={css.panelHint}>{text(`商机金额前四（${unitWan}）`, `Top 4 by value (${unitWan})`)}</span>
+        </div>
+        {topMonths.length === 0 ? (
+          <Text size="xs" c="dimmed">{text('暂无预签分布', 'No signing schedule')}</Text>
+        ) : (
+          <div className={css.monthList}>
+            {topMonths.map((month) => {
+              const nextFilter = selectSigningMonth(filters, month.key)
+              const width = peakMonth > 0 ? (month.metrics.opportunityAmount * 100) / peakMonth : 0
+              return (
+                <UnstyledButton
+                  key={month.key}
+                  type="button"
+                  className={css.monthRow}
+                  disabled={!nextFilter}
+                  title={nextFilter
+                    ? text(`筛选 ${month.key} 预签项目`, `Filter expected signing in ${month.key}`)
+                    : text('当前已按其他时间字段筛选，仅作对比展示', 'Filtered by another date field; comparison only')}
+                  onClick={() => { if (nextFilter) apply(nextFilter) }}
+                >
+                  <div className={css.monthMeta}>
+                    <span className={css.monthKey}>{month.key}</span>
+                    <span className={css.monthStat} title={formatMoney(month.metrics.opportunityAmount)}>
+                      {wanNumber(month.metrics.opportunityAmount, 'fixed2')}
+                      <small> · {month.metrics.count} {countUnit}</small>
+                    </span>
+                  </div>
+                  <Progress size={4} value={width} color="var(--app-measure)" bg="var(--app-hairline)" aria-hidden />
+                </UnstyledButton>
+              )
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className={css.pulsePanel} aria-label={text('重点关注', 'Attention signals')}>
+        <div className={css.panelHeader}>
+          <h3>{text('重点关注', 'Attention')}</h3>
+          <span className={css.panelHint}>{data.today}</span>
+        </div>
+        <div className={css.attentionGrid}>
+          {attentionItems.map(({ key, label, count, tone }) => (
+            <div key={key} className={css.attentionTile} data-tone={count > 0 ? tone : 'muted'}>
+              <span className={css.attentionLabel}>{label}</span>
+              <span className={css.attentionCount}>
+                {count}
+                <small>{countUnit}</small>
+              </span>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function StatusLane({
+  lane,
+  title,
+  metrics,
+  today,
+  expanded,
+  onToggleExpand,
+  steps,
+  results,
+  types,
+  lowRiskLabel,
+  link,
+}: {
+  lane: ProjectLane
+  title: string
+  metrics: { count: number; opportunityAmount: number }
+  today: string
+  expanded: boolean
+  onToggleExpand: () => void
+  steps: string[]
+  results: Record<string, string>
+  types: Record<string, string>
+  lowRiskLabel: string
+  link: BoardDetailLink
+}) {
+  const text = useBilingualText()
+  const wanLabel = text('万元', '10k CNY')
+  const shortWan = text('万', '×10k')
+  const overdueLabel = text('预签已逾期', 'Expected signing overdue')
+  const typeHeading = text('项目类型', 'Project type')
+  const toggleLabel = expanded
+    ? text(`收起${title}`, `Collapse ${title}`)
+    : text(`展开${title}`, `Expand ${title}`)
+
+  const { attach } = lane
+  const items = lane.data?.items ?? []
+  const total = lane.data?.total ?? 0
+  const totalPages = Math.max(1, Math.ceil(total / projectsPageSize))
+  const isWide = lane.status === 'sprint'
+  const phase = readPhase({
+    enabled: lane.enabled,
+    hasData: Boolean(lane.data),
+    empty: total === 0,
+    error: lane.error,
+    validating: lane.loading,
+  })
+
+  return (
+    <section
+      className={css.lane}
+      data-status={lane.status}
+      data-expanded={expanded || undefined}
+      aria-label={title}
+    >
+      <header className={css.laneHeader}>
+        <div className={css.laneIdentity}>
+          <h3 className={css.laneTitle}>{title}</h3>
+          <span className={css.laneCount}>{metrics.count}</span>
+        </div>
+        <div className={css.laneControls}>
+          <span className={css.laneAmount} title={formatMoney(metrics.opportunityAmount)}>
+            {wanNumber(metrics.opportunityAmount, 'fixed2')} {wanLabel}
+          </span>
+          {lane.enabled && (
+            <ActionIcon
+              type="button"
+              size="sm"
+              variant="subtle"
+              aria-label={toggleLabel}
+              aria-expanded={expanded}
+              title={toggleLabel}
+              onClick={onToggleExpand}
+            >
+              <Icon path={expanded ? mdiArrowCollapse : mdiArrowExpand} size={0.75} aria-hidden="true" />
+            </ActionIcon>
+          )}
+        </div>
+      </header>
+
+      <div className={css.laneBody}>
+        {phase === 'idle' ? (
+          <div className={css.laneNotice}>
+            <Empty
+              appearance="compact"
+              title={text('已按状态筛选排除', 'Excluded by status filter')}
+            />
+          </div>
+        ) : (
+          <>
+            {(phase === 'failed' || phase === 'stale') && (
+              <div className={css.laneNotice}>
+                <RetryNotice
+                  appearance="quiet"
+                  loading={lane.loading}
+                  retryLabel={text('重试', 'Retry')}
+                  onRetry={lane.refresh}
+                >
+                  {text('暂时无法读取该栏项目，请重试。', 'Unable to load projects in this column.')}
+                </RetryNotice>
+              </div>
+            )}
+            {phase === 'pending' && (
+              <PendingRegion minHeight={180}>
+                <Center h={180}><Loader size="sm" /></Center>
+              </PendingRegion>
+            )}
+            {(phase === 'empty' || phase === 'refreshing-empty') && (
+              <div className={css.laneNotice}>
+                <Empty appearance="compact" title={text('暂无项目', 'No projects')} />
+              </div>
+            )}
+            {items.length > 0 && (
+              <>
+                {expanded && (
+                  <div className={`${css.expandedGrid} ${css.expandedHeader}`} aria-hidden="true">
+                    <span>{text('项目 / 编号', 'Project / Code')}</span>
+                    <span>{text('客户', 'Customer')}</span>
+                    <span>{text('当前阶段', 'Stage')}</span>
+                    <span>{typeHeading}</span>
+                    <span>{text('商机金额', 'Amount')}</span>
+                    <span>{text('负责销售', 'Owner')}</span>
+                    <span>{text('预签时间', 'Signing date')}</span>
+                    <span>{text('最近更新', 'Updated')}</span>
+                  </div>
+                )}
+
+                <div ref={attach} className={css.laneScroll} data-expanded={expanded || undefined}>
+                  <RecordList variant="clickable" aria-label={title}>
+                    {items.map((item) => {
+                      const overdue = item.result === 'open' && item.expectedSigningDate < today
+                      const href = `/projects/${encodeURIComponent(item.id)}`
+
+                      if (expanded) {
+                        return (
+                          <li key={item.id}>
+                            <Link className={`${css.expandedGrid} ${css.expandedRow}`} to={href} {...link}>
+                              <div className={css.dealPrimary}>
+                                <Text data-record-title size="sm" fw={600} lineClamp={2} title={item.name}>
+                                  <ProjectName project={item} />
+                                </Text>
+                                <span className={css.dealMeta}>
+                                  <span className={css.code}>{item.code}</span>
+                                  {item.analysisCount > 0 && text(` · 分析存档 ${item.analysisCount} 次`, ` · ${item.analysisCount} archived`)}
+                                </span>
+                              </div>
+                              <div className={css.dealPrimary}>
+                                <Text size="sm" lineClamp={2} title={item.customerName}>{item.customerName}</Text>
+                                {item.contacts.length > 0 && (
+                                  <span className={css.dealMeta}>
+                                    {item.contacts.map(({ name }) => name).join(text('、', ', '))}
+                                  </span>
+                                )}
+                              </div>
+                              <div>
+                                <OutcomeOrStage item={item} steps={steps} results={results} lowRiskLabel={lowRiskLabel} />
+                              </div>
+                              <Text size="sm" data-label={typeHeading}>{types[item.projectType]}</Text>
+                              <Text size="sm" fw={600} title={formatMoney(item.opportunityAmount)} data-label={text('商机金额', 'Amount')}>
+                                {wanNumber(item.opportunityAmount, 'fixed2')} {shortWan}
+                              </Text>
+                              <Text size="sm" data-label={text('负责销售', 'Owner')}>{item.ownerName}</Text>
+                              <Text size="sm" data-label={text('预签时间', 'Signing date')}>
+                                <SigningDate date={item.expectedSigningDate} overdue={overdue} label={overdueLabel} />
+                              </Text>
+                              <Text size="xs" c="dimmed" data-label={text('最近更新', 'Updated')}>
+                                {formatDateTime(item.updatedAt)}
+                              </Text>
+                            </Link>
+                          </li>
+                        )
+                      }
+
+                      if (isWide) {
+                        return (
+                          <li key={item.id}>
+                            <Link className={css.sprintRow} to={href} {...link}>
+                              <div className={css.dealPrimary}>
+                                <Text data-record-title size="sm" fw={600} lineClamp={1} title={item.name}>
+                                  <ProjectName project={item} />
+                                </Text>
+                                <span className={css.dealMeta} title={item.customerName}>
+                                  {item.customerName}
+                                  {' · '}
+                                  <span className={css.code}>{item.code}</span>
+                                  {item.analysisCount > 0 && text(` · 存档 ${item.analysisCount}`, ` · ${item.analysisCount} arch`)}
+                                </span>
+                              </div>
+                              <div>
+                                <OutcomeOrStage item={item} steps={steps} results={results} lowRiskLabel={lowRiskLabel} />
+                              </div>
+                              <div className={css.dealEconomics}>
+                                <span className={css.dealAmount} title={formatMoney(item.opportunityAmount)}>
+                                  {wanNumber(item.opportunityAmount, 'fixed2')} {shortWan}
+                                </span>
+                                <span className={css.dealSubline}>
+                                  <span>{item.ownerName}</span>
+                                  <SigningDate date={item.expectedSigningDate} overdue={overdue} label={overdueLabel} />
+                                </span>
+                              </div>
+                            </Link>
+                          </li>
+                        )
+                      }
+
+                      return (
+                        <li key={item.id}>
+                          <Link className={css.compactRow} to={href} {...link}>
+                            <div className={css.compactTop}>
+                              <Text data-record-title size="sm" fw={600} lineClamp={2} title={item.name}>
+                                <ProjectName project={item} />
+                              </Text>
+                              <span className={css.dealAmount} title={formatMoney(item.opportunityAmount)}>
+                                {wanNumber(item.opportunityAmount, 'fixed2')} {shortWan}
+                              </span>
+                            </div>
+                            <span className={css.dealMeta} title={item.customerName}>{item.customerName}</span>
+                            <div className={css.compactBottom}>
+                              <span className={css.compactTags}>
+                                <OutcomeOrStage item={item} steps={steps} results={results} lowRiskLabel={lowRiskLabel} compact />
+                                <span>· {item.ownerName}</span>
+                              </span>
+                              <SigningDate date={item.expectedSigningDate} overdue={overdue} label={overdueLabel} />
+                            </div>
+                          </Link>
+                        </li>
+                      )
+                    })}
+                  </RecordList>
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </div>
+
+      {lane.enabled && total > 0 && (
+        <footer className={css.laneFooter}>
+          <span className={css.laneFooterCount}>
+            {total > projectsPageSize
+              ? text(`第 ${lane.page} / ${totalPages} 页 · 共 ${total} 条`, `${lane.page} / ${totalPages} · ${total}`)
+              : text(`共 ${total} 条`, `${total} records`)}
+          </span>
+          {total > projectsPageSize && (
+            <PageNumbers
+              aria-label={text(`${title}分页`, `${title} pages`)}
+              size="xs"
+              gap={4}
+              siblings={0}
+              boundaries={1}
+              value={lane.page}
+              total={totalPages}
+              onChange={lane.move}
+            />
+          )}
+        </footer>
+      )}
+    </section>
+  )
+}
+
+export function GroupedBoard({ data, groups, filters, apply, steps, link }: Props) {
   const text = useBilingualText()
   const results = useProjectResults()
   const { statuses, types, lowRisk } = useProjectLabels()
-  const { status, data, error, page, attach, move, refresh, loading } = lane
-  const title = text(`${statuses[status]}项目`, `${statuses[status]} projects`)
-  const action = expanded ? text(`收起${title}`, `Collapse ${title}`) : text(`展开${title}`, `Expand ${title}`)
-  return <section aria-label={title} className={css.lane} data-status={status} data-detailed={detailed} data-expanded={expanded}>
-    <Group gap="xs" className={css.heading} wrap="nowrap">
-      <span className={css.laneIcon} aria-hidden="true">
-        <Icon path={symbols[status]} size={0.82} />
-      </span>
-      <Title order={2} className={css.title}>{title}</Title>
-      <span className={css.laneCount}>{metrics.count}</span>
-      <Text size="sm" fw={650} ms="auto" ta="end" className={css.laneAmount}>
-        {amount(metrics.opportunityAmount)} <span className={css.laneUnit}>{text('万元', '×10k')}</span>
-      </Text>
-      <Tooltip label={action}>
-        <ActionIcon variant="subtle" color="gray" className={css.expandAction} aria-label={action} aria-expanded={expanded} onClick={toggle}>
-          <Icon path={expanded ? mdiArrowCollapse : mdiArrowExpand} size={0.78} aria-hidden />
-        </ActionIcon>
-      </Tooltip>
-    </Group>
-    {error && <ReadError error={error} retry={refresh} loading={loading} />}
-    {!data && !error && <WorkspacePending />}
-    {data && !data.total && <div className={css.laneEmpty}><Empty appearance="compact" description={text('暂无项目', 'No projects')} /></div>}
-    {data && data.items.length > 0 && <>
-      <div ref={attach} className={css.scroll}>
-        <div className={`${css.row} ${css.columns}`} aria-hidden="true">
-          <span>{detailed ? text('项目 / 客户', 'Project / Customer') : text('项目名称', 'Project')}</span>
-          {detailed && <>
-            <span>{text('阶段 / 结果', 'Stage / Result')}</span>
-            {expanded && <span>{text('项目类型', 'Type')}</span>}
-            <span>{text('负责销售', 'Sales owner')}</span>
-            <span>{text('预签日期', 'Signing date')}</span>
-          </>}
-          <span>{text('商机（万）', 'Value (10k)')}</span>
-        </div>
-        <RecordList variant="clickable" aria-label={title}>
-          {data.items.map(item => {
-            const stage = item.result === 'open' ? steps[item.stage] : results[item.result]
-            const overdue = item.result === 'open' && item.expectedSigningDate < today
-            return <li key={item.id}>
-              <Link to={`/projects/${encodeURIComponent(item.id)}`} {...link} className={`${css.row} ${css.record}`}>
-                <div>
-                  <Text data-record-title size="sm" truncate title={item.name}><ProjectName project={item} /></Text>
-                  <Text size="xs" c="dimmed" truncate title={detailed ? item.customerName : undefined} className={css.subline}>
-                    {detailed ? item.customerName : <>
-                      {overdue && <i className={css.overdueDot} title={text('预签已逾期', 'Overdue signing')} aria-hidden="true" />}
-                      {item.ownerName} · {stage}
-                    </>}
-                  </Text>
-                </div>
-                {detailed && <>
-                  <div className={css.stageCell}>
-                    {item.result !== 'open'
-                      ? <Badge size="sm" variant="light" color={item.result === 'won' ? 'teal' : 'gray'}>{stage}</Badge>
-                      : <span>{stage}</span>}
-                    {item.projectStatus === 'sprint' && item.isLowRisk && <span className={css.lowRisk}>{lowRisk}</span>}
-                  </div>
-                  {expanded && <span>{types[item.projectType]}</span>}
-                  <Text size="sm" truncate title={item.ownerName}>{item.ownerName}</Text>
-                  <span>
-                    <span className={overdue ? css.overdue : undefined} title={overdue ? text('预签已逾期', 'Overdue signing') : undefined}>
-                      {item.expectedSigningDate}
-                    </span>
-                  </span>
-                </>}
-                <strong>{amount(item.opportunityAmount)}</strong>
-              </Link>
-            </li>
-          })}
-        </RecordList>
-      </div>
-      {data.total > projectsPageSize && <Group justify="center" mt="sm" role="group" aria-label={text(`${title}分页`, `${title} pages`)}>
-        <PageNumbers size="xs" siblings={0} total={Math.ceil(data.total / projectsPageSize)} value={page} onChange={move} />
-      </Group>}
-    </>}
-  </section>
-}
 
-export function GroupedBoard({ data, groups, steps, link, filters, apply }: Props) {
-  const text = useBilingualText()
-  const lanes = groups.lanes.filter(lane => lane.enabled)
-  const { expanded, setExpanded } = groups
-  return <Stack component="section" aria-label={text('分组看板', 'Grouped board')} className={css.board} gap="sm">
-    {!expanded && <>
-      <QuarterForecast data={data.forecast} />
-      <GroupedSummary data={data} filters={filters} apply={apply} />
-    </>}
-    <div className={css.lanes} data-count={expanded ? 1 : lanes.length}>
-      {lanes.map(lane => {
-        if (expanded && expanded !== lane.status) return null
-        const group = data.statuses.find(group => group.key === lane.status)
-        return group && <Lane key={lane.status} lane={lane} metrics={group.metrics} today={data.today} steps={steps} link={link}
-          detailed={lanes.length < 3 || lane.status === 'sprint' || Boolean(expanded)} expanded={expanded === lane.status}
-          toggle={() => setExpanded(expanded ? null : lane.status)} />
-      })}
-    </div>
-  </Stack>
+  const statusMetrics = new Map(data.statuses.map((entry) => [entry.key, entry.metrics]))
+  const activeExpanded: ProjectStatus | null =
+    groups.expanded && groups.lanes.some((lane) => lane.status === groups.expanded && lane.enabled)
+      ? groups.expanded
+      : null
+
+  const visibleLanes = activeExpanded
+    ? groups.lanes.filter((lane) => lane.status === activeExpanded)
+    : groups.lanes
+
+  return (
+    <section className={css.board} aria-label={text('分组看板', 'Grouped board')}>
+      {!activeExpanded && (
+        <>
+          <QuarterForecast data={data.forecast} />
+          <PortfolioPulse data={data} filters={filters} apply={apply} results={results} />
+        </>
+      )}
+
+      <div className={css.lanes} data-expanded={Boolean(activeExpanded) || undefined}>
+        {visibleLanes.map((lane) => {
+          const title = text(`${statuses[lane.status]}项目`, `${statuses[lane.status]} projects`)
+          const metrics = statusMetrics.get(lane.status) ?? { count: 0, opportunityAmount: 0 }
+          return (
+            <StatusLane
+              key={lane.status}
+              lane={lane}
+              title={title}
+              metrics={metrics}
+              today={data.today}
+              expanded={activeExpanded === lane.status}
+              onToggleExpand={() => groups.setExpanded(activeExpanded === lane.status ? null : lane.status)}
+              steps={steps}
+              results={results}
+              types={types}
+              lowRiskLabel={lowRisk}
+              link={link}
+            />
+          )
+        })}
+      </div>
+    </section>
+  )
 }

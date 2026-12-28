@@ -56,26 +56,26 @@ function summaryItem(overrides: Partial<ProjectSummary> & { id: string; name: st
   }
 }
 
-function makeLane(status: ProjectStatus, items: (ProjectSummary & { analysisCount: number })[]): ProjectLane {
+function makeLane(status: ProjectStatus, items: (ProjectSummary & { analysisCount: number })[], enabled = true): ProjectLane {
   return {
-    status, page: 1, move: () => {}, attach: () => undefined, enabled: true,
-    data: { items, total: items.length, page: 1, stageCounts: [] },
+    status, page: 1, move: () => {}, attach: () => undefined, enabled,
+    data: enabled ? { items, total: items.length, page: 1, stageCounts: [] } : undefined,
     error: undefined, loading: false, refresh: () => {}, position: () => ({ page: 1, top: 0 }),
   }
 }
 
-function renderBoard(expanded: ProjectStatus | null = null) {
+function renderBoard(expanded: ProjectStatus | null = null, disabledStatus?: ProjectStatus) {
   const lanes = [
     makeLane('sprint', [
       summaryItem({ id: '1', name: '冲刺核心单', projectStatus: 'sprint', isImportant: true, isLowRisk: true, expectedSigningDate: '2026-12-01' }),
       summaryItem({ id: '2', name: '已成交项目', projectStatus: 'sprint', isLowRisk: true, result: 'won', expectedSigningDate: '2026-12-15', opportunityAmount: 100000 }),
-    ]),
+    ], disabledStatus !== 'sprint'),
     makeLane('highRisk', [
       summaryItem({ id: '3', name: '高风险预警单', projectStatus: 'highRisk', expectedSigningDate: '2026-12-05', opportunityAmount: 150000 }),
-    ]),
+    ], disabledStatus !== 'highRisk'),
     makeLane('committed', [
       summaryItem({ id: '4', name: '必签大单', projectStatus: 'committed', expectedSigningDate: '2026-12-28', opportunityAmount: 300000 }),
-    ]),
+    ], disabledStatus !== 'committed'),
   ]
   const groups: ReturnType<typeof useProjectLanes> = {
     lanes, expanded, setExpanded: () => {}, reset: () => {}, unavailable: undefined, loading: false, refresh: () => {},
@@ -92,7 +92,7 @@ function renderBoard(expanded: ProjectStatus | null = null) {
           </MantineProvider>
         </LanguageProvider>
       </I18nextProvider>
-    </MemoryRouter>
+    </MemoryRouter>,
   )
 }
 
@@ -109,21 +109,18 @@ describe('项目看板布局与字段', () => {
     const text = html.replace(/<style[^>]*>.*?<\/style>/gs, '').replace(/<[^>]+>|\s/g, '')
     for (const expected of [
       '商机总额（万元）115.00', '进行中商机75.00', '合同金额40.00',
-      '项目总数', '进行中3', '赢单1', '2026-1265.00',
+      '项目总数', '进行中375.00', '赢单140.00', '2026-1265.00·3个',
       '重点关注2026-12-10', '进行中高风险1个', '预签已逾期1个', '进行中未跟进2个', '报价审批中1个',
       '冲刺项目230.00万元', '冲刺核心单', '客户-1', '低风险', '2026-12-01', '已成交项目', '赢单',
       '高风险项目115.00万元', '高风险预警单', '必签项目130.00万元', '必签大单',
     ]) {
       expect(text).toContain(expected)
     }
-    expect(text).toContain('已成交项目客户-2赢单低风险')
+    expect(text).toContain('已成交项目客户-2·XM-2赢单低风险')
     expect(html).toContain('title="预签已逾期"')
-    expect(html).toContain('data-severity="danger"')
-    expect(html).toContain('data-severity="warning"')
-    expect(html).toContain('data-severity="info"')
   })
 
-  it('展开单栏时隐藏两行汇总并显示项目类型列', () => {
+  it('展开单栏时隐藏汇总并显示项目类型列', () => {
     const html = renderBoard('highRisk')
     expect(html).not.toContain('aria-label="季度商机保有量"')
     expect(html).not.toContain('aria-label="项目结果"')
@@ -132,5 +129,11 @@ describe('项目看板布局与字段', () => {
     expect(html).toContain('项目类型')
     expect(html).toContain('接触类')
     expect(html).toContain('收起高风险项目')
+  })
+
+  it('被状态筛选排除的分栏展示排除说明，不提供展开按钮', () => {
+    const html = renderBoard(null, 'committed')
+    expect(html).toContain('已按状态筛选排除')
+    expect(html).not.toContain('展开必签项目')
   })
 })
