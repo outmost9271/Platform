@@ -1,5 +1,5 @@
 import axios from 'axios'
-import type { ChannelOption } from '@Features/channels/public/options'
+import type { ChannelOption } from '@Features/partners/public/channelOptions'
 import type { Contact, ContactInput } from '../public/contracts'
 import { customerUrl, type Customer } from './customersApi'
 

@@ -6,9 +6,11 @@
 
 .header { composes: columns from '../../shared/styles/RecordList.module.css'; }
 
+.channels { grid-template-columns: minmax(0, 1.5fr) clamp(7rem, 11cqw, 9rem) minmax(0, 0.85fr) minmax(0, 1.65fr); }
+.suppliers { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr); }
+
 .line {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) clamp(7rem, 11cqw, 9rem) minmax(0, 0.85fr) minmax(0, 1.65fr);
   gap: var(--mantine-spacing-md);
   padding-inline: var(--mantine-spacing-md);
   & > * { min-inline-size: 0; }
@@ -31,6 +33,7 @@ button.line {
   button.line {
     grid-template-columns: minmax(0, 1fr) auto;
     row-gap: var(--mantine-spacing-xs);
+    &.suppliers { grid-template-columns: minmax(0, 1fr); }
     & > [aria-label] {
       grid-column: 1 / -1;
       display: grid;

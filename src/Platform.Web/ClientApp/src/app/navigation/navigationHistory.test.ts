@@ -32,7 +32,7 @@ describe('navigation history', () => {
     expect(getGroupDestination(owner, adminGroups[1])).toBe('/admin/settings?tab=mail')
   })
 
-  it.each(['/customers', '/channels', '/projects', '/projects/new', '/projects/approvals', '/projects/settings',
+  it.each(['/customers', '/channels', '/suppliers', '/projects', '/projects/new', '/projects/approvals', '/projects/settings',
     '/reports/service-tickets/01900000-0000-7000-8000-000000000021'])('从管理模式回到业务模块 %s', (pathname) => {
     rememberNavigation(owner, { pathname, search: '?page=2', hash: '' })
     rememberNavigation(owner, { pathname: '/admin/users', search: '', hash: '' })
@@ -52,7 +52,7 @@ describe('navigation history', () => {
   })
 
   it.each(['/', '/about', '/posts/example/edit', '/projects/plans', '/projects/plans/', '/projects/invalid',
-    '/customers/unknown', '/channels/unknown', '/projects/leads', '/projects/approvals/unknown',
+    '/customers/unknown', '/channels/unknown', '/suppliers/unknown', '/projects/leads', '/projects/approvals/unknown',
     '/reports/service-tickets/invalid', '/marketing/unknown'])('无效地址 %s 不作为退出管理模式的目标', (publicPage) => {
     sessionStorage.setItem('platform-navigation-history', JSON.stringify({ userId: owner, publicPage, groups: {} }))
     expect(getModeDestination(owner, false)).toBe('/reports')

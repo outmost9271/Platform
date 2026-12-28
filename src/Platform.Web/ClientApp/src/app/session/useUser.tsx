@@ -86,7 +86,7 @@ export const useUserRole = () => {
   return { role: error ? undefined : user?.role, error }
 }
 
-export type PermissionCode = 'channels.access' | 'projects.access' | 'projects.approve'
+export type PermissionCode = 'channels.access' | 'suppliers.access' | 'projects.access' | 'projects.approve'
 
 export const usePermission = () => {
   const session = useUser()

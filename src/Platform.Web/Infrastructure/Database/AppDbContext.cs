@@ -13,6 +13,7 @@ using Platform.Web.Features.Organization.Models;
 using Platform.Web.Features.ProductLines.Models;
 using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Features.ServiceTickets.Models;
+using Platform.Web.Features.Suppliers.Models;
 using Platform.Web.Infrastructure.Configuration;
 using Platform.Web.Infrastructure.Database.Schemas;
 using Platform.Web.Infrastructure.Logging;
@@ -42,6 +43,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
     public DbSet<ServiceTicketOperation> ServiceTicketOperations { get; set; } = null!;
     public DbSet<Channel> Channels { get; set; } = null!;
     public DbSet<ChannelContact> ChannelContacts { get; set; } = null!;
+    public DbSet<Supplier> Suppliers { get; set; } = null!;
+    public DbSet<SupplierContact> SupplierContacts { get; set; } = null!;
     public DbSet<Customer> Customers { get; set; } = null!;
     public DbSet<CustomerAlias> CustomerAliases { get; set; } = null!;
     public DbSet<CustomerChannel> CustomerChannels { get; set; } = null!;
@@ -252,14 +255,26 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.HasIndex(contact => new { contact.ChannelId, contact.CreatedAt, contact.Id });
             // Include the original channel in the UPDATE predicate as well as the lookup.
             entity.Property(contact => contact.ChannelId).IsConcurrencyToken();
-            entity.Property(contact => contact.Emails).HasDefaultValueSql("ARRAY[]::text[]");
+            CustomerContactSchema.Configure(entity, nameof(ChannelContacts));
+        });
+
+        builder.Entity<Supplier>(entity =>
+        {
+            entity.HasIndex(s => s.FullName).IsUnique();
+            entity.HasIndex(s => new { s.CreatedAt, s.Id }).IsDescending(true, false);
             entity.ToTable(table =>
             {
-                table.HasCheckConstraint("CK_ChannelContacts_Name", CustomerContactSchema.NameCheck);
-                table.HasCheckConstraint("CK_ChannelContacts_Phones", CustomerContactSchema.PhonesCheck);
-                table.HasCheckConstraint("CK_ChannelContacts_Gender", CustomerContactSchema.GenderCheck);
-                table.HasCheckConstraint("CK_ChannelContacts_Emails", CustomerContactSchema.EmailsCheck);
+                foreach (var field in new[] { nameof(Supplier.FullName), nameof(Supplier.SupplyScope), nameof(Supplier.Address), nameof(Supplier.Notes) })
+                    table.HasCheckConstraint($"CK_Suppliers_{field}", SupplierSchema.TrimmedText(field));
             });
+        });
+
+        builder.Entity<SupplierContact>(entity =>
+        {
+            entity.HasOne<Supplier>().WithMany().HasForeignKey(contact => contact.SupplierId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(contact => new { contact.SupplierId, contact.CreatedAt, contact.Id });
+            entity.Property(contact => contact.SupplierId).IsConcurrencyToken();
+            CustomerContactSchema.Configure(entity, nameof(SupplierContacts));
         });
 
         builder.Entity<Customer>(entity =>
@@ -295,14 +310,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.HasAlternateKey(contact => new { contact.Id, contact.CustomerId });
             entity.HasOne<Customer>().WithMany().HasForeignKey(contact => contact.CustomerId).OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(contact => new { contact.CustomerId, contact.CreatedAt, contact.Id });
-            entity.Property(contact => contact.Emails).HasDefaultValueSql("ARRAY[]::text[]");
-            entity.ToTable(table =>
-            {
-                table.HasCheckConstraint("CK_CustomerContacts_Name", CustomerContactSchema.NameCheck);
-                table.HasCheckConstraint("CK_CustomerContacts_Phones", CustomerContactSchema.PhonesCheck);
-                table.HasCheckConstraint("CK_CustomerContacts_Gender", CustomerContactSchema.GenderCheck);
-                table.HasCheckConstraint("CK_CustomerContacts_Emails", CustomerContactSchema.EmailsCheck);
-            });
+            CustomerContactSchema.Configure(entity, nameof(CustomerContacts));
         });
 
         builder.Entity<CustomerFollowUp>(entity =>

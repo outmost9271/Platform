@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Platform.Web.Features.Channels.Models;
+using Platform.Web.Features.Contacts;
 using Platform.Web.Features.Customers.Models;
 using Platform.Web.Security;
 
@@ -51,16 +52,8 @@ public sealed class ChannelContactsController(AppDbContext context, IAntiforgery
 
     private async Task<IActionResult> Save(Guid channelId, Guid? contactId, CustomerContactInput input, CancellationToken token)
     {
-        await using var transaction = await context.Database.BeginTransactionAsync(token);
-        if (!await LockChannel(channelId, token)) return Missing();
-        var contact = contactId is null ? new ChannelContact { ChannelId = channelId } :
-            await context.ChannelContacts.SingleOrDefaultAsync(c => c.ChannelId == channelId && c.Id == contactId, token);
+        var contact = await Writes(channelId).Save(contactId, input, token);
         if (contact is null) return Missing();
-        input.Apply(contact);
-        if (contactId is null) context.ChannelContacts.Add(contact);
-        try { await context.SaveChangesAsync(token); }
-        catch (DbUpdateConcurrencyException) { return Missing(); }
-        await transaction.CommitAsync(token);
         return StatusCode(contactId is null ? StatusCodes.Status201Created : StatusCodes.Status200OK,
             ChannelContactModel.FromContact(contact));
     }
@@ -68,21 +61,12 @@ public sealed class ChannelContactsController(AppDbContext context, IAntiforgery
     [HttpDelete("{contactId:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<RequestResponse>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Delete(Guid channelId, Guid contactId, CancellationToken token)
-    {
-        await using var transaction = await context.Database.BeginTransactionAsync(token);
-        if (!await LockChannel(channelId, token)) return Missing();
-        var count = await context.ChannelContacts.Where(c => c.ChannelId == channelId && c.Id == contactId)
-            .ExecuteDeleteAsync(token);
-        await transaction.CommitAsync(token);
-        return count == 0 ? Missing() : NoContent();
-    }
+    public async Task<IActionResult> Delete(Guid channelId, Guid contactId, CancellationToken token) =>
+        await Writes(channelId).Delete(contactId, token) ? NoContent() : Missing();
 
-    // All contact writes lock the same parent first, including edits racing a contact or channel deletion.
-    private async Task<bool> LockChannel(Guid channelId, CancellationToken token) =>
-        (await context.Database.SqlQuery<Guid>($"""
-            SELECT "Id" AS "Value" FROM "Channels" WHERE "Id" = {channelId} FOR UPDATE
-            """).ToArrayAsync(token)).Length == 1;
+    private DirectoryContactWrites<ChannelContact> Writes(Guid channelId) => new(context,
+        $"""SELECT "Id" AS "Value" FROM "Channels" WHERE "Id" = {channelId} FOR UPDATE""",
+        context.ChannelContacts.Where(c => c.ChannelId == channelId), () => new ChannelContact { ChannelId = channelId });
 
     private NotFoundObjectResult Missing() =>
         NotFound(new RequestResponse("The channel or contact no longer exists.", StatusCodes.Status404NotFound));

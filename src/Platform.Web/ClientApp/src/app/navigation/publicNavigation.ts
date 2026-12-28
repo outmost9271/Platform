@@ -1,5 +1,6 @@
 import {
   mdiAccountNetworkOutline, mdiBullhornOutline, mdiFileChartOutline, mdiFolderOutline, mdiHandshakeOutline, mdiOfficeBuildingOutline,
+  mdiTruckOutline,
 } from '@mdi/js'
 import { useLocation } from 'react-router'
 import { isUuid } from '@Shared/utils/uuid'
@@ -17,6 +18,7 @@ export const defaultDestination = { icon: mdiFileChartOutline, label: 'common.ta
 export const partnerPages: [NavbarItem, ...NavbarItem[]] = [
   { icon: mdiHandshakeOutline, label: 'common.tab.customers', link: '/customers' },
   { icon: mdiAccountNetworkOutline, label: 'common.tab.channels', link: '/channels', permission: 'channels.access' },
+  { icon: mdiTruckOutline, label: 'common.tab.suppliers', link: '/suppliers', permission: 'suppliers.access' },
 ]
 export const partnerDestination = { icon: mdiOfficeBuildingOutline, label: 'common.tab.partners', link: partnerPages[0].link }
 

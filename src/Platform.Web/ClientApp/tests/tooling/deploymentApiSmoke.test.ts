@@ -30,7 +30,7 @@ describe('HTTP deployment smoke', () => {
     })
     await apiSmoke()
     const checked = [
-      '/api/Account/Profile', '/api/customers', '/api/channels', '/api/product-lines', '/api/service-tickets',
+      '/api/Account/Profile', '/api/customers', '/api/channels', '/api/suppliers', '/api/product-lines', '/api/service-tickets',
       '/api/sales-projects/metadata', '/api/sales-projects',
     ]
     expect(fetch).toHaveBeenCalledTimes(checked.length + 1)

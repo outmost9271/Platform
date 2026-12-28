@@ -30,7 +30,8 @@
 | 项目与报价审批 | [项目管理路由](../src/Platform.Web/ClientApp/src/pages/projects/)、[项目工作区](../src/Platform.Web/ClientApp/src/features/projects/) | [SalesProjectsController](../src/Platform.Web/Features/SalesProjects/SalesProjectsController.cs)、[请求模型](../src/Platform.Web/Features/SalesProjects/Models/SalesProjectModels.cs) | [项目管理](business/projects.md) |
 | 市场计划管理 | [个人看板、团队看板与计划管理](../src/Platform.Web/ClientApp/src/pages/Marketing.tsx)、[市场模块](../src/Platform.Web/ClientApp/src/features/marketing/) | [MarketingPlansController](../src/Platform.Web/Features/MarketingPlans/MarketingPlansController.cs) | [市场计划](business/marketing-plans.md) |
 | 客户与联系人 | [客户路由](../src/Platform.Web/ClientApp/src/pages/Customers.tsx)、[客户模块](../src/Platform.Web/ClientApp/src/features/customers/) | [CustomersController](../src/Platform.Web/Features/Customers/CustomersController.cs)、[CustomerModulesController](../src/Platform.Web/Features/Customers/CustomerModulesController.cs) | [客户](business/customers.md) |
-| 渠道管理 | [渠道路由](../src/Platform.Web/ClientApp/src/pages/Channels.tsx)、[渠道模块](../src/Platform.Web/ClientApp/src/features/channels/) | [ChannelsController](../src/Platform.Web/Features/Channels/ChannelsController.cs) | [渠道](business/channels.md) |
+| 渠道管理 | [渠道路由](../src/Platform.Web/ClientApp/src/pages/Channels.tsx)、[往来单位目录](../src/Platform.Web/ClientApp/src/features/partners/) | [ChannelsController](../src/Platform.Web/Features/Channels/ChannelsController.cs) | [渠道](business/channels.md) |
+| 供应商管理 | [供应商路由](../src/Platform.Web/ClientApp/src/pages/Suppliers.tsx)、[往来单位目录](../src/Platform.Web/ClientApp/src/features/partners/) | [SuppliersController](../src/Platform.Web/Features/Suppliers/SuppliersController.cs) | [供应商](business/suppliers.md) |
 | 产品线 | [工单内产品线目录](../src/Platform.Web/ClientApp/src/features/serviceTickets/components/ProductLinesModal.tsx) | [ProductLinesController](../src/Platform.Web/Features/ProductLines/ProductLinesController.cs) | [工单与产品线](business/service-tickets.md) |
 | 汇报页壳 | `/reports`、周报 `/reports?section=weekly`、[Reports](../src/Platform.Web/ClientApp/src/pages/Reports.tsx) | 无独立接口 | [页面壳与导航](design/patterns.md#页面壳与导航) |
 | 日报 | `/reports`、[dailyReports](../src/Platform.Web/ClientApp/src/features/dailyReports) | [DailyReportsController](../src/Platform.Web/Features/DailyReports/DailyReportsController.cs)、[DailyReportSources](../src/Platform.Web/Features/DailyReports/DailyReportSources.cs) | [填写、引用和查看规则](business/daily-reports.md) |
@@ -43,7 +44,7 @@
 
 一次业务变更按“页面 → 模块组件及接口封装 → 请求模型 → 控制器 → 实体/约束 → 测试”核对。
 
-- 通用API客户端为 [Api.ts](../src/Platform.Web/ClientApp/src/Api.ts)，由 OpenAPI 生成；客户、渠道、工单还存在手写模块类型和 axios/SWR 封装，并非所有调用都走生成客户端。
+- 通用API客户端为 [Api.ts](../src/Platform.Web/ClientApp/src/Api.ts)，由 OpenAPI 生成；客户、渠道、供应商、工单还存在手写模块类型和 axios/SWR 封装，并非所有调用都走生成客户端。
 - [仓储基类](../src/Platform.Web/Infrastructure/Database/RepositoryBase.cs)由[文件](../src/Platform.Web/Infrastructure/Storage/)、[日志](../src/Platform.Web/Infrastructure/Logging/)及[接口令牌](../src/Platform.Web/Security/Tokens/)按需复用；业务控制器也可直接使用 `AppDbContext`。
 - [配置提供器](../src/Platform.Web/Infrastructure/Configuration/EntityConfigurationProvider.cs) 首次加载前调用 `EnsureCreatedAsync`。[AppDbContext](../src/Platform.Web/Infrastructure/Database/AppDbContext.cs) 在空库一次性创建当前表、索引、外键和[业务约束](../src/Platform.Web/Infrastructure/Database/Schemas/)，同时写入公司总部、角色总组和空审批配置。[PrelaunchHelper](../src/Platform.Web/Startup/PrelaunchHelper.cs) 负责[内置管理员](../src/Platform.Web/Infrastructure/Database/Initialization/AdministratorInitializer.cs)及缓存检查。启动不迁移或回填已有数据库；即使不改表，业务规则变化也按[数据库与业务规则同步](deployment.md#数据库与业务规则同步)处理。
 - [安全策略](../src/Platform.Web/Security/)与[公共类型](../src/Platform.Web/Shared/)分别维护。应用级日志、序列化、缓存与存储辅助代码见[基础设施](../src/Platform.Web/Infrastructure/)。

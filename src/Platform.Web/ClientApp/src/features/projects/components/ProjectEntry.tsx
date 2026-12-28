@@ -2,7 +2,7 @@ import { Button, Loader, SimpleGrid, Stack, Switch, Text, TextInput } from '@man
 import { useDebouncedValue, useWindowEvent } from '@mantine/hooks'
 import { useRef, useState } from 'react'
 import useSWR, { useSWRConfig } from 'swr'
-import type { ChannelOption } from '@Features/channels/public/options'
+import type { ChannelOption } from '@Features/partners/public/channelOptions'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { WorkDatePickerInput } from '@Shared/ui/WorkDatePickerInput'
 import { AppMultiSelect, AppSelect } from '@Shared/ui/AppSelect'

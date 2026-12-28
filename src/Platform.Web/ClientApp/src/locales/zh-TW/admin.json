@@ -164,8 +164,8 @@
     "empty": "暫無內建權限",
     "no_results": "找不到符合的權限",
     "fetch_failed": "載入權限目錄失敗",
-    "modules": { "channels": "渠道管理" },
-    "names": { "channels_access": "渠道管理存取與維護" }
+    "modules": { "channels": "渠道管理", "suppliers": "供應商管理" },
+    "names": { "channels_access": "渠道管理存取與維護", "suppliers_access": "供應商管理存取與維護" }
   },
   "roleAssignment": {
     "title": "業務角色",

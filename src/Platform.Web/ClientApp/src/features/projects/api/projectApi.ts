@@ -1,6 +1,6 @@
 import axios from 'axios'
 import type { KeyedMutator } from 'swr'
-import type { ChannelOption } from '@Features/channels/public/options'
+import type { ChannelOption } from '@Features/partners/public/channelOptions'
 import { loadModule, moduleMutationOptions } from '@Shared/api/moduleApi'
 
 export const projectsBaseUrl = '/api/sales-projects'

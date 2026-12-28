@@ -1,6 +1,8 @@
 import { isAxiosError } from 'axios'
 import type { ContactRecord } from '@Features/customers/public/contracts'
+import type { PagedResponse } from '@Shared/api/moduleApi'
 
+export type Directory = 'channels' | 'suppliers'
 export const channelTypes = ['Core', 'HighValue', 'Standard'] as const
 export const cooperationFields = ['cooperationNeeds', 'cooperationOpportunities', 'cooperationRecognition'] as const
 export type ChannelType = (typeof channelTypes)[number]
@@ -14,34 +16,40 @@ export interface Channel {
   cooperationOpportunities: string | null
   cooperationRecognition: string | null
 }
-export interface ChannelPage {
-  items: Channel[]
-  total: number
+export interface Supplier {
+  id: string
+  fullName: string
+  supplyScope: string | null
+  address: string | null
+  notes: string | null
+}
+export type Partner = Channel | Supplier
+export interface PartnerPage extends PagedResponse<Partner> {
   requestToken: string
 }
-
-export interface ChannelContact extends ContactRecord {
-  channelId: string
-}
-export interface ChannelContactPage {
+export type PartnerContact = ContactRecord & ({ channelId: string } | { supplierId: string })
+export interface ContactPage extends PagedResponse<PartnerContact> {
   page: number
-  items: ChannelContact[]
-  total: number
   requestToken: string
 }
 
-export const channelsUrl = '/api/channels'
-export const channelUrl = (id: string) => `${channelsUrl}/${encodeURIComponent(id)}`
-export const channelContactsUrl = (id: string) => `${channelUrl(id)}/contacts`
+export const directoryUrl = (kind: Directory) => `/api/${kind}`
+export const partnerUrl = (kind: Directory, id: string) => `${directoryUrl(kind)}/${encodeURIComponent(id)}`
+export const contactsUrl = (kind: Directory, id: string) => `${partnerUrl(kind, id)}/contacts`
 export const pageSize = 30
 export const lastPage = (total: number) => Math.max(1, Math.ceil(total / pageSize))
 export const responseStatus = (error: unknown) => isAxiosError(error) ? error.response?.status : undefined
 
+export function ownsContact(kind: Directory, id: string, contact: PartnerContact) {
+  return kind === 'channels' ? 'channelId' in contact && contact.channelId === id
+    : 'supplierId' in contact && contact.supplierId === id
+}
+
 // Only the active page can be patched locally. A deletion can shift all later pages.
-export function updateContactPage(page: ChannelContactPage, change:
-  | { action: 'add' | 'edit'; contact: ChannelContact }
+export function updateContactPage(page: ContactPage, change:
+  | { action: 'add' | 'edit'; contact: PartnerContact }
   | { action: 'delete'; id: string }
-): ChannelContactPage {
+): ContactPage {
   const id = change.action === 'delete' ? change.id : change.contact.id
   const exists = page.items.some((item) => item.id === id)
   if (change.action === 'add') {
@@ -56,9 +64,15 @@ export function updateContactPage(page: ChannelContactPage, change:
   return { ...page, items: page.items.map((item) => item.id === id ? change.contact : item) }
 }
 
-export function channelDraft(channel?: Channel) {
+export function partnerDraft(kind: Directory, item?: Partner) {
+  const fullName = item?.fullName ?? ''
+  if (kind === 'suppliers') {
+    const supplier = item && !('channelType' in item) ? item : undefined
+    return { fullName, supplyScope: supplier?.supplyScope ?? '', address: supplier?.address ?? '', notes: supplier?.notes ?? '' }
+  }
+  const channel = item && 'channelType' in item ? item : undefined
   return {
-    fullName: channel?.fullName ?? '',
+    fullName,
     channelType: channel?.channelType ?? null,
     scale: channel?.scale ?? '',
     mainVendors: channel?.mainVendors ?? '',
@@ -68,18 +82,19 @@ export function channelDraft(channel?: Channel) {
   }
 }
 
-export function channelPageUrl(page: number, search = '', type = '') {
+export function pageUrl(kind: Directory, page: number, search = '', type = '') {
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
   if (search) params.set('search', search)
-  if (type) params.set('channelType', type)
-  return `${channelsUrl}?${params}`
+  if (kind === 'channels' && type) params.set('channelType', type)
+  return `${directoryUrl(kind)}?${params}`
 }
 
 // Never leave a confirmed edit in a filter it no longer matches, even if refreshing fails.
-export function updateChannelPage(current: ChannelPage, id: string, saved?: Channel, search = '', type = ''): ChannelPage {
+export function updatePartnerPage(current: PartnerPage, id: string, saved?: Partner, search = '', type = ''): PartnerPage {
   if (!current.items.some((item) => item.id === id)) return current
-  const match = saved && (!type || saved.channelType === type) &&
-    [saved.fullName, saved.mainVendors].some((value) => value?.toLowerCase().includes(search.toLowerCase()))
+  const match = saved && (!type || ('channelType' in saved && saved.channelType === type)) &&
+    [saved.fullName, 'channelType' in saved ? saved.mainVendors : saved.supplyScope]
+      .some((value) => value?.toLowerCase().includes(search.toLowerCase()))
   if (!match) return { ...current, items: current.items.filter((item) => item.id !== id), total: current.total - 1 }
   return { ...current, items: current.items.map((item) => item.id === id ? saved : item) }
 }

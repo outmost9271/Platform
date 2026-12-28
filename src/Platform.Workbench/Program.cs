@@ -44,7 +44,7 @@ internal static partial class Workbench
         // Keep normal reads available, but do not mix concurrent edits with initial population.
         await db.Database.ExecuteSqlRawAsync("""
             LOCK TABLE "AspNetUsers", "Departments", "RoleGroups", "AspNetRoles", "SalesApprovalConfigurations",
-                "Customers", "Channels", "ProductLines", "SalesProjects", "ServiceTickets",
+                "Customers", "Channels", "Suppliers", "ProductLines", "SalesProjects", "ServiceTickets",
                 "MarketingPlans", "DailyReports" IN SHARE ROW EXCLUSIVE MODE NOWAIT
             """);
         if (await db.RoleGroups.AnyAsync(g => g.Id == MarketRolesId))
@@ -59,7 +59,8 @@ internal static partial class Workbench
             await db.Users.AnyAsync(u => u.Id != admin.Id) || await db.Roles.AnyAsync() ||
             await db.RoleGroups.AnyAsync(g => g.Id != RoleGroup.RootId) ||
             await db.Departments.AnyAsync(d => d.Id != Department.HeadquartersId) ||
-            await db.Customers.AnyAsync() || await db.Channels.AnyAsync() || await db.ProductLines.AnyAsync() ||
+            await db.Customers.AnyAsync() || await db.Channels.AnyAsync() || await db.Suppliers.AnyAsync() ||
+            await db.ProductLines.AnyAsync() ||
             await db.SalesProjects.AnyAsync() || await db.ServiceTickets.AnyAsync() || await db.MarketingPlans.AnyAsync() ||
             await db.DailyReports.AnyAsync() ||
             configurations is not [{ Id: 1, Version: 1 } config] || config.Content != new SalesApprovalConfiguration().Content)
@@ -73,6 +74,7 @@ internal static partial class Workbench
         var random = new Random(today.DayNumber);
         var people = await AddOrganization(db, scope.ServiceProvider.GetRequiredService<UserManager<UserInfo>>(), admin, random);
         var channels = AddChannels(db);
+        AddSuppliers(db);
         var clients = AddCustomers(db, people, channels, today, random);
         await db.SaveChangesAsync();
         var projects = AddSales(db, people, clients, config, today, random);
@@ -83,6 +85,7 @@ internal static partial class Workbench
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         Console.WriteLine($"已导入：含管理员共 {people.Length} 人，{clients.Length} 家客户，{channels.Length} 家渠道，" +
+            $"{db.Suppliers.Local.Count} 家供应商，{db.SupplierContacts.Local.Count} 位供应商联系人，" +
             $"{db.CustomerContacts.Local.Count} 位客户联系人，{db.ChannelContacts.Local.Count} 位渠道联系人，{db.CustomerChannels.Local.Count} 条客户渠道关联，" +
             $"{db.CustomerFollowUps.Local.Count} 条客户跟进，" +
             $"{projects.Length} 个项目，{db.SalesProjectAnalyses.Local.Count} 份项目分析，{db.SalesProjectAnalysisArchives.Local.Count} 份分析存档，" +

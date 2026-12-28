@@ -28,12 +28,17 @@ sql 'INSERT INTO "ProductLines" ("Id", "Name", "Description") VALUES (gen_random
 if seed; then echo '未阻止向非空库导入。' >&2; exit 1; fi
 [[ $(sql 'SELECT count(*) FROM "ProductLines"') == 1 ]]
 sql 'DELETE FROM "ProductLines" WHERE "Name" = $$数据归档$$'
+sql 'INSERT INTO "Suppliers" ("Id", "FullName", "CreatedAt") VALUES (gen_random_uuid(), $$青杉线缆有限公司$$, now())'
+if seed; then echo '未阻止向已有供应商的工作台导入。' >&2; exit 1; fi
+[[ $(sql 'SELECT "FullName" FROM "Suppliers"') == '青杉线缆有限公司' ]]
+sql 'DELETE FROM "Suppliers" WHERE "FullName" = $$青杉线缆有限公司$$'
 
 # Fail at the last SaveChanges. No identities, grants or earlier aggregates may survive.
 sql 'ALTER TABLE "MarketingPlans" ADD CONSTRAINT fail_at_end CHECK (false)'
 if failure=$(seed 2>&1) || [[ $failure != *fail_at_end* ]]; then echo '未触发预期的末批回滚。' >&2; exit 1; fi
 sql 'ALTER TABLE "MarketingPlans" DROP CONSTRAINT fail_at_end'
-[[ $(sql 'SELECT (SELECT count(*) FROM "AspNetUsers"), (SELECT count(*) FROM "DailyReports")') == '1|0' ]]
+[[ $(sql 'SELECT (SELECT count(*) FROM "AspNetUsers"), (SELECT count(*) FROM "DailyReports"),
+    (SELECT count(*) FROM "Suppliers"), (SELECT count(*) FROM "SupplierContacts")') == '1|0|0|0' ]]
 seed
 # Compare the ordered snapshot with all and only the author's business-day entries, never ticket work.
 [[ $(sql 'WITH calendar AS (SELECT (now() AT TIME ZONE $$Asia/Shanghai$$)::date AS today), sources AS (
@@ -265,6 +270,15 @@ seed
     (SELECT count(DISTINCT "Stage") FROM "SalesProjects"), (SELECT count(DISTINCT "Result") FROM "SalesProjects"),
     (SELECT count(*) FROM (SELECT "PrimaryDepartmentId" FROM "AspNetUsers" WHERE "PrimaryDepartmentId" IS NOT NULL
         GROUP BY 1 HAVING count(*) = 4) teams)') == '8|5|5|20|7|4|2' ]]
+# Suppliers have their own contacts and only the delivery team receives the supplier grant.
+[[ $(sql 'SELECT count(*) = 5 AND count("SupplyScope") = 4 AND count("Address") = 4 AND count("Notes") = 4
+    AND bool_and((SELECT count(*) = 2 AND bool_and(c."CreatedAt" >= s."CreatedAt" AND cardinality(c."Phones") > 0)
+        FROM "SupplierContacts" c WHERE c."SupplierId" = s."Id"))
+    AND (SELECT count(*) = 1 AND bool_and(d."Name" = $$渠道交付组$$)
+        FROM "AspNetRoleClaims" r JOIN "DepartmentRoleGrants" g ON g."RoleId" = r."RoleId"
+        JOIN "Departments" d ON d."Id" = g."DepartmentId"
+        WHERE r."ClaimType" = $$platform.permission$$ AND r."ClaimValue" = $$suppliers.access$$)
+    FROM "Suppliers" s') == t ]]
 # Each ordered target must belong to the customer and carry the matching snapshot.
 # A channel may have several contacts. Each pair must match a distinct contact owned by that channel.
 [[ $(sql 'WITH follow_ups AS (
@@ -466,7 +480,7 @@ seed
   FROM calendar') == t ]]
 # Check visible material, including localized strings encoded inside JSON documents.
 for table in AspNetUsers Departments RoleGroups AspNetRoles Customers CustomerAliases CustomerContacts CustomerFollowUps Channels ChannelContacts \
-    ProductLines ServiceTickets ServiceTicketFollowUps ServiceTicketLifecycleEvents SalesProjects \
+    Suppliers SupplierContacts ProductLines ServiceTickets ServiceTicketFollowUps ServiceTicketLifecycleEvents SalesProjects \
     SalesProjectAnalyses SalesProjectAnalysisArchives SalesApprovalConfigurations MarketingPlans DailyReports; do
   case $table in
     SalesProjects|SalesProjectAnalyses|SalesProjectAnalysisArchives|SalesApprovalConfigurations|MarketingPlans) text='to_jsonb(t)::text || "Content"::jsonb::text' ;;
