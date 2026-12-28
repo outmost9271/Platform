@@ -13,7 +13,7 @@ internal sealed class DirectoryPlan(AppDbContext db, SyncHistory history, FxSnap
     private readonly bool _apply = run.Mode == "apply";
     private readonly List<SyncEntry> _entries = [];
     private readonly Dictionary<(string Kind, string Id), Guid> _resolved = [];
-    private readonly HashSet<(string Kind, string Id)> _seen = [];
+    private readonly Dictionary<(string Kind, string Id), SyncEntry> _seen = [];
     private Dictionary<(string Kind, string Id), SyncLink> _links = [];
     private Dictionary<string, string> _vendors = [];
     private HashSet<(Guid Customer, Guid Channel)> _relations = [];
@@ -34,7 +34,7 @@ internal sealed class DirectoryPlan(AppDbContext db, SyncHistory history, FxSnap
         await PlanAsync<ChannelContact>("channel_contact__c", "channelContact", x => x.Id, null, ct);
         foreach (var (key, link) in _links)
         {
-            if (_seen.Contains(key)) continue;
+            if (_seen.ContainsKey(key)) continue;
             _entries.Add(new SyncEntry
             {
                 RunId = run.Id, Kind = link.Kind, SourceId = link.SourceId, TargetId = link.TargetId,
@@ -58,7 +58,6 @@ internal sealed class DirectoryPlan(AppDbContext db, SyncHistory history, FxSnap
         {
             ct.ThrowIfCancellationRequested();
             var key = (kind, item.Id);
-            _seen.Add(key);
             var link = _links.GetValueOrDefault(key);
             var entry = new SyncEntry
             {
@@ -66,6 +65,7 @@ internal sealed class DirectoryPlan(AppDbContext db, SyncHistory history, FxSnap
                 SourceModifiedAt = item.Modified, TargetId = link?.TargetId, SourceDigest = item.Digest()
             };
             _entries.Add(entry);
+            _seen.Add(key, entry);
             if (item.Exclusion is { } reason)
             {
                 entry.Action = "skipped";
@@ -162,8 +162,13 @@ internal sealed class DirectoryPlan(AppDbContext db, SyncHistory history, FxSnap
         if (target is ContactRecord contact)
         {
             var owner = contact is CustomerContact ? "customer" : "channel";
-            if (item.Parent == null || !_resolved.TryGetValue((owner, item.Parent), out var parent))
-                return Conflict(entry, item.Parent == null ? "联系人缺少归属单位，待补充后重试" : $"归属单位未同步或冲突：{item.Parent}");
+            if (item.Parent == null) return Conflict(entry, "联系人缺少归属单位，待补充后重试");
+            if (!_resolved.TryGetValue((owner, item.Parent), out var parent))
+            {
+                var cause = _seen.TryGetValue((owner, item.Parent), out var org)
+                    ? org.Reason.Split('；')[0] : "本批未返回，请核实源端是否存在及查询权限";
+                return Conflict(entry, $"归属单位{cause}，暂不挂接。来源标识：{item.Parent}");
+            }
             var old = contact is CustomerContact cc ? cc.CustomerId : ((ChannelContact)contact).ChannelId;
             if (link != null && parent != old) return Conflict(entry, "联系人归属发生变化，不自动跨单位移动", [new("归属单位", old.ToString(), parent.ToString())]);
             item.Values[contact is CustomerContact ? "CustomerId" : "ChannelId"] = parent;

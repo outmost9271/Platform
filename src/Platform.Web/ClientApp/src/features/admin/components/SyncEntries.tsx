@@ -99,8 +99,26 @@ export function SyncEntries({ runId, revision, initial, onTrace, onDenied }: {
   </>
 }
 
+const fieldLabels: Record<string, string> = {
+  CreditCode: 'customers.credit_code', Industry: 'customers.industry', Address: 'customers.address', Notes: 'customers.notes',
+  ChannelType: 'channels.channelType', Scale: 'channels.scale', MainVendors: 'channels.mainVendors',
+  CooperationNeeds: 'channels.cooperationNeeds', CooperationOpportunities: 'channels.cooperationOpportunities',
+  CooperationRecognition: 'channels.cooperationRecognition', Phone: 'suppliers.phone', Email: 'suppliers.email',
+  Website: 'suppliers.website', Name: 'customerModules.name', Gender: 'customerModules.gender',
+  Phones: 'customerModules.phone', Emails: 'customerModules.email', IsEmployed: 'customerModules.is_employed',
+  Position: 'customerModules.position', Attitude: 'customerModules.attitude', CustomerId: 'directorySync.customer',
+  ChannelId: 'directorySync.channel', FullName: 'directorySync.name',
+}
+
 function EntryDialog({ item, onClose, onTrace }: { item: Entry; onClose: () => void; onTrace: () => void }) {
   const { t, time } = useSyncLabels()
+  const { t: label } = useTranslation()
+  const show = (field: string, value: string | null) => {
+    if (!value) return '—'
+    if (field === 'ChannelType') return label(`channels.types.${value}`, { defaultValue: value })
+    if (field === 'Gender') return label(`customerModules.${value}`, { defaultValue: value })
+    return value
+  }
   return <RecordDialog title={item.name || item.sourceId} size="xl" onClose={onClose}
     fields={[
       { label: t('runId'), value: item.runId }, { label: t('started'), value: time(item.startedAt) },
@@ -117,7 +135,8 @@ function EntryDialog({ item, onClose, onTrace }: { item: Entry; onClose: () => v
         <Table.Th scope="col">{t('after')}</Table.Th>
       </Table.Tr></Table.Thead>
       <Table.Tbody>{item.changes.map(({ field, before, after }, index) => <Table.Tr key={`${field}-${index}`}>
-        <Table.Td>{field}</Table.Td><Table.Td>{before ?? '—'}</Table.Td><Table.Td>{after ?? '—'}</Table.Td>
+        <Table.Td>{fieldLabels[field] ? label(fieldLabels[field]) : field}</Table.Td>
+        <Table.Td>{show(field, before)}</Table.Td><Table.Td>{show(field, after)}</Table.Td>
       </Table.Tr>)}</Table.Tbody>
     </BusinessTable>}
   </RecordDialog>

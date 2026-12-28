@@ -116,7 +116,8 @@ internal sealed class SyncWorker(IServiceScopeFactory scopes, FxReader reader, S
             run.Counts = JsonSerializer.Serialize(counts);
             var problems = counts.Sum(x => x.Issues);
             run.Message = (run.Mode == "preview" ? "试算完成，未写入业务数据" : "已按来源编号完成对账") +
-                $"。读取 {counts.Sum(x => x.Read)} 条，待核对 {problems} 条。";
+                $"。读取 {counts.Sum(x => x.Read)} 条，冲突 {counts.Sum(x => x.Conflict)} 条。" +
+                (problems == 0 ? "" : $"待核对 {problems} 条，含已导入但字段不完整的记录。");
             run.Status = problems == 0 ? "succeeded" : "warning";
             run.FinishedAt = DateTimeOffset.UtcNow;
             stage = "提交";

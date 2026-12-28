@@ -48,7 +48,7 @@
   "missing": "来源缺失",
   "entries": "同步明细",
   "entryCount": "共 {{count}} 条明细",
-  "search": "搜索来源编号、名称或目标标识",
+  "search": "搜索编号、名称、标识或原因",
   "allKinds": "全部类型",
   "allActions": "全部结果",
   "sourceCode": "来源编号",
@@ -61,5 +61,5 @@
   "trace": "追溯此条来源记录",
   "field": "字段",
   "before": "变动前",
-  "after": "变动后"
+  "after": "变动后或拟写值"
 }

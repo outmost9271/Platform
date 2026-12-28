@@ -63,7 +63,8 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
             var like = $"%{term.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
             var id = Guid.TryParse(term, out var parsed) ? parsed : Guid.Empty;
             q = q.Where(x => x.TargetId == id || x.RunId == id || EF.Functions.ILike(x.Name, like, "\\") ||
-                EF.Functions.ILike(x.SourceId, like, "\\") || x.SourceCode != null && EF.Functions.ILike(x.SourceCode, like, "\\"));
+                EF.Functions.ILike(x.SourceId, like, "\\") || EF.Functions.ILike(x.Reason, like, "\\") ||
+                x.SourceCode != null && EF.Functions.ILike(x.SourceCode, like, "\\"));
         }
         var total = await q.CountAsync(token);
         var data = await (from e in q join r in db.Set<SyncRun>() on e.RunId equals r.Id
