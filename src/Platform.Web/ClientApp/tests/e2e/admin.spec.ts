@@ -42,7 +42,7 @@ test('sidebar-groups', { tag: '@侧栏在公共导航与后台分组之间切换
   await expect(page).toHaveURL(/\/admin\/logs$/)
   await expect(system).toHaveAttribute('aria-current', 'location')
   await expect(heading).toHaveText('系统管理')
-  await expect(page.getByRole('tab')).toHaveText(['系统日志', '系统设置'])
+  await expect(page.getByRole('tab')).toHaveText(['系统日志', '系统设置', '往来同步'])
   await page.getByRole('tab', { name: '系统设置' }).click()
   await expect(page).toHaveURL(/\/admin\/settings$/)
   await page.reload()
@@ -1047,6 +1047,75 @@ test('password-dialog', { tag: '@账号密码弹窗复用统一表单样式，�
   await modal.getByRole('button', { name: '取消', exact: true }).click()
   await expect(modal).not.toBeVisible()
   await expect(open).toBeVisible()
+})
+
+test('directory-sync', { tag: '@管理员核对往来同步明细、跨批追溯，试算轮询后确认执行并查看冲突' }, async ({ page }) => {
+  await loginAdmin(page)
+  const id = '00000000-0000-0000-0000-000000000001'
+  const previewId = '00000000-0000-0000-0000-000000000002'
+  const startedAt = '2026-11-10T13:42:00Z'
+  const sourceCode = 'C+A/07'
+  const writes: string[] = []
+  const reads: URLSearchParams[] = []
+  let polls = 0
+  await page.route(/\/api\/admin\/directory-sync(?:[/?]|$)/, (route) => {
+    const request = route.request()
+    const { pathname, searchParams } = new URL(request.url())
+    if (request.method() === 'POST') {
+      expect(request.headers()['x-csrf-token']).toBe('sync-fixture')
+      const { mode } = request.postDataJSON()
+      writes.push(mode)
+      return mode === 'preview' ? route.fulfill({ status: 202, json: { id: previewId } })
+        : route.fulfill({ status: 409, json: { message: '已有任务占用同步队列' } })
+    }
+    if (pathname.endsWith('/entries')) {
+      reads.push(searchParams)
+      const item = {
+        runId: searchParams.get('runId') ?? id, startedAt, kind: 'customer', sourceId: 'a', sourceCode,
+        name: '核对样例', targetId: 'b', action: 'updated', reason: '名称有差异', sourceModifiedAt: null,
+        changes: [{ field: '名称', before: '原名称', after: '新名称' }],
+      }
+      return route.fulfill({ json: { items: [item], total: 1, pageSize: 10 } })
+    }
+    const preview = writes.includes('preview')
+    const running = preview && ++polls === 1
+    const run = {
+      id: preview ? previewId : id, mode: preview ? 'preview' : 'apply', trigger: 'manual', startedAt,
+      finishedAt: running ? null : '2026-11-10T13:42:10Z', status: running ? 'running' : 'succeeded', message: '',
+      counts: [{ kind: 'customer', read: 1, created: 0, updated: 1, merged: 0, skipped: 0, unchanged: 0, issues: 1, missing: 0 }],
+    }
+    return route.fulfill({ json: { configured: true, intervalHours: 6, requestToken: 'sync-fixture', items: [run], total: 1, pageSize: 10 } })
+  })
+
+  await page.goto('/admin/directory-sync')
+  await expect(page.getByRole('tab', { name: '往来同步' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByText('定时同步 · 每 6 小时')).toBeVisible()
+  await page.getByRole('combobox', { name: '处理结果' }).click()
+  await page.getByRole('option', { name: '异常', exact: true }).click()
+  await page.getByRole('button', { name: '核对样例' }).click()
+  expect(reads.at(-1)?.get('runId')).toBe(id)
+  expect(reads.at(-1)?.get('action')).toBe('issues')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('row', { name: '名称 原名称 新名称' })).toBeVisible()
+  await dialog.getByRole('button', { name: '按此来源编号跨批查询' }).click()
+  await expect.poll(() => reads.at(-1)?.get('search')).toBe(sourceCode)
+  expect(reads.at(-1)?.get('kind')).toBe('customer')
+  expect(reads.at(-1)?.has('runId')).toBe(false)
+  expect(reads.at(-1)?.has('action')).toBe(false)
+
+  await page.getByRole('button', { name: '试算', exact: true }).click()
+  await expect(page.getByText('运行中', { exact: true })).toBeVisible()
+  const apply = page.getByRole('main').getByRole('button', { name: '执行同步', exact: true })
+  await expect(apply).toBeDisabled()
+  await expect(apply).toBeEnabled({ timeout: 7000 })
+  expect(reads.at(-1)?.get('runId')).toBe(previewId)
+  await apply.click()
+  await dialog.getByRole('button', { name: '取消' }).click()
+  expect(writes).toEqual(['preview'])
+  await apply.click()
+  await dialog.getByRole('button', { name: '执行同步' }).click()
+  await expect(page.getByRole('alert')).toContainText('已有任务占用同步队列')
+  expect(writes).toEqual(['preview', 'apply'])
 })
 
 test('system-logs', { tag: '@管理员可以打开系统日志页面且无脚本错误' }, async ({ page }) => {
