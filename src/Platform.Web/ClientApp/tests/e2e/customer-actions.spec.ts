@@ -2,6 +2,8 @@ import { expect, test, type Page } from '@playwright/test'
 import type { Customer } from '../../src/features/customers/public/contracts'
 import { customerOverview } from './helpers'
 
+const emptyCompany = { creditCode: null, industry: null, address: null, notes: null }
+
 async function requestDeletion(page: Page) {
   await page.getByRole('button', { name: '更多客户操作' }).click()
   await page.getByRole('menuitem', { name: '删除客户' }).click()
@@ -21,7 +23,8 @@ for (const scheme of ['light', 'dark'] as const) {
   test(`edit-delete-${scheme}`, { tag: `@编辑基础资料不覆盖简称，删除前确认：${scheme}` }, async ({ page }) => {
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
     let items: Customer[] = [
-      { id: 'one', fullName: '客户全称有限公司', shortName: '客户简称', registrationStatus: 'revoked' },
+      { id: 'one', fullName: '客户全称有限公司', shortName: '客户简称', registrationStatus: 'revoked',
+        creditCode: '001A', industry: '制造业', address: '东区', notes: '保留备注' },
     ]
     let deleted = 0
     let rejectEdit = true
@@ -34,7 +37,8 @@ for (const scheme of ['light', 'dark'] as const) {
       expect(request.headers()['x-csrf-token']).toBe('csrf')
       if (request.method() === 'PUT') {
         expect(new URL(request.url()).pathname).toBe('/api/customers/one/base')
-        expect(request.postDataJSON()).toEqual({ fullName: '更新后的客户有限公司', registrationStatus: 'normal' })
+        expect(request.postDataJSON()).toEqual({ fullName: '更新后的客户有限公司', registrationStatus: 'normal',
+          creditCode: '001A', industry: '制造业', address: null, notes: '保留备注' })
         if (rejectEdit) return route.fulfill({ status: 409, json: {} })
         items = [{ ...items[0], ...request.postDataJSON() }]
         return route.fulfill({ json: items[0] })
@@ -65,6 +69,11 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(dialog.getByLabel('客户名称')).toHaveValue('客户全称有限公司')
     await expect(dialog.getByLabel('客户简称')).toHaveCount(0)
     await expect(dialog.getByLabel('状态')).toHaveValue('吊销')
+    await expect(dialog.getByLabel('统一社会信用代码')).toHaveValue('001A')
+    await expect(dialog.getByLabel('所属行业')).toHaveValue('制造业')
+    await expect(dialog.getByLabel('地址')).toHaveValue('东区')
+    await expect(dialog.getByLabel('备注')).toHaveValue('保留备注')
+    await dialog.getByLabel('地址').clear()
     await dialog.getByLabel('客户名称').fill('更新后的客户有限公司')
     await dialog.getByLabel('状态').click()
     await page.getByRole('option', { name: '正常', exact: true }).click()
@@ -78,6 +87,9 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(updated).toBeVisible()
     await expect(edit).toBeFocused()
     await expect(record.locator('.mantine-Badge-root')).toHaveText('正常')
+    await expect(record).toContainText('001A')
+    await expect(record).toContainText('保留备注')
+    await expect(record).not.toContainText('东区')
     expect(items[0].shortName).toBe('客户简称')
     await page.getByRole('link', { name: '返回客户列表' }).click()
     const saved = page.getByRole('link', { name: items[0].fullName, exact: true })
@@ -115,7 +127,7 @@ for (const scheme of ['light', 'dark'] as const) {
 
 test('record-access', { tag: '@客户记录无写令牌时仅可查看，轮询失权后撤下记录与编辑器' }, async ({ page }) => {
   await page.clock.install()
-  const customer: Customer = { id: 'one', fullName: '授权复核客户', shortName: null, registrationStatus: 'normal' }
+  const customer: Customer = { id: 'one', fullName: '授权复核客户', shortName: null, registrationStatus: 'normal', ...emptyCompany }
   let requestToken = ''
   let denied = false
   await page.route('**/api/customers**', (route) => {
@@ -144,10 +156,10 @@ test('record-access', { tag: '@客户记录无写令牌时仅可查看，轮询�
 })
 
 test('save-order', { tag: '@连续编辑以保存响应为准，刷新失败和迟到的旧详情都不回滚新值' }, async ({ page }) => {
-  const original = { id: 'one', fullName: '连续编辑有限公司', shortName: '旧简称', registrationStatus: 'normal' } satisfies Customer
-  const confirmed = { ...original, fullName: '服务端确认名称' }
+  const original = { id: 'one', fullName: '连续编辑有限公司', shortName: '旧简称', registrationStatus: 'normal', ...emptyCompany } satisfies Customer
+  const confirmed = { ...original, fullName: '服务端确认名称', industry: '服务端确认行业' }
   const other = { ...original, id: 'two', fullName: '另一个客户', shortName: '独立简称' }
-  const writes: Pick<Customer, 'fullName' | 'registrationStatus'>[] = []
+  const writes: Omit<Customer, 'id' | 'shortName'>[] = []
   const held = Promise.withResolvers<void>()
   let delayed = false
   await page.route('**/api/customers**', async (route) => {
@@ -180,13 +192,14 @@ test('save-order', { tag: '@连续编辑以保存响应为准，刷新失败和�
   await expect(page.getByRole('heading', { name: confirmed.fullName })).toBeVisible()
   await edit.click()
   await expect(dialog.getByLabel('客户名称')).toHaveValue(confirmed.fullName)
+  await expect(dialog.getByLabel('所属行业')).toHaveValue(confirmed.industry)
   await dialog.getByLabel('状态').click()
   await page.getByRole('option', { name: '吊销', exact: true }).click()
   await save.click()
   await expect(dialog).toBeHidden()
   await expect(page.getByText('刷新失败，仍显示上次加载的数据。')).toBeVisible()
   expect(writes).toHaveLength(2)
-  expect(writes[1]).toEqual({ fullName: confirmed.fullName, registrationStatus: 'revoked' })
+  expect(writes[1]).toEqual({ fullName: confirmed.fullName, registrationStatus: 'revoked', ...emptyCompany, industry: confirmed.industry })
   const late = page.waitForResponse((response) => response.headers()['x-delayed'] === 'yes')
   held.resolve()
   await (await late).finished()
@@ -208,7 +221,7 @@ test('save-order', { tag: '@连续编辑以保存响应为准，刷新失败和�
 
 test('poll-conflict', { tag: '@编辑时轮询发现同一客户变化，保留输入并阻止旧表单整行覆盖' }, async ({ page }) => {
   await page.clock.install()
-  const customer: Customer = { id: 'one', fullName: '编辑中有限公司', shortName: '旧简称', registrationStatus: 'normal' }
+  const customer: Customer = { id: 'one', fullName: '编辑中有限公司', shortName: '旧简称', registrationStatus: 'normal', ...emptyCompany }
   let writes = 0
   await page.route('**/api/customers**', (route) => {
     if (route.request().method() !== 'GET') writes++
@@ -236,6 +249,7 @@ test('poll-conflict', { tag: '@编辑时轮询发现同一客户变化，保留�
 test('delete-last-page', { tag: '@冷翻页保留工具行和列表高度，不沿用旧行或总数；删除末页最后一位客户后回到上一页' }, async ({ page }) => {
   const held = Promise.withResolvers<void>()
   let items: Customer[] = Array.from({ length: 31 }, (_, i) => ({
+    ...emptyCompany,
     id: String(i),
     fullName: `客户${i}`,
     shortName: null,
@@ -291,7 +305,7 @@ test('delete-cache', { tag: '@删除按编号立即回写，复核失败保留�
   await page.clock.install()
   const old = Promise.withResolvers<void>()
   const refresh = Promise.withResolvers<void>()
-  const items = ['待删除', '保留'].map<Customer>((fullName) => ({ id: fullName, fullName, shortName: null, registrationStatus: 'normal' }))
+  const items = ['待删除', '保留'].map<Customer>((fullName) => ({ id: fullName, fullName, shortName: null, registrationStatus: 'normal', ...emptyCompany }))
   let deleted = false
   let reads = 0
   let fail = true

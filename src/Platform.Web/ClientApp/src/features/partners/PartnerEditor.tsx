@@ -92,6 +92,15 @@ export function usePartnerEditor({ kind, items, token, onSaved, onMissing, onDen
       {kind === 'suppliers' ? <>
         {fullName}
         <Textarea label={t('supplyScope')} maxLength={1000} autosize minRows={2} maxRows={5} {...form.getInputProps('supplyScope')} />
+        <Grid>
+          <Grid.Col span={5}>
+            <TextInput label={t('phone')} maxLength={100} {...form.getInputProps('phone')} />
+          </Grid.Col>
+          <Grid.Col span={7}>
+            <TextInput label={t('email')} maxLength={254} {...form.getInputProps('email')} />
+          </Grid.Col>
+        </Grid>
+        <TextInput label={t('website')} maxLength={500} {...form.getInputProps('website')} />
         <TextInput label={t('address')} maxLength={500} {...form.getInputProps('address')} />
         <Textarea label={t('notes')} maxLength={2000} autosize minRows={2} maxRows={6} {...form.getInputProps('notes')} />
       </> : <>

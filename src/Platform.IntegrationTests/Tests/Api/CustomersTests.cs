@@ -64,6 +64,46 @@ public sealed class CustomersTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
+    public async Task CompanyFieldsRoundTripThroughBothEditorsAndRejectInvalidValues()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (client, _, _) = await IntegrationTestClient.CreateUserClientAsync(factory, Role.User);
+        using (client)
+        {
+            var list = (await client.GetFromJsonAsync<CustomerListModel>("/api/customers", token))!;
+            client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", list.RequestToken);
+            var input = new CreateCustomerModel($"档案{Guid.NewGuid():N}", "简称", CreditCode: " 001A ",
+                Industry: " 制造业 ", Address: " 东区 ", Notes: " 第一行\n第二行 ");
+            using var created = await client.PostAsJsonAsync("/api/customers", input, token);
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            var customer = (await created.Content.ReadFromJsonAsync<CustomerModel>(token))!;
+            var url = $"/api/customers/{customer.Id}";
+            Assert.Equal(("001A", "制造业", "东区", "第一行\n第二行"),
+                (customer.CreditCode, customer.Industry, customer.Address, customer.Notes));
+            Assert.Equal(customer, (await client.GetFromJsonAsync<CustomerDetailsModel>(url, token))!.Customer);
+
+            var text = new string('字', 2000);
+            var basic = new CustomerBaseInput(input.FullName, customer.RegistrationStatus, text[..64], text[..200], text[..500], text);
+            using var edited = await client.PutAsJsonAsync(url + "/base", basic, token);
+            var expected = customer with { CreditCode = basic.CreditCode, Industry = basic.Industry, Address = basic.Address, Notes = text };
+            Assert.Equal(expected, await edited.Content.ReadFromJsonAsync<CustomerModel>(token));
+            foreach (var invalid in new[] { basic with { CreditCode = text[..65] }, basic with { Industry = text[..201] },
+                basic with { Address = text[..501] }, basic with { Notes = text + "字" }, basic with { Notes = "空\0字符" } })
+            {
+                using var add = await client.PostAsJsonAsync("/api/customers", invalid, token);
+                using var edit = await client.PutAsJsonAsync(url + "/base", invalid, token);
+                Assert.Equal(HttpStatusCode.BadRequest, add.StatusCode);
+                Assert.Equal(HttpStatusCode.BadRequest, edit.StatusCode);
+            }
+            Assert.Equal(expected, (await client.GetFromJsonAsync<CustomerDetailsModel>(url, token))!.Customer);
+            using var cleared = await client.PutAsJsonAsync(url, input with { CreditCode = " ", Industry = null, Address = "", Notes = "\t" }, token);
+            cleared.EnsureSuccessStatusCode();
+            Assert.Equal(customer with { CreditCode = null, Industry = null, Address = null, Notes = null },
+                (await client.GetFromJsonAsync<CustomerDetailsModel>(url, token))!.Customer);
+        }
+    }
+
+    [Fact]
     public async Task EditRejectsDuplicatesAndInvalidInputWithoutChangingTheCustomer()
     {
         var token = TestContext.Current.CancellationToken;

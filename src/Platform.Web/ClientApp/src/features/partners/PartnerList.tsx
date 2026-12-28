@@ -41,7 +41,7 @@ export function PartnerList({ kind, items, deleting, replaced, onContacts, onEdi
         })),
       ]
     }
-    return (detail ? [...columns.suppliers, 'notes'] as const : columns.suppliers)
+    return (detail ? [...columns.suppliers, 'phone', 'email', 'website', 'notes'] as const : columns.suppliers)
       .map((field) => ({ label: t(`suppliers.${field}`), value: item[field] || '—' }))
   }
   return (

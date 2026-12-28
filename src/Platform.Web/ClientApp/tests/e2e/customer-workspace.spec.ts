@@ -3,10 +3,11 @@ import type { Customer } from '../../src/features/customers/public/contracts'
 import { customerOverview } from './helpers'
 
 for (const scheme of ['light', 'dark'] as const) {
-  test(`basic-fields-${scheme}`, { tag: `@客户只提交两项基础信息，默认状态与异常提示：${scheme}` }, async ({ page }) => {
+  test(`basic-fields-${scheme}`, { tag: `@客户只提交基础信息，选填档案、默认状态与异常提示：${scheme}` }, async ({ page }) => {
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
+    const empty = { creditCode: null, industry: null, address: null, notes: null }
     const items: Customer[] = [
-      { id: 'normal', fullName: '正常客户有限公司', shortName: null, registrationStatus: 'normal' },
+      { id: 'normal', fullName: '正常客户有限公司', shortName: null, registrationStatus: 'normal', ...empty },
     ]
     let submissions = 0
     await page.route('**/api/customers**', async (route) => {
@@ -16,7 +17,10 @@ for (const scheme of ['light', 'dark'] as const) {
       submissions++
       expect(route.request().headers()['x-csrf-token']).toBe('test-csrf')
       const input = route.request().postDataJSON()
-      expect(Object.keys(input).sort()).toEqual(['fullName', 'registrationStatus'])
+      expect(Object.keys(input).sort()).toEqual(['address', 'creditCode', 'fullName', 'industry', 'notes', 'registrationStatus'])
+      expect(input).toMatchObject(submissions === 1
+        ? { creditCode: '001A', industry: '制造业', address: '东区', notes: '第一行\n第二行' }
+        : empty)
       if (items.some((item) => item.fullName === input.fullName))
         return route.fulfill({ status: 409, json: { message: 'duplicate' } })
       items.unshift({ id: 'new', shortName: null, ...input })
@@ -40,6 +44,10 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(dialog.getByText('请输入不超过 200 个字符的客户名称。')).toBeVisible()
     expect(submissions).toBe(0)
     await dialog.getByLabel('客户名称').fill('  异常客户有限公司  ')
+    await dialog.getByLabel('统一社会信用代码').fill(' 001A ')
+    await dialog.getByLabel('所属行业').fill('制造业')
+    await dialog.getByLabel('地址').fill('东区')
+    await dialog.getByLabel('备注').fill(' 第一行\n第二行 ')
     await dialog.getByLabel('状态').click()
     await expect(page.getByRole('option').locator('.mantine-Badge-root')).toHaveCount(6)
     await page.getByRole('option', { name: '吊销', exact: true }).click()
@@ -49,6 +57,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(row.getByRole('link', { name: '异常客户有限公司' })).toHaveAttribute('href', '/customers?customer=new')
     await expect(row.getByRole('button')).toHaveCount(0)
     await expect(row.getByText('异常客户有限公司', { exact: true })).toBeVisible()
+    await expect(row).not.toContainText('001A')
     await expect(row.locator('.mantine-Badge-root')).toHaveText('吊销')
     expect(items[0].fullName).toBe('异常客户有限公司')
     expect(items[0].shortName).toBeNull()
