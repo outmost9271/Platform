@@ -38,7 +38,7 @@ public class DirectorySyncTests
         Assert.Equal(3, result.Issues);
         Assert.Equal(1, result.Missing);
         Assert.Equal(1, result.Merged);
-        Assert.Equal(1, result.Conflicts);
+        Assert.Equal(1, result.Conflict);
     }
 
     [Fact]

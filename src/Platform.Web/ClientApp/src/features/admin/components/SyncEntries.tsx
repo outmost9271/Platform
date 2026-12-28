@@ -34,14 +34,7 @@ export function SyncEntries({ runId, revision, initial, onTrace, onDenied }: {
   const last = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1
   if (data && !query.error && !query.isValidating && page > last) setPage(last)
 
-  // There is no entry id. Match the exact record, not a position that polling can shift.
-  const occurrences = new Map<string, number>()
-  const rows = data?.items.map((item) => {
-    const key = JSON.stringify(item)
-    const index = occurrences.get(key) ?? 0
-    occurrences.set(key, index + 1)
-    return { id: `${key}@${index}`, item }
-  })
+  const rows = data?.items.map((item) => ({ id: `${item.runId}:${item.kind}:${item.sourceId}`, item }))
   const { selected, select, close } = useRecordSelection(rows)
   const filtered = Boolean(kind || action || search.input)
   const reset = (lookup?: SourceLookup) => {
@@ -52,7 +45,7 @@ export function SyncEntries({ runId, revision, initial, onTrace, onDenied }: {
   }
   const trace = (item: Entry) => {
     close()
-    const lookup = { kind: item.kind, search: item.sourceCode || item.sourceId }
+    const lookup = { kind: item.kind, search: item.sourceId }
     if (runId) onTrace(lookup)
     else reset(lookup)
   }
@@ -91,9 +84,9 @@ export function SyncEntries({ runId, revision, initial, onTrace, onDenied }: {
           <Table.Th scope="col">{t('reason')}</Table.Th>
         </Table.Tr></Table.Thead>
         <Table.Tbody>{rows.map(({ id, item }) => <Table.Tr key={id}>
-          {!runId && <Table.Td>{time(item.startedAt)}<Text size="xs" c="dimmed" truncate>{item.runId}</Text></Table.Td>}
+          {!runId && <Table.Td>{time(item.startedAt)}<Text size="xs" c="dimmed" truncate>{t(item.mode)} · {item.runId}</Text></Table.Td>}
           <Table.Td>{t(item.kind)}</Table.Td>
-          <Table.Td ff="monospace">{item.sourceCode || item.sourceId}</Table.Td>
+          <Table.Td ff="monospace"><Text inherit truncate title={item.sourceCode || item.sourceId}>{item.sourceCode || item.sourceId}</Text></Table.Td>
           <Table.Td><TableTrigger onClick={() => select(id)}>{item.name || item.sourceId}</TableTrigger></Table.Td>
           <Table.Td>{t(item.action)}</Table.Td>
           <Table.Td><Text size="sm" lineClamp={2}>{item.reason || '—'}</Text></Table.Td>
@@ -111,7 +104,7 @@ function EntryDialog({ item, onClose, onTrace }: { item: Entry; onClose: () => v
   return <RecordDialog title={item.name || item.sourceId} size="xl" onClose={onClose}
     fields={[
       { label: t('runId'), value: item.runId }, { label: t('started'), value: time(item.startedAt) },
-      { label: t('kind'), value: t(item.kind) }, { label: t('action'), value: t(item.action) },
+      { label: t('kind'), value: t(item.kind) }, { label: t('action'), value: `${t(item.mode)} · ${t(item.action)}` },
       { label: t('sourceCode'), value: item.sourceCode }, { label: t('sourceId'), value: item.sourceId },
       { label: t('modified'), value: time(item.sourceModifiedAt) }, { label: t('targetId'), value: item.targetId },
     ]}
@@ -123,7 +116,7 @@ function EntryDialog({ item, onClose, onTrace }: { item: Entry; onClose: () => v
         <Table.Th scope="col">{t('before')}</Table.Th>
         <Table.Th scope="col">{t('after')}</Table.Th>
       </Table.Tr></Table.Thead>
-      <Table.Tbody>{item.changes.map(({ field, before, after }) => <Table.Tr key={field}>
+      <Table.Tbody>{item.changes.map(({ field, before, after }, index) => <Table.Tr key={`${field}-${index}`}>
         <Table.Td>{field}</Table.Td><Table.Td>{before ?? '—'}</Table.Td><Table.Td>{after ?? '—'}</Table.Td>
       </Table.Tr>)}</Table.Tbody>
     </BusinessTable>}

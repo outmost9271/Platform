@@ -171,10 +171,10 @@ internal sealed class DirectoryPlan(AppDbContext db, SyncHistory history, FxSnap
         else if (target is Customer)
         {
             var previous = prior.GetValueOrDefault("LinkedChannel");
-            var channel = item.Channel != null && _resolved.TryGetValue(("channel", item.Channel), out var id) ? id : (Guid?)null;
+            var channel = item.ChannelSourceId != null && _resolved.TryGetValue(("channel", item.ChannelSourceId), out var id) ? id : (Guid?)null;
             if (previous != null && (previous != channel?.ToString() || !_relations.Contains((targetId, channel!.Value))))
                 return Conflict(entry, "关联渠道变更或本地已解除，保留现状以免影响项目及跟进", [new("关联渠道", previous, channel?.ToString())]);
-            if (item.Channel != null && !channel.HasValue) item.Warnings.Add($"渠道未同步，未建立关联：{item.Channel}");
+            if (item.ChannelSourceId != null && !channel.HasValue) item.Warnings.Add($"渠道未同步，未建立关联：{item.ChannelSourceId}");
             if (channel.HasValue && previous == null)
             {
                 if (!_relations.Contains((targetId, channel.Value)))
@@ -197,10 +197,10 @@ internal sealed class DirectoryPlan(AppDbContext db, SyncHistory history, FxSnap
         entry.TargetId = _apply || link != null ? target : null;
         entry.Action = link == null ? "merged" : "unchanged";
         entry.Reason = $"按已确认的双编号映射并入 {master.Code}（{primary}）；资料取主档，联系人归并至主档";
-        if (item.Channel != null && item.Channel != master.Channel)
+        if (item.ChannelSourceId != null && item.ChannelSourceId != master.ChannelSourceId)
         {
             entry.Issue = true;
-            entry.Reason += $"；副档另有关联渠道 {item.Channel}，待核对";
+            entry.Reason += $"；副档另有关联渠道 {item.ChannelSourceId}，待核对";
         }
         if (_apply && link == null) NewLink(entry, target, primary);
     }

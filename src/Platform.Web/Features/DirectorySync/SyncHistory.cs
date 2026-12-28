@@ -10,7 +10,7 @@ internal sealed class SyncRun
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Mode { get; set; } = "apply";
-    public string Trigger { get; set; } = "定时";
+    public string Trigger { get; set; } = "scheduled";
     public string Status { get; set; } = "running";
     public string Message { get; set; } = "等待读取";
     public string? Tenant { get; set; }
@@ -52,7 +52,7 @@ internal sealed class SyncEntry
 
 internal sealed record FieldChange(string Field, string? Before, string? After);
 internal sealed record SyncCount(string Kind, int Read, int Created, int Updated, int Merged, int Skipped,
-    int Unchanged, int Issues, int Missing, int Conflicts);
+    int Unchanged, int Issues, int Missing, int Conflict);
 
 internal sealed class SyncHistory(IDataProtectionProvider provider)
 {

@@ -4,7 +4,7 @@ import { moduleMutationOptions, type PagedResponse } from '@Shared/api/moduleApi
 export const syncUrl = '/api/admin/directory-sync'
 export const kinds = ['customer', 'channel', 'supplier', 'customerContact', 'channelContact'] as const
 export const actions = ['created', 'updated', 'merged', 'skipped', 'unchanged', 'conflict', 'missing'] as const
-export const metrics = ['read', 'created', 'updated', 'merged', 'skipped', 'unchanged', 'issues', 'missing'] as const
+export const metrics = ['read', 'created', 'updated', 'merged', 'skipped', 'unchanged', 'conflict', 'missing', 'issues'] as const
 
 export type SyncMode = 'preview' | 'apply'
 export type SyncPage<T> = PagedResponse<T> & { pageSize: number }
@@ -28,6 +28,7 @@ export interface RunPage extends SyncPage<Run> {
 
 export interface Entry {
   runId: string
+  mode: SyncMode
   startedAt: string
   kind: typeof kinds[number]
   sourceId: string

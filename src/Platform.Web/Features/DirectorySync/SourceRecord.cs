@@ -14,7 +14,7 @@ internal sealed class SourceRecord(FxSnapshot snapshot, string api, string kind,
     public string Id => row.GetProperty("_id").GetString()!;
     public string? Code => Text(kind == "customer" ? "account_no" : "supplier_id");
     public string Name => Text("name") ?? "";
-    public string? Channel => Text("channel_company_name__c");
+    public string? ChannelSourceId => Text("channel_company_name__c");
     public string? Parent => Text(kind == "customerContact" ? "account_id" : "channel_name__c");
     public DateTimeOffset? Modified => Timestamp("last_modified_time");
     public DateTimeOffset Created => Timestamp("create_time") ?? DateTimeOffset.UtcNow;

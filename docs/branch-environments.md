@@ -111,6 +111,8 @@ bash scripts/branch-env.sh preview seed
 
 ### 只部署测试站
 
+只有需要[往来同步](business/directory-sync.md#部署与保护)的测试站才配置实例专属 `fxiaoke.json`，其余实例默认不接入。销毁该测试站也会移除本地配置，不会替你吊销上游凭据。
+
 ```bash
 fnm exec --using="$(<.node-version)" -- bash scripts/branch-env.sh test up
 ```
