@@ -18,6 +18,8 @@ import { leadingSigningMonths, selectSigningMonth, type ProjectBoardData, type P
 import type { ProjectFilters } from '../model/projectFilters'
 import { useProjectLabels, useProjectResults } from '../model/projectLabels'
 import { projectResultColors } from '../public/customerRecords'
+import { ProjectName } from './ProjectName'
+import { QuarterForecast } from './QuarterForecast'
 import css from './GroupedBoard.module.css'
 
 interface Props {
@@ -94,7 +96,7 @@ function Lane({ lane, metrics, steps, link, today, expanded, toggle, detailed }:
 }) {
   const text = useBilingualText()
   const results = useProjectResults()
-  const { statuses, types } = useProjectLabels()
+  const { statuses, types, lowRisk } = useProjectLabels()
   const { status, data, error, page, attach, move, refresh, loading } = lane
   const title = text(`${statuses[status]}项目`, `${statuses[status]} projects`)
   const action = expanded ? text(`收起${title}`, `Collapse ${title}`) : text(`展开${title}`, `Expand ${title}`)
@@ -132,13 +134,15 @@ function Lane({ lane, metrics, steps, link, today, expanded, toggle, detailed }:
             return <li key={item.id}>
               <Link to={`/projects/${encodeURIComponent(item.id)}`} {...link} className={`${css.row} ${css.record}`}>
                 <div>
-                  <Text data-record-title size="sm" truncate title={item.name}>{item.name}</Text>
+                  <Text data-record-title size="sm" truncate title={item.name}><ProjectName project={item} /></Text>
                   <Text size="xs" c="dimmed" truncate title={detailed ? item.customerName : undefined}>
                     {detailed ? item.customerName : `${item.ownerName} · ${stage}`}
                   </Text>
                 </div>
                 {detailed && <>
-                  <span>{stage}</span>
+                  <div>{stage}
+                    {item.projectStatus === 'sprint' && item.isLowRisk && <Text size="xs" c="dimmed">{lowRisk}</Text>}
+                  </div>
                   {expanded && <span>{types[item.projectType]}</span>}
                   <Text size="sm" truncate title={item.ownerName}>{item.ownerName}</Text>
                   <span className={overdue ? css.overdue : undefined} title={overdue ? text('预签已逾期', 'Overdue signing') : undefined}>{item.expectedSigningDate}</span>
@@ -161,7 +165,10 @@ export function GroupedBoard({ data, groups, steps, link, filters, apply }: Prop
   const lanes = groups.lanes.filter(lane => lane.enabled)
   const { expanded, setExpanded } = groups
   return <Stack component="section" aria-label={text('分组看板', 'Grouped board')} className={css.board} gap="md">
-    {!expanded && <GroupedSummary data={data} filters={filters} apply={apply} />}
+    {!expanded && <>
+      <QuarterForecast data={data.forecast} />
+      <GroupedSummary data={data} filters={filters} apply={apply} />
+    </>}
     <div className={css.lanes} data-count={expanded ? 1 : lanes.length}>
       {lanes.map(lane => {
         if (expanded && expanded !== lane.status) return null

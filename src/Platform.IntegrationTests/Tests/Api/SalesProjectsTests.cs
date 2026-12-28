@@ -18,7 +18,7 @@ using Xunit;
 namespace Platform.IntegrationTests.Tests.Api;
 
 [Collection(nameof(IntegrationTestCollection))]
-public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
+public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory)
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
     private sealed record Session(HttpClient Client, Guid UserId);
@@ -124,6 +124,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     private static SalesProject ProjectRow(SalesProjectInput input, int stage = 1, string result = "open") => new() {
         Name = input.Name, CustomerId = input.CustomerId, ContactIds = input.ContactIds, ContactNames = ["张工"], OwnerId = input.OwnerId,
         OpportunityAmount = input.OpportunityAmount, ProjectStatus = input.ProjectStatus, ProjectType = input.ProjectType,
+        IsImportant = input.IsImportant, IsLowRisk = input.IsLowRisk,
         ExpectedSigningDate = input.ExpectedSigningDate, Stage = stage, Result = result,
         CompletedDate = stage == 7 ? BeijingToday : null
     };
@@ -140,6 +141,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
     {
         Assert.False(project.TryGetProperty("expectedDate", out _));
         Assert.Equal(input.ProjectStatus, project.GetProperty("projectStatus").GetString());
+        Assert.Equal(input.IsImportant, project.GetProperty("isImportant").GetBoolean());
+        Assert.Equal(input.IsLowRisk, project.GetProperty("isLowRisk").GetBoolean());
         Assert.Equal(input.ProjectType, project.GetProperty("projectType").GetString());
         Assert.Equal(input.ExpectedSigningDate, project.GetProperty("expectedSigningDate").Deserialize<DateOnly>());
     }
@@ -633,6 +636,50 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         AssertStagePath(p, 1, 4, 6);
         p = await Send(client, path, new SalesProjectEdit(Version(p), input), true);
         AssertStagePath(p, 1, 2, 3, 4, 5, 6);
+    }
+
+    [Fact]
+    public async Task ProjectFlagsDefaultToFalseAndLowRiskRequiresSprintOnCreateAndEdit()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        const string root = "/api/sales-projects";
+        var input = await Input(sales);
+        var omitted = new { input.Name, input.CustomerId, input.ContactIds, input.OwnerId, input.OpportunityAmount,
+            input.ProjectStatus, input.ProjectType, input.ExpectedSigningDate };
+        var plainId = (await Send(client, root, omitted)).GetProperty("id").GetGuid();
+        AssertProjectFields(await Detail(sales, plainId), input);
+
+        var both = input with { IsImportant = true, IsLowRisk = true };
+        var id = (await Send(client, root, both)).GetProperty("id").GetGuid();
+        var p = await Detail(sales, id);
+        AssertProjectFields(p, both);
+        var list = await Read(client, $"{root}?search={p.GetProperty("code").GetString()}");
+        AssertProjectFields(Assert.Single(list.GetProperty("items").EnumerateArray()), both);
+
+        var path = $"{root}/{id}/basic";
+        async Task Reject(object invalid)
+        {
+            await BadRequest(client, root, invalid);
+            await BadRequest(client, path, new { version = Version(p), input = invalid }, true);
+        }
+        foreach (var status in new[] { "committed", "highRisk" })
+            await Reject(both with { ProjectStatus = status });
+        foreach (var field in new[] { "isImportant", "isLowRisk" }) {
+            var invalid = JsonSerializer.SerializeToNode(input, ProjectJson.Options)!.AsObject();
+            invalid[field] = "true";
+            await Reject(invalid);
+            invalid[field] = null;
+            await Reject(invalid);
+        }
+        AssertProjectFields(await Detail(sales, id), both);
+        var important = input with { ProjectStatus = "highRisk", IsImportant = true };
+        p = await Send(client, path, new SalesProjectEdit(Version(p), important), true);
+        AssertProjectFields(p, important);
+        var lowRisk = input with { IsLowRisk = true };
+        p = await Send(client, path, new SalesProjectEdit(Version(p), lowRisk), true);
+        AssertProjectFields(p, lowRisk);
+        await Send(client, path, new { version = Version(p), input = omitted }, true);
+        AssertProjectFields(await Detail(sales, id), input);
     }
 
     [Fact]
@@ -1274,7 +1321,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var input = (await Input(sales)) with { ExpectedSigningDate = Expected };
         var firstPage = Enumerable.Range(1, 20).Select(_ => ProjectRow(input)).ToArray();
         var last = ProjectRow(input with {
-            OwnerId = other.UserId, ProjectStatus = "highRisk", ProjectType = "renewal",
+            OwnerId = other.UserId, ProjectStatus = "highRisk", ProjectType = "renewal", IsImportant = true,
             OpportunityAmount = 100000, ExpectedSigningDate = Expected.AddDays(1)
         }, 7, "won");
         last.CreatedAt = last.UpdatedAt = new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -1284,7 +1331,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         await using (var scope = factory.Services.CreateAsyncScope()) {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             db.SalesProjects.AddRange(firstPage);
-            db.SalesProjects.AddRange(last, ProjectRow(input, 2), ProjectRow(input, 7, "lost"), smallest, largest,
+            db.SalesProjects.AddRange(last, ProjectRow(input with { IsImportant = true }, 2), ProjectRow(input, 7, "lost"), smallest, largest,
                 ProjectRow(input with { ProjectStatus = "committed" }), ProjectRow(input with { ProjectType = "under100k" }),
                 ProjectRow(input with { ExpectedSigningDate = Expected.AddDays(-1) }),
                 ProjectRow(input with { ExpectedSigningDate = Expected.AddDays(2) }));
@@ -1297,11 +1344,15 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
             $"&dateField=expectedSigningDate&from={Expected:yyyy-MM-dd}&to={Expected.AddDays(1):yyyy-MM-dd}&minAmount=50000&maxAmount=100000";
         var first = await Read(client, query);
         Assert.Equal(firstPage.Select(p => p.Id).Order(), OptionIds(first.GetProperty("items")));
-        var second = await Read(client, query + "&page=2");
+        var second = await Read(client, query + "&page=2&starred=false");
         Assert.Equal(21, second.GetProperty("total").GetInt32());
         Assert.Equal(last.Id, Assert.Single(second.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
         Assert.Equal(new[] { 20, 1, 0, 0, 0, 0, 2 }, second.GetProperty("stageCounts").Deserialize<int[]>());
 
+        var starred = await Read(client, query + "&starred=true");
+        Assert.Equal(1, starred.GetProperty("total").GetInt32());
+        Assert.Equal(last.Id, Assert.Single(starred.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
+        Assert.Equal(new[] { 0, 1, 0, 0, 0, 0, 1 }, starred.GetProperty("stageCounts").Deserialize<int[]>());
         var mine = await Read(client, query + "&mine=true");
         Assert.Equal(20, mine.GetProperty("total").GetInt32());
         Assert.Equal(new[] { 20, 1, 0, 0, 0, 0, 1 }, mine.GetProperty("stageCounts").Deserialize<int[]>());
@@ -1363,7 +1414,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
 
         var board = await Read(client, $"/api/sales-projects/board?customerId={input.CustomerId}");
         Assert.InRange(board.GetProperty("today").Deserialize<DateOnly>(), today, DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8)));
-        Assert.Equal(["months", "owners", "results", "stages", "statuses", "summary", "today", "types"],
+        Assert.Equal(["forecast", "months", "owners", "results", "stages", "statuses", "summary", "today", "types"],
             board.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
         var summary = board.GetProperty("summary");
         AssertJson(summary, new {
@@ -1421,6 +1472,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         var key = Guid.NewGuid().ToString("N");
         var input = (await Input(admin)) with { Name = key, ExpectedSigningDate = Expected, OpportunityAmount = 100 };
         var first = Enumerable.Range(1, 20).Select(_ => ProjectRow(input)).ToArray();
+        first[0].IsImportant = true;
+        first[0].IsLowRisk = true;
         first[0].Write(new ProjectContent { FollowUps = [new(Guid.NewGuid(), Expected, "跟进正文", "", admin.UserId, "销售",
             DateTimeOffset.UtcNow, [new(input.ContactIds[0], "张工")], [])] });
         var won = ProjectRow(input with { OwnerId = sales.UserId, ProjectType = "renewal", ProjectStatus = "highRisk",
@@ -1449,6 +1502,7 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
         IEnumerable<string> Keys(string dimension) => board.GetProperty(dimension).EnumerateArray().Select(g => g.GetProperty("key").GetString()!);
         Assert.Equal(["1", "2", "3", "4", "5", "6", "7"], Keys("stages"));
         Assert.Equal(["committed", "sprint", "highRisk"], Keys("statuses"));
+        Assert.Equal(20, BoardMetrics(board, "statuses", "sprint").GetProperty("count").GetInt32());
         Assert.Equal(["initialContact", "under100k", "renewal"], Keys("types"));
         Assert.Equal(["open", "won", "lost", "invalid"], Keys("results"));
         Assert.Equal(["2027-03", "2027-04"], Keys("months"));
@@ -1526,7 +1580,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
             "dateField=unknown", "dateField=", "dateField=updatedAt&from=2024-01-01", "from=&to=",
             "from=2024-01-02&to=2024-01-01", "from=2024-2-01&to=2024-02-29",
             "minAmount=0", "maxAmount=-1", "minAmount=1.5", "maxAmount=10000000000", "minAmount=2&maxAmount=1",
-            "minAmount=", "minAmount=0x10", "maxAmount=1&maxAmount=2", "page=0", "mine=true&mine=false"
+            "minAmount=", "minAmount=0x10", "maxAmount=1&maxAmount=2", "page=0", "mine=true&mine=false",
+            "starred=", "starred=bad", "starred=true&starred=false"
         }) {
             using var response = await client.GetAsync("/api/sales-projects?" + query, Token);
             Assert.True(response.StatusCode == HttpStatusCode.BadRequest, $"{query}: {response.StatusCode}");
@@ -1600,6 +1655,8 @@ public sealed class SalesProjectsTests(WebApplicationTestFactory factory)
             await CheckConstraint(invalidChannel, "CK_SalesProjects_Channels");
         }
         await CheckConstraint(ProjectRow(input with { ProjectStatus = "open" }), "CK_SalesProjects_ProjectStatus");
+        foreach (var status in new[] { "committed", "highRisk" })
+            await CheckConstraint(ProjectRow(input with { ProjectStatus = status, IsLowRisk = true }), "CK_SalesProjects_LowRisk");
         await CheckConstraint(ProjectRow(input with { ProjectType = "other" }), "CK_SalesProjects_ProjectType");
         await CheckConstraint(ProjectRow(input with { ProjectType = "renewal" }, 2), "CK_SalesProjects_StagePath");
         await CheckConstraint(ProjectRow(input with { ProjectType = "under100k" }, 5), "CK_SalesProjects_StagePath");

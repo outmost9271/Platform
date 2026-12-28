@@ -1,4 +1,4 @@
-import { Button, Loader, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
+import { Button, Loader, SimpleGrid, Stack, Switch, Text, TextInput } from '@mantine/core'
 import { useDebouncedValue, useWindowEvent } from '@mantine/hooks'
 import { useRef, useState } from 'react'
 import useSWR, { useSWRConfig } from 'swr'
@@ -12,7 +12,7 @@ import { ReadError } from '@Shared/layout/ReadFeedback'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { useProjectMutation } from '../hooks/useProjectMutation'
 import { useProjectLabels } from '../model/projectLabels'
-import { chooseCustomer, identityFields, initialIdentity, projectAmount, projectChoices, projectInput } from '../model/workflow'
+import { chooseCustomer, chooseProjectStatus, identityFields, initialIdentity, projectAmount, projectChoices, projectInput } from '../model/workflow'
 import { isForbiddenError, isHttpStatus, isResourceUnavailable } from '@Shared/api/httpError'
 import {
   loadProjectsData, projectsBaseUrl, writeProjects, type Choice, type ProjectDetail, type ProjectMetadata,
@@ -105,7 +105,7 @@ export default function ProjectEntry(props: EntryProps) {
     const field = signingDate.current
     if (field?.ariaExpanded === 'true') field.scrollIntoView({ block: 'nearest' })
   })
-  const { statuses, types } = useProjectLabels()
+  const { statuses, types, lowRisk } = useProjectLabels()
   const project = props.mode === 'edit' ? props.project : undefined
   const typeOptions = project ? project.allowedProjectTypes.map((value) => ({ value, label: types[value] })) : optionsFor(types)
   const [initial] = useState(() => initialIdentity(meta, project))
@@ -203,7 +203,7 @@ export default function ProjectEntry(props: EntryProps) {
         <SimpleGrid cols={2} spacing="md">
           <AppSelect label={text('项目状态', 'Project status')} placeholder={text('选择项目状态', 'Choose status')} required allowDeselect={false}
             data={optionsFor(statuses)} value={input.projectStatus} error={errors.projectStatus}
-            onChange={(value) => { setInput({ ...input, projectStatus: value as typeof input.projectStatus }); clear('projectStatus') }} />
+            onChange={(value) => { setInput(chooseProjectStatus(input, value as typeof input.projectStatus)); clear('projectStatus') }} />
           <AppSelect label={text('项目类型', 'Project type')} placeholder={text('选择项目类型', 'Choose type')} required allowDeselect={false}
             data={typeOptions} disabled={typeOptions.length === 1} value={input.projectType} error={errors.projectType}
             onChange={(value) => { setInput({ ...input, projectType: value as typeof input.projectType }); clear('projectType') }} />
@@ -213,6 +213,10 @@ export default function ProjectEntry(props: EntryProps) {
           <WorkDatePickerInput ref={signingDate} inDialog label={text('预签时间', 'Expected signing date')} required
             value={input.expectedSigningDate} error={errors.expectedSigningDate}
             onChange={(expectedSigningDate) => { setInput({ ...input, expectedSigningDate }); clear('expectedSigningDate') }} />
+          <Switch label={text('重要项目', 'Important project')} checked={input.isImportant}
+            onChange={(event) => setInput({ ...input, isImportant: event.currentTarget.checked })} />
+          {input.projectStatus === 'sprint' && <Switch label={lowRisk} checked={input.isLowRisk}
+            onChange={(event) => setInput({ ...input, isLowRisk: event.currentTarget.checked })} />}
         </SimpleGrid>
         {feedback}
         <FormActions onCancel={close} saving={busy} submitDisabled={blocked}

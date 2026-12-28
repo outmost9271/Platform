@@ -110,6 +110,12 @@ public class InitializationTests(WebApplicationTestFactory factory)
             """;
         Assert.Equal(4L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
         command.CommandText = """
+            SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'SalesProjects'
+                AND column_name IN ('IsImportant', 'IsLowRisk') AND data_type = 'boolean'
+                AND is_nullable = 'NO' AND column_default = 'false'
+            """;
+        Assert.Equal(2L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+        command.CommandText = """
             SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'CustomerFollowUps'
                 AND column_name IN ('ContactIds', 'ContactNames', 'ChannelIds', 'ChannelNames', 'ChannelContactIds', 'ChannelContactNames')
                 AND data_type = 'ARRAY' AND is_nullable = 'NO' AND column_default IS NOT NULL

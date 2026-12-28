@@ -38,8 +38,10 @@ export interface ProjectMetadata {
 export type ProjectStatus = 'committed' | 'sprint' | 'highRisk'
 export type ProjectType = 'initialContact' | 'under100k' | 'renewal'
 
-export interface ProjectAttributes {
+interface ProjectAttributes {
   projectStatus: ProjectStatus
+  isImportant: boolean
+  isLowRisk: boolean
   projectType: ProjectType
   expectedSigningDate: string
 }

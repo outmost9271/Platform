@@ -1,11 +1,14 @@
 import type { ChannelOption } from '@Features/channels/public/options'
 import type {
-  Choice, ContactChoice, Discovery, ProjectAttributes, ProjectDetail, ProjectIdentity, ProjectMetadata, ProjectQuote, StageData, StageDefinition,
+  Choice, ContactChoice, Discovery, ProjectDetail, ProjectIdentity, ProjectMetadata, ProjectQuote, ProjectStatus, ProjectType, StageData, StageDefinition,
 } from '../api/projectApi'
 
-type IdentityDraft = Pick<ProjectIdentity, 'name' | 'customerId' | 'ownerId'> & Pick<ProjectDetail, 'contacts' | 'channels'> & {
-  [K in keyof ProjectAttributes]: ProjectAttributes[K] | null
-} & { opportunityAmount: string }
+type IdentityDraft = Pick<ProjectDetail, 'name' | 'customerId' | 'ownerId' | 'contacts' | 'channels' | 'isImportant' | 'isLowRisk'> & {
+  projectStatus: ProjectStatus | null
+  projectType: ProjectType | null
+  expectedSigningDate: string | null
+  opportunityAmount: string
+}
 
 export function initialIdentity(meta: ProjectMetadata, project?: ProjectDetail): IdentityDraft {
   return {
@@ -15,6 +18,8 @@ export function initialIdentity(meta: ProjectMetadata, project?: ProjectDetail):
     channels: meta.canReadChannels ? (project ? project.channels : []) : null,
     ownerId: meta.isAdmin && project ? project.ownerId : meta.userId,
     projectStatus: project ? project.projectStatus : null,
+    isImportant: project ? project.isImportant : false,
+    isLowRisk: project ? project.isLowRisk : false,
     projectType: project ? project.projectType : null,
     expectedSigningDate: project ? project.expectedSigningDate : null,
     opportunityAmount: project ? String(project.opportunityAmount) : '',
@@ -44,6 +49,10 @@ export function projectInput(draft: IdentityDraft, canReadChannels: boolean): Pr
   if (!draft.name.trim() || !draft.customerId || !fields.contactIds.length || !draft.ownerId ||
     !projectStatus || !projectType || !expectedSigningDate || opportunityAmount === null) return null
   return { ...fields, name: draft.name.trim(), projectStatus, projectType, expectedSigningDate, opportunityAmount }
+}
+
+export function chooseProjectStatus(input: IdentityDraft, projectStatus: ProjectStatus | null): IdentityDraft {
+  return { ...input, projectStatus, isLowRisk: projectStatus === 'sprint' && input.isLowRisk }
 }
 
 export function chooseCustomer(input: IdentityDraft, customerId: string): IdentityDraft {

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
-import type { Choice, ProjectStatus, ProjectType, QuoteStatus, StageDefinition } from '../api/projectApi'
+import type { Choice, ProjectStatus, ProjectSummary, ProjectType, QuoteStatus, StageDefinition } from '../api/projectApi'
 import { closedStage } from './workflow'
 
 export function useProjectResults(): Record<string, string> {
@@ -31,7 +31,11 @@ export function useProjectLabels() {
     under100k: text('10W以下', 'Under CNY 100,000'),
     renewal: text('续费', 'Renewal'),
   }
-  return { statuses, types }
+  const lowRisk = text('低风险', 'Low risk')
+  function statusLabel({ projectStatus, isLowRisk }: Pick<ProjectSummary, 'projectStatus' | 'isLowRisk'>) {
+    return projectStatus === 'sprint' && isLowRisk ? `${statuses.sprint} · ${lowRisk}` : statuses[projectStatus]
+  }
+  return { statuses, types, lowRisk, statusLabel }
 }
 
 /** Translate only for display: the server uses the original names as field and task identifiers. */

@@ -27,10 +27,10 @@ export function getPartnerPage(pathname: string) {
 
 // Public destinations in sidebar order. Admin groups have their own navigation.
 const publicItems: NavbarItem[] = [
+  { icon: mdiBullhornOutline, label: 'common.tab.marketing', link: '/marketing' },
+  { icon: mdiFolderOutline, label: 'common.tab.projects', link: '/projects', permission: 'projects.access' },
   defaultDestination,
   partnerDestination,
-  { icon: mdiFolderOutline, label: 'common.tab.projects', link: '/projects', permission: 'projects.access' },
-  { icon: mdiBullhornOutline, label: 'common.tab.marketing', link: '/marketing' },
 ]
 
 // Only real workspace routes may be restored from this tab's navigation history.

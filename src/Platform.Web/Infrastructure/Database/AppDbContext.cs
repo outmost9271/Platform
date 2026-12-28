@@ -93,6 +93,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
         builder.Entity<SalesProject>(entity =>
         {
             entity.Property(p => p.Version).IsConcurrencyToken();
+            entity.Property(p => p.IsImportant).HasDefaultValue(false);
+            entity.Property(p => p.IsLowRisk).HasDefaultValue(false);
             entity.HasIndex(p => p.Code).IsUnique();
             entity.HasIndex(p => new { p.OwnerId, p.UpdatedAt });
             entity.HasIndex(p => new { p.OwnerId, p.CreatedAt });
@@ -107,6 +109,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
                 table.HasCheckConstraint("CK_SalesProjects_OpportunityAmount", SalesProjectSchema.OpportunityAmountCheck);
                 table.HasCheckConstraint("CK_SalesProjects_StagePath", SalesProjectSchema.StagePathCheck);
                 table.HasCheckConstraint("CK_SalesProjects_ProjectStatus", SalesProjectSchema.ProjectStatusCheck);
+                table.HasCheckConstraint("CK_SalesProjects_LowRisk", SalesProjectSchema.LowRiskCheck);
                 table.HasCheckConstraint("CK_SalesProjects_ProjectType", SalesProjectSchema.ProjectTypeCheck);
                 table.HasCheckConstraint("CK_SalesProjects_ExpectedSigningDate", SalesProjectSchema.ExpectedSigningDateCheck);
             });

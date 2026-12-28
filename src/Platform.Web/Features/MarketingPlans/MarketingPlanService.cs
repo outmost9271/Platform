@@ -12,7 +12,7 @@ internal readonly record struct MarketingPeriod(string Kind, DateOnly Start)
     private int LastMonth => Kind switch { "year" => 12, "quarter" => Start.Month + 2, _ => Start.Month };
     public DateOnly End => Kind == "week" ? Start.AddDays(6) : new(Start.Year, LastMonth, DateTime.DaysInMonth(Start.Year, LastMonth));
 
-    private static MarketingPeriod Containing(string kind, DateOnly day) => new(kind, kind switch
+    internal static MarketingPeriod Containing(string kind, DateOnly day) => new(kind, kind switch
     {
         "year" => new(day.Year, 1, 1),
         "quarter" => new(day.Year, day.Month - (day.Month - 1) % 3, 1),

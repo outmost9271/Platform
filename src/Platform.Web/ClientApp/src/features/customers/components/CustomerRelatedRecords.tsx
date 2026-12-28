@@ -9,7 +9,7 @@ import { Link, useLocation, useSearchParams } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
 import type { ProjectMetadata } from '@Features/projects/public/contracts'
 import {
-  getStageName, projectsBaseUrl, projectsPageSize, useStageText, type ProjectListResponse,
+  getStageName, ProjectName, projectsBaseUrl, projectsPageSize, useStageText, type ProjectListResponse,
 } from '@Features/projects/public/customerRecords'
 import type { TicketList } from '@Features/serviceTickets/public/contracts'
 import { TicketLevelLabel, ticketPath, ticketsUrl, type ProblemLevel } from '@Features/serviceTickets/public/customerRecords'
@@ -167,7 +167,7 @@ export function CustomerRelatedRecords({ customerId, kind, onTotalChange }: {
                     state={{ customerOrigin }}>
                     {project ? <>
                       <div>
-                        <span data-record-title>{item.name}</span>
+                        <span data-record-title><ProjectName project={item} /></span>
                         <Text size="xs" c="dimmed">{item.code}</Text>
                       </div>
                       <span data-label={columns[1]}>{stages ? stageText(getStageName(stages, item.stage, t('customers.related.closed'))) : '—'}</span>

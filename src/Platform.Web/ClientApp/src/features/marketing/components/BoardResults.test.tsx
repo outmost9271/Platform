@@ -154,7 +154,7 @@ describe('单周期计划看板', () => {
     expect(visible(html)).toContain('1,234.56 / 2,000 元达成率 61.73%')
   })
 
-  it('只为本期已开始的缺失计划提供补建，待制定不显示假零或完成入口，成员只读', () => {
+  it('只为本期已开始的缺失计划提供补建，待制定不显示假零或检视入口，成员只读', () => {
     for (const kind of planKinds) {
       const path = `${kind}&amp;date=${periods[kind].start}`
       const empty = { ...person, [kind]: missing }
@@ -164,11 +164,12 @@ describe('单周期计划看板', () => {
       const before = individual(kind, draft)
       expect(before).toContain(`kind=${path}"`)
       expect(before).toContain('未制定')
-      expect(before).not.toMatch(/review=1|计划完成|金额明细|role="progressbar"|本周工作/)
+      expect(before).not.toMatch(/review=1|计划检视|金额明细|role="progressbar"|本周工作/)
       const saved = { ...person, [kind]: { ...filled, reviewedAt: Date.parse('2027-01-01T04:00:00Z') } }
       const after = individual(kind, saved, true, '2027-01-02')
       expect(after).toContain(`kind=${path}"`)
       expect(after).toContain(`kind=${path}&amp;review=1"`)
+      expect(visible(after)).toContain('计划检视')
       expect(after.match(/已复盘/g)).toHaveLength(1)
       for (const owner of [empty, draft, saved]) expect(individual(kind, owner, false)).not.toContain('href=')
     }

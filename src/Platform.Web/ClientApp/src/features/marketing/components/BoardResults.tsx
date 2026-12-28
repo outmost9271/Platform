@@ -79,7 +79,7 @@ export function BoardResults(props: ResultsProps) {
         {metrics && <BoardStatus plan={person[kind]} period={period} today={today} />}
         {personal && metrics && <Group gap="xs" ms="auto">
           <Button component={Link} variant="subtle" size="compact-sm" to={path}>{text('计划制定', 'Edit plan')}</Button>
-          <Button component={Link} variant="light" size="compact-sm" to={`${path}&review=1`}>{text('计划完成', 'Plan review')}</Button>
+          <Button component={Link} variant="light" size="compact-sm" to={`${path}&review=1`}>{text('计划检视', 'Plan review')}</Button>
         </Group>}
       </Group>
       {metrics ? <BoardTargets period={period} metrics={metrics} open={open} returnTo={returnTo} />

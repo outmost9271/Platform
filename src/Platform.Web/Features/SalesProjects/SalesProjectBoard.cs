@@ -5,7 +5,7 @@ using Platform.Web.Features.SalesProjects.Models;
 
 namespace Platform.Web.Features.SalesProjects;
 
-internal static class SalesProjectBoard
+internal static partial class SalesProjectBoard
 {
     private sealed record Facts(Guid Id, bool Followed, bool Quoted, string? Candidates);
 
@@ -39,7 +39,8 @@ internal static class SalesProjectBoard
     }
 
     private sealed record Row(Guid CustomerId, decimal Amount, int Stage, string Status, string Type, string Result,
-        DateOnly SigningDate, Guid OwnerId, string OwnerName, Facts Facts)
+        DateOnly SigningDate, DateOnly? CompletedDate, DateTimeOffset CreatedAt, bool IsImportant, bool IsLowRisk,
+        Guid OwnerId, string OwnerName, Facts Facts)
     {
         public (bool Pending, ProjectQuote? Approved) Quote { get; } = ReadQuotes(Facts.Candidates);
     }
@@ -124,8 +125,10 @@ internal static class SalesProjectBoard
     private static Dictionary<string, Group> Groups(IEnumerable<string> keys) =>
         keys.ToDictionary(key => key, key => new Group(key));
 
-    internal static async Task<object> Load(AppDbContext db, IQueryable<SalesProject> projects, DateOnly today, CancellationToken token)
+    internal static async Task<object> Load(AppDbContext db, IQueryable<SalesProject> projects, SalesProjectListQuery filter,
+        Guid actorId, DateOnly today, CancellationToken token)
     {
+        var forecast = await Forecast.Create(db, filter, actorId, today, token);
         var summary = new Metrics();
         var stages = Enumerable.Range(1, SalesProjectRules.ClosedStage).Select(n => new Group(n.ToString(CultureInfo.InvariantCulture))).ToArray();
         var statuses = Groups(SalesProjectRules.ProjectStatuses);
@@ -137,13 +140,15 @@ internal static class SalesProjectBoard
             join u in db.Users on p.OwnerId equals u.Id
             join facts in ContentFacts(db) on p.Id equals facts.Id
             select new Row(p.CustomerId, p.OpportunityAmount, p.Stage, p.ProjectStatus, p.ProjectType, p.Result,
-                p.ExpectedSigningDate, p.OwnerId, u.RealName == "" ? u.UserName! : u.RealName, facts);
+                p.ExpectedSigningDate, p.CompletedDate, p.CreatedAt, p.IsImportant, p.IsLowRisk,
+                p.OwnerId, u.RealName == "" ? u.UserName! : u.RealName, facts);
         await foreach (var row in rows.AsAsyncEnumerable().WithCancellation(token))
         {
             var month = row.SigningDate.ToString("yyyy-MM", CultureInfo.InvariantCulture);
             if (!months.TryGetValue(month, out var period)) months[month] = period = new(month);
             if (!owners.TryGetValue(row.OwnerId, out var owner))
                 owners[row.OwnerId] = owner = new(row.OwnerId.ToString(), row.OwnerName);
+            forecast.Add(row);
             summary.Add(row, today);
             stages[row.Stage - 1].Metrics.Add(row, today);
             statuses[row.Status].Metrics.Add(row, today);
@@ -155,7 +160,7 @@ internal static class SalesProjectBoard
         return new {
             today, summary, stages, statuses = statuses.Values, types = types.Values, results = results.Values,
             owners = owners.Values.OrderBy(g => g.Label, StringComparer.Ordinal).ThenBy(g => g.Key, StringComparer.Ordinal),
-            months = months.Values
+            months = months.Values, forecast
         };
     }
 }

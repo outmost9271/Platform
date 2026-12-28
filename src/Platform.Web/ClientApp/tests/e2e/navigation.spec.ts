@@ -30,9 +30,17 @@ test('report-tabs', { tag: '@从桌面侧栏进入汇报，标签键盘切换并
   const item = (name: string) => sidebar.getByRole('link', { name, exact: true })
   await expect(item('汇报')).toHaveAttribute('aria-current', 'location')
   await expect(item('汇报')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-  await expect(item('汇报')).toHaveAttribute('href', '/reports')
-  await expect(item('项目管理')).toHaveAttribute('href', '/projects')
-  await expect(item('市场计划')).toHaveAttribute('href', '/marketing')
+  await item('YIIXCRM · 汇报').focus()
+  for (const [name, href] of [
+    ['市场计划', '/marketing'],
+    ['项目管理', '/projects'],
+    ['汇报', '/reports'],
+    ['往来单位', '/customers'],
+  ]) {
+    await page.keyboard.press('Tab')
+    await expect(item(name)).toBeFocused()
+    await expect(item(name)).toHaveAttribute('href', href)
+  }
   await expect(sidebar.getByRole('link', { name: /^(主页|文章|关于)$/ })).toHaveCount(0)
   await item('往来单位').click()
   await expect(page).toHaveURL('/customers')
