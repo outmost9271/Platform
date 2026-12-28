@@ -405,6 +405,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
                 .HasMaxLength(Limits.MaxLogStatusLength);
         });
 
+        Features.DirectorySync.SyncHistory.Configure(builder);
         ConfigureDateTimeOffsetComparers(builder);
     }
 }

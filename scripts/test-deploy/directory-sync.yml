@@ -1,0 +1,9 @@
+# Opt-in only for a bound test instance. Compose resolves file against the first
+# compose.yml (the instance directory), never against the source tree.
+services:
+  app:
+    secrets:
+      - fxiaoke.json
+secrets:
+  fxiaoke.json:
+    file: ./fxiaoke.json

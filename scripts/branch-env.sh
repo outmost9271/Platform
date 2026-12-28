@@ -116,6 +116,10 @@ if [[ $action == up ]]; then
 fi
 compose=(docker compose -p "$project" --env-file "$dir/.env" -f "$dir/compose.yml")
 entry=app
+if [[ $kind == test && ( -e $dir/fxiaoke.json || -L $dir/fxiaoke.json ) ]]; then
+  [[ -f $dir/fxiaoke.json && ! -L $dir/fxiaoke.json && $(stat -c %a "$dir/fxiaoke.json") == 600 ]] || fail '纷享配置必须为权限 0600 的普通文件。'
+  compose+=(-f "$repo/scripts/test-deploy/directory-sync.yml")
+fi
 if [[ $kind == preview ]]; then
   export PLATFORM_WORKTREE=$repo NODE_VERSION SDK_VERSION
   NODE_VERSION=$(<.node-version); SDK_VERSION=$(jq -er .sdk.version src/global.json)
@@ -152,6 +156,7 @@ case $action in
       mv "$dir/deployments" "$history/"
       echo "保留部署记录和备份：$history"
     fi
+    if [[ $kind == test ]]; then rm -f -- "$dir/fxiaoke.json"; fi
     rm -f -- "$dir"/{.env,smoke.env,tls.crt,tls.key,allowed-clients.env,worktree,branch,compose.yml,preview.yml,.deploy.lock,.lifecycle.lock}
     rmdir -- "$dir"
     exit ;;

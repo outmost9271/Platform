@@ -15,6 +15,7 @@ internal sealed partial class FxReader
     {
         AllowAutoRedirect = false,
         UseCookies = false,
+        UseProxy = false,
         PooledConnectionLifetime = TimeSpan.FromMinutes(5)
     })
     {
@@ -151,7 +152,9 @@ internal sealed partial class FxReader
                 document.Dispose();
                 if (code == null)
                     throw new InvalidOperationException($"{operation} 响应缺少有效状态码。");
-                if (attempt == MaxAttempts)
+                var expired = session != null && code is 20005 or 20016;
+                if (expired) _session = null;
+                if (attempt == MaxAttempts || !expired && code is not (30004 or 14001))
                     throw new InvalidOperationException($"{operation} errorCode={code}。");
             }
             catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException)
