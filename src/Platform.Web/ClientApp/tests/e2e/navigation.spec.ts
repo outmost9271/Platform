@@ -87,15 +87,15 @@ test('report-tabs', { tag: '@从桌面侧栏进入汇报，标签键盘切换并
   await expect(item('汇报')).toHaveAttribute('aria-current', 'location')
 })
 
-test('partner-tabs', { tag: '@往来单位共用侧栏入口，客户在前、渠道在后，刷新和后退保持选中项' }, async ({ page }) => {
+test('partner-tabs', { tag: '@往来单位共用侧栏入口，依次为客户、渠道、供应商，刷新和后退保持选中项' }, async ({ page }) => {
   await loginAdmin(page)
   const sidebar = page.locator(sidebarSelector)
   const entry = sidebar.getByRole('link', { name: '往来单位', exact: true })
-  await expect(sidebar.getByRole('link', { name: /^(客户|渠道)(管理)?$/ })).toHaveCount(0)
+  await expect(sidebar.getByRole('link', { name: /^(客户|渠道|供应商)(管理)?$/ })).toHaveCount(0)
   await expect(entry).toHaveAttribute('href', '/customers')
   await entry.click()
   const tabs = page.getByRole('tablist', { name: '往来单位' })
-  await expect(tabs.getByRole('tab')).toHaveText(['客户', '渠道'])
+  await expect(tabs.getByRole('tab')).toHaveText(['客户', '渠道', '供应商'])
   const current = tabs.getByRole('tab', { selected: true })
   await expect(current).toHaveText('客户')
   await current.press('ArrowRight')
@@ -103,7 +103,16 @@ test('partner-tabs', { tag: '@往来单位共用侧栏入口，客户在前、�
   await expect(current).toHaveText('渠道')
   await expect(current).toBeFocused()
   await expect(entry).toHaveAttribute('aria-current', 'location')
+  await current.press('ArrowRight')
+  await expect(page).toHaveURL('/suppliers')
+  await expect(current).toHaveText('供应商')
+  await expect(current).toBeFocused()
+  await expect(entry).toHaveAttribute('aria-current', 'location')
   await page.reload()
+  await expect(current).toHaveText('供应商')
+  await expect(page.getByRole('tabpanel', { name: '供应商' })).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL('/channels')
   await expect(current).toHaveText('渠道')
   await expect(page.getByRole('tabpanel', { name: '渠道' })).toBeVisible()
   await page.goBack()
@@ -304,6 +313,7 @@ for (const scheme of schemeCases) {
         ['/reports?section=service-tickets', '汇报', '服务工单'],
         ['/customers', '往来单位', '客户'],
         ['/channels', '往来单位', '渠道'],
+        ['/suppliers', '往来单位', '供应商'],
         ['/projects', '项目管理', '项目管理'],
         ['/marketing', '市场计划', '个人看板'],
         ['/admin/users', '用户与组织', '用户管理'],

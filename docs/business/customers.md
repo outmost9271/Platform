@@ -18,7 +18,7 @@
 
 ### 联系人通用规则
 
-客户与渠道联系人共用[请求校验与写入规则](../../src/Platform.Web/Features/Customers/Models/CustomerModuleModels.cs)和[数据库约束](../../src/Platform.Web/Infrastructure/Database/Schemas/CustomerContactSchema.cs)。
+客户、渠道和供应商联系人共用[请求校验与写入规则](../../src/Platform.Web/Features/Customers/Models/CustomerModuleModels.cs)和[数据库约束](../../src/Platform.Web/Infrastructure/Database/Schemas/CustomerContactSchema.cs)。
 
 - 姓名必填；称呼、职务、性别（男／女）、是否在职（是／否）、邮箱、对我司态度及备注选填。性别和是否在职不预选，可清空；未填写不等于不在职。对我司态度和备注各为不超过 1000 个字符的独立文本。列表完整展示已填写的内容。
 - 每位联系人须填写 1 至 10 个电话，每项格式有效且去首尾空格后不重复。邮箱可不填，填写时为 1 至 10 个有效地址，单个最长 254 个字符。同一联系人内按去首尾空白、忽略大小写判重，保留原始大小写和顺序。表单提交时跳过空白邮箱，全部清空后提交空数组。不同联系人可共用邮箱。

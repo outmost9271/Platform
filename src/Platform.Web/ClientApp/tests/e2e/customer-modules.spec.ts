@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
-import type { ChannelOption } from '../../src/features/channels/public/options'
+import type { ChannelOption } from '../../src/features/partners/public/channelOptions'
 import type { Contact } from '../../src/features/customers/public/contracts'
 import { customerOverview } from './helpers'
 

@@ -1,4 +1,4 @@
-import type { ChannelOption } from '@Features/channels/public/options'
+import type { ChannelOption } from '@Features/partners/public/channelOptions'
 import type {
   Choice, ContactChoice, Discovery, ProjectDetail, ProjectIdentity, ProjectMetadata, ProjectQuote, ProjectStatus, ProjectType, StageData, StageDefinition,
 } from '../api/projectApi'

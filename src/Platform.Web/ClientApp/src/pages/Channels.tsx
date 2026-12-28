@@ -1,1 +1,1 @@
-export { default } from '@Features/channels'
+export { Channels as default } from '@Features/partners'

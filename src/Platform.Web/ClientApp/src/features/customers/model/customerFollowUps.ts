@@ -1,6 +1,6 @@
 import type { FormErrors } from '@mantine/form'
 import type { TFunction } from 'i18next'
-import type { ChannelOption } from '@Features/channels/public/options'
+import type { ChannelOption } from '@Features/partners/public/channelOptions'
 import type { PagedResponse } from '@Shared/api/moduleApi'
 import { getBusinessToday } from '@Shared/utils/businessDate'
 import type { Contact } from '../api/customerModulesApi'

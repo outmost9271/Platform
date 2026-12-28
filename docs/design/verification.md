@@ -26,7 +26,7 @@
 | 1366、1367、1440、1920、2560 | 正常桌面页面，原语言选择不变；带导航的页面只有一套 `65px` 侧栏。检查最小宽度和宽桌面内的窄容器，表格、行操作、表单和浮层不应导致整页横向溢出。 |
 
 - **缩小与恢复**：首次宽度不足时保留原地址，拉宽至 `1366px` 后进入原目标页面。在桌面打开表单，填写但不提交，聚焦字段后缩至 `1365px`。确认原页面隐藏、暂停，弹窗和浮层不外露，鼠标和键盘均不能操作隐藏内容。反复缩小并恢复到 `1366px` 或更宽，核对原表单、输入与焦点；不要求刷新后恢复。
-- **工作台页头与品牌**：[navigation.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/navigation.spec.ts) 的 `workspace-frame` 在日夜主题、最小桌面和宽桌面核对侧栏品牌唯一、模块主标题、选中标签及面板、工具栏起点和宽度。`partner-tabs` 核对往来单位入口、客户与渠道的顺序、键盘焦点以及刷新和后退时的选中状态。`brand-links` 另查认证页完整品牌和侧栏图标的原生链接、可访问名称及按 Enter 进入 `/reports`。
+- **工作台页头与品牌**：[navigation.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/navigation.spec.ts) 的 `workspace-frame` 在日夜主题、最小桌面和宽桌面核对侧栏品牌唯一、模块主标题、选中标签及面板、工具栏起点和宽度。`partner-tabs` 核对往来单位入口、客户、渠道和供应商的顺序、键盘焦点以及刷新和后退时的选中状态。`brand-links` 另查认证页完整品牌和侧栏图标的原生链接、可访问名称及按 Enter 进入 `/reports`。
 - **汇报导航**：分别在未登录和已登录时打开 `/reports`，按[汇报页壳](patterns.md#页面壳与导航)核对主标题、浏览器标题和默认选中的「日报」。右上角「日报」在「周报」左侧。日报未登录时提示登录。登录后只从左上角日历选日，在「提交日报」按[日报规则](../business/daily-reports.md)核对补写、草稿、必填及编辑期。提交成功转到同日「查看日报」，本人和同事的已提交日报均只读，未提交时不展示草稿或跟进。切换填报人后再回到「提交日报」，日期不变且只显示本人内容。切到「周报」后刷新，再切到「服务工单」并后退，确认周报面板为空，不残留其他标签内容。见[汇报回归](../../src/Platform.Web/ClientApp/tests/e2e/reporting-navigation.spec.ts)。
 - **矮窗口**：另测 `1366×560`、`1440×560` 等桌面窗口。侧栏所有入口和底部工具应能滚动到达，弹窗末项、操作区、日历与下拉可用。
 
@@ -48,7 +48,7 @@
 ## 列表、状态与提交验收
 
 - 按[业务数据表格变体](components.md#业务数据表格)核对表头、隔行色、换行与列对齐。只读行无点击暗示；可点击行检查悬停、按下、键盘焦点和末列命中，无行内详情或操作列。树形表另查缩进、叶子占位、键盘开合及新增下级不误触详情。
-- 按[页面层级](patterns.md#主页面嵌入式详情与弹窗)核对客户、审批直达详情和原路返回。联系人、渠道及产品线从详情到编辑再放弃，同层切换不累加遮罩，最多两层窗口，仅顶层可操作；退出时恢复草稿或原记录焦点。
+- 按[页面层级](patterns.md#主页面嵌入式详情与弹窗)核对客户、审批直达详情和原路返回。联系人、渠道、供应商及产品线从详情到编辑再放弃，同层切换不累加遮罩，最多两层窗口，仅顶层可操作；退出时恢复草稿或原记录焦点。
 - 客户详情的关联渠道核对无权限隐藏、空值、搜索后连续选择、逐项移除、清空保存和重新打开。下拉展开时 Escape 先收起面板；可恢复的保存失败应保留选择，未保存退出需确认。移除被引用的渠道时，弹窗指出受阻渠道，原关联整批保留；重新选回受阻渠道后可以保存其他修改。长渠道名不能挤掉编辑入口。见 [linked-channels 场景](../../src/Platform.Web/ClientApp/tests/e2e/customer-modules.spec.ts)。
 - 客户档案及看板的客户跟进检查类型必选、切换后清理原选择并保留正文、下拉键盘操作。「关键人突破」只允许选择本客户联系人，至少一位，可多选。突破结果不预选，漏选时提示必填；分别核对已达成和未达成的保存与回显，切换类型或保存并继续后不带入上次结果。「商机来源」检查仅选客户联系人、仅选关联渠道、混选、两类都未选以及多渠道分别单选、多选联系人。清空任一渠道的联系人时不能保存，移除再加不得串用或恢复原渠道联系人。在客户档案核对时间线和概览摘要按保存顺序回显客户联系人、渠道及对应联系人；无渠道权限时隐藏渠道及其联系人，仍可选择客户联系人。见 [customer-history](../../src/Platform.Web/ClientApp/tests/e2e/customer-modules.spec.ts) 和 [independent-targets](../../src/Platform.Web/ClientApp/tests/e2e/marketing-follow-ups.spec.ts)。
 - 客户概览核对默认全部时间、同日自定义区间和取消选择；核对无项目权限时不显示项目或金额，空数据不展示虚假比例。按工单等级和状态查看明细，检查范围、全量计数、清除筛选及原路返回；日期与金额口径见[客户概览统计口径](../business/customers.md#客户概览统计口径)。
@@ -83,6 +83,7 @@
 | 宽度不足时隔离交互、恢复表单与焦点、叠层退出 | [dialog-regressions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/dialog-regressions.spec.ts) |
 | 认证与资料 | [account.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/account.spec.ts) |
 | 后台、树及用户操作 | [admin.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin.spec.ts)、[admin-organization.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/admin-organization.spec.ts) |
+| 供应商独立授权、供货范围搜索、编辑后移出筛选、联系人与删除确认 | [suppliers.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/suppliers.spec.ts) |
 | 渠道权限、筛选、编辑放弃确认、详情无跟进入口、联系人同层切换与增删改 | [channels.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/channels.spec.ts)；和客户、联系人一起核对共享编辑器的离开确认与保留输入 |
 | 客户列表直达详情、详情编辑删除及联系人弹窗 | [customers.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customers.spec.ts)、[customer-actions.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-actions.spec.ts)、[customer-modules.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-modules.spec.ts)、[customer-workspace.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/customer-workspace.spec.ts) |
 | 工单与产品线候选 | [service-tickets.spec.ts](../../src/Platform.Web/ClientApp/tests/e2e/service-tickets.spec.ts) |

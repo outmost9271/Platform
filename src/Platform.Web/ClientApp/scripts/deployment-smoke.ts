@@ -7,6 +7,7 @@ import { smokeConfig, type SmokeConfig, type SmokeScope } from '../../../../scri
 export const smokePages = [
   { scope: 'customers', path: '/customers', api: '/api/customers', heading: '往来单位', tab: '客户' },
   { scope: 'all', path: '/channels', api: '/api/channels', heading: '往来单位', tab: '渠道' },
+  { scope: 'all', path: '/suppliers', api: '/api/suppliers', heading: '往来单位', tab: '供应商' },
   {
     scope: 'service-tickets',
     path: '/reports?section=service-tickets',

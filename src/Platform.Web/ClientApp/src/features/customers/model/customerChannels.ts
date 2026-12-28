@@ -1,4 +1,4 @@
-import type { ChannelOption } from '@Features/channels/public/options'
+import type { ChannelOption } from '@Features/partners/public/channelOptions'
 
 /** Links are a set: reordering or renaming a channel does not change membership. */
 export function channelLinksChanged(original: ReadonlySet<string>, items: ChannelOption[]) {

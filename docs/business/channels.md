@@ -16,10 +16,10 @@
 - 一个渠道可有零位或多位平级联系人，与客户联系人独立存储。字段、校验和保存均遵循[联系人通用规则](customers.md#联系人通用规则)，没有渠道专属字段。
 - `GET /api/channels/{channelId}/contacts?page=1` 按创建时间正序、编号排序，每页 30 位。`POST` 同一路径新增，`PUT` 和 `DELETE` 在路径末尾追加 `/{contactId}`，分别用于编辑和确认删除。读取和写入均需渠道权限，写入还需防伪令牌。联系人归属由渠道路径确定，禁止跨渠道修改或删除。
 - 删除渠道会一并删除其联系人，删除单个联系人不影响渠道和其他联系人。客户关联渠道并不会合并两侧的联系人。客户跟进中的商机来源和[项目跟进](projects.md#跟进记录)都可选择对应渠道的联系人。渠道联系人不能替代项目建档或工单中的客户联系人。
-- [渠道联系人接口](../../src/Platform.Web/Features/Channels/ChannelContactsController.cs)与[集成测试](../../src/Platform.IntegrationTests/Tests/Api/ChannelsTests.Contacts.cs)覆盖渠道归属、校验和独立存储。[渠道联系人入口](../../src/Platform.Web/ClientApp/src/features/channels/ChannelContacts.tsx)复用[联系人列表、详情与编辑](../../src/Platform.Web/ClientApp/src/features/customers/public/ContactRecords.tsx)。编辑中检测到已知变化时保留输入并提示核对；保存失败允许重试，放弃修改需确认。
+- [渠道联系人接口](../../src/Platform.Web/Features/Channels/ChannelContactsController.cs)与[集成测试](../../src/Platform.IntegrationTests/Tests/Api/ChannelsTests.Contacts.cs)覆盖渠道归属、校验和独立存储。[渠道联系人入口](../../src/Platform.Web/ClientApp/src/features/partners/PartnerContacts.tsx)复用[联系人列表、详情与编辑](../../src/Platform.Web/ClientApp/src/features/customers/public/ContactRecords.tsx)。编辑中检测到已知变化时保留输入并提示核对；保存失败允许重试，放弃修改需确认。
 
 ## 实现与验证入口
 
-- [渠道目录](../../src/Platform.Web/ClientApp/src/features/channels/ChannelWorkspace.tsx)、[详情弹窗](../../src/Platform.Web/ClientApp/src/features/channels/ChannelList.tsx)、[渠道候选](../../src/Platform.Web/ClientApp/src/features/channels/public/options.ts)。
+- [渠道目录](../../src/Platform.Web/ClientApp/src/features/partners/PartnerDirectory.tsx)、[详情弹窗](../../src/Platform.Web/ClientApp/src/features/partners/PartnerList.tsx)、[渠道候选](../../src/Platform.Web/ClientApp/src/features/partners/public/channelOptions.ts)。
 - [接口](../../src/Platform.Web/Features/Channels/ChannelsController.cs)、[请求模型](../../src/Platform.Web/Features/Channels/Models/ChannelModels.cs)、[渠道数据约束](../../src/Platform.Web/Infrastructure/Database/Schemas/ChannelSchema.cs)。
-- [集成测试](../../src/Platform.IntegrationTests/Tests/Api/ChannelsTests.cs)、[目录与联系人分页测试](../../src/Platform.Web/ClientApp/src/features/channels/channels.test.ts)、[浏览器交互](../../src/Platform.Web/ClientApp/tests/e2e/channels.spec.ts)。
+- [集成测试](../../src/Platform.IntegrationTests/Tests/Api/ChannelsTests.cs)、[目录与联系人分页测试](../../src/Platform.Web/ClientApp/src/features/partners/partners.test.ts)、[浏览器交互](../../src/Platform.Web/ClientApp/tests/e2e/channels.spec.ts)。

@@ -13,11 +13,12 @@ import { PendingRegion } from '@Shared/ui/PendingRegion'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
 import {
-  channelContactsUrl, lastPage, pageSize, updateContactPage, type Channel, type ChannelContact, type ChannelContactPage,
-} from './channels'
+  contactsUrl, lastPage, ownsContact, pageSize, updateContactPage, type ContactPage, type Directory, type Partner, type PartnerContact,
+} from './partners'
 
-export function ChannelContacts({ channel, onClose, onDenied, onRecheck }: {
-  channel: Channel
+export function PartnerContacts({ kind, partner, onClose, onDenied, onRecheck }: {
+  kind: Directory
+  partner: Partner
   onClose: () => void
   onDenied: () => void
   onRecheck: () => void
@@ -26,13 +27,14 @@ export function ChannelContacts({ channel, onClose, onDenied, onRecheck }: {
   const [page, setPage] = useState(1)
   const [opened, setOpened] = useState(false)
   const { mutate: updateCache } = useSWRConfig()
-  const url = channelContactsUrl(channel.id)
+  const url = contactsUrl(kind, partner.id)
+  const belongs = (contact: PartnerContact) => ownsContact(kind, partner.id, contact)
   const key = `${url}?page=${page}`
   const isContactPage = (cached: unknown) => typeof cached === 'string' && cached.startsWith(`${url}?`)
-  const { data: result, error, isValidating, mutate } = useSWR<ChannelContactPage | null>(key, async (address: string) => {
-    const data = await loadModule<ChannelContactPage>(address)
-    if (data.page !== page || data.items.some((contact) => contact.channelId !== channel.id)) {
-      throw new Error('Unexpected channel contact page')
+  const { data: result, error, isValidating, mutate } = useSWR<ContactPage | null>(key, async (address: string) => {
+    const data = await loadModule<ContactPage>(address)
+    if (data.page !== page || !data.items.every(belongs)) {
+      throw new Error('Unexpected partner contact page')
     }
     return data
   }, {
@@ -58,17 +60,17 @@ export function ChannelContacts({ channel, onClose, onDenied, onRecheck }: {
   const patch = (change: Parameters<typeof updateContactPage>[1]) => {
     // Do not reuse an unmounted page after row positions or totals have changed.
     void updateCache((cached) => cached !== key && isContactPage(cached), undefined, { revalidate: false })
-    void updateCache<ChannelContactPage>(key, (current) => current && updateContactPage(current, change))
+    void updateCache<ContactPage>(key, (current) => current && updateContactPage(current, change))
   }
-  const save = async (input: ContactInput, original: ChannelContact | null) => {
-    if (!data?.requestToken) throw new Error('Missing channel contact token')
+  const save = async (input: ContactInput, original: PartnerContact | null) => {
+    if (!data?.requestToken || (original && !belongs(original))) throw new Error('Invalid partner contact')
     const config = moduleMutationOptions(data.requestToken)
     try {
       const { data: contact } = original
-        ? await axios.put<ChannelContact>(`${url}/${original.id}`, input, config)
-        : await axios.post<ChannelContact>(url, input, config)
-      if (contact.channelId !== channel.id || (original && contact.id !== original.id)) {
-        throw new Error('Unexpected saved channel contact')
+        ? await axios.put<PartnerContact>(`${url}/${original.id}`, input, config)
+        : await axios.post<PartnerContact>(url, input, config)
+      if (!belongs(contact) || (original && contact.id !== original.id)) {
+        throw new Error('Unexpected saved partner contact')
       }
       patch({ action: original ? 'edit' : 'add', contact })
       if (!original) setPage(lastPage(data.total + 1))
@@ -78,8 +80,8 @@ export function ChannelContacts({ channel, onClose, onDenied, onRecheck }: {
       throw reason
     }
   }
-  const remove = async (contact: ChannelContact) => {
-    if (!data?.requestToken || contact.channelId !== channel.id) throw new Error('Invalid channel contact')
+  const remove = async (contact: PartnerContact) => {
+    if (!data?.requestToken || !belongs(contact)) throw new Error('Invalid partner contact')
     try {
       await axios.delete(`${url}/${contact.id}`, moduleMutationOptions(data.requestToken))
     } catch (reason) {
@@ -92,20 +94,20 @@ export function ChannelContacts({ channel, onClose, onDenied, onRecheck }: {
 
   return (
     <ContactRecords inDialog items={data?.items} opened={opened} setOpened={setOpened} writable={!!data?.requestToken}
-      onSave={save} onDelete={remove} missingMessage={t('channels.contactMissing')}
-      deleteMessage={(name) => t('channels.deleteContactConfirm', { name })}>
+      onSave={save} onDelete={remove} missingMessage={t(`${kind}.contactMissing`)}
+      deleteMessage={(name) => t(`${kind}.deleteContactConfirm`, { name })}>
       {({ add, rows, replaced }) => (
-        <RecordDialog title={t('channels.contacts')} size="min(74rem, 90vw)" onClose={onClose} replaced={replaced}>
+        <RecordDialog title={t(`${kind}.contacts`)} size="min(74rem, 90vw)" onClose={onClose} replaced={replaced}>
           <Group wrap="nowrap" gap="xs">
-            <Text fw={600} flex={1} miw={0} style={{ overflowWrap: 'anywhere' }}>{channel.fullName}</Text>
+            <Text fw={600} flex={1} miw={0} style={{ overflowWrap: 'anywhere' }}>{partner.fullName}</Text>
             <RefreshButton label={t('common.button.refresh')} loading={isValidating} onClick={refresh} />
             {add}
           </Group>
           {failed && <RetryNotice appearance={data ? 'quiet' : 'default'} loading={isValidating}
             onRetry={refresh} retryLabel={t('common.button.retry')}>
-            {t(data ? 'channels.refreshError' : 'channels.contactsLoadError')}
+            {t(data ? `${kind}.refreshError` : `${kind}.contactsLoadError`)}
           </RetryNotice>}
-          {pending && <PendingRegion minHeight={160}>{t('channels.contactsLoading')}</PendingRegion>}
+          {pending && <PendingRegion minHeight={160}>{t(`${kind}.contactsLoading`)}</PendingRegion>}
           {rows}
           {(pending || !!data?.total) && <ListFooter px="md" pending={pending} total={data?.total ?? 0}
             pageSize={pageSize} page={page} onPageChange={setPage}>

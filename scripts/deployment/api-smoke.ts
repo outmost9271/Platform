@@ -29,6 +29,7 @@ export async function apiSmoke() {
       '/api/Account/Profile',
       '/api/customers',
       '/api/channels',
+      '/api/suppliers',
       '/api/product-lines',
       '/api/service-tickets',
       '/api/sales-projects/metadata',
@@ -43,6 +44,7 @@ export async function apiSmoke() {
       const data = (await response.json()) as { userId?: string; items?: unknown }
       if (path === '/api/Account/Profile' && !data.userId) throw new Error('登录身份验证失败')
       if (path === '/api/channels' && !Array.isArray(data.items)) throw new Error('渠道列表结构异常')
+      if (path === '/api/suppliers' && !Array.isArray(data.items)) throw new Error('供应商列表结构异常')
       if (path === '/api/sales-projects' && !Array.isArray(data.items)) throw new Error('项目列表结构异常')
       checked.push(path)
     }
