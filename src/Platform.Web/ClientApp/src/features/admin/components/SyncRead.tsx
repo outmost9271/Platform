@@ -5,6 +5,7 @@ import { useLanguage } from '@Shared/i18n/I18n'
 import { WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { readPhase } from '@Shared/utils/readPhase'
+import type { Run } from '../api/directorySync'
 
 export function useSyncLabels() {
   const { t } = useTranslation(undefined, { keyPrefix: 'directorySync' })
@@ -15,7 +16,8 @@ export function useSyncLabels() {
     if (value === 'scheduled' || value === 'timer') return t('scheduled')
     return value
   }
-  return { t, time, trigger }
+  const runScope = (rules: Run['rules']) => t(rules === 'organization-v1' ? 'organization' : 'directory')
+  return { t, time, trigger, runScope }
 }
 
 export function SyncRead({ query }: {

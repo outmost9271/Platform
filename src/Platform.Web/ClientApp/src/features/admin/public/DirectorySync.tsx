@@ -9,7 +9,7 @@ import { Empty } from '@Shared/ui/Empty'
 import { FormActions } from '@Shared/ui/FormActions'
 import { ListFooter } from '@Shared/ui/ListFooter'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
-import { metrics, syncUrl, type Run, type RunPage } from '../api/directorySync'
+import { metrics, syncUrl, type Run, type RunPage, type SyncScope } from '../api/directorySync'
 import { withAdminPage } from '../components/AdminPage'
 import { SyncEntries, type SourceLookup } from '../components/SyncEntries'
 import { SyncRead, useSyncLabels } from '../components/SyncRead'
@@ -40,6 +40,7 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
   const [historyPage, setHistoryPage] = useState(1)
   const [selectedId, setSelectedId] = useState<string>()
   const [trace, setTrace] = useState<SourceLookup>()
+  const [scope, setScope] = useState<SyncScope>('directory')
   const [confirming, setConfirming] = useState(false)
   const changeView = (next: typeof view, lookup?: SourceLookup) => {
     setView(next)
@@ -51,6 +52,14 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
     changeView('latest')
   })
   const { data } = latest
+  const organizationEnabled = data?.organizationEnabled === true
+  const organization = scope === 'organization'
+  // Never turn a pending organization confirmation into a directory write.
+  if (organization && !organizationEnabled) {
+    setScope('directory')
+    setConfirming(false)
+  }
+  const applyLabel = t(organizationEnabled ? `${scope}Apply` : 'apply')
   const historyUrl = view === 'history' && historyPage > 1 ? `${syncUrl}?page=${historyPage}` : null
   const older = useSyncPage<RunPage>(historyUrl, historyRevision, onDenied)
   const history = historyUrl ? older : latest
@@ -64,10 +73,13 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
 
   return <>
     <WorkspaceToolbar actions={<>
+      {organizationEnabled && <SegmentedControl aria-label={t('submitScope')} h="var(--app-toolbar-field-size)"
+        value={scope} disabled={!!submitting || running || confirming} onChange={(value) => setScope(value as SyncScope)}
+        data={[{ value: 'directory', label: t('directory') }, { value: 'organization', label: t('organization') }]} />}
       <Button variant="light" h="var(--app-toolbar-field-size)" disabled={!canStart} loading={submitting === 'preview'}
-        onClick={() => void start('preview')}>{t('preview')}</Button>
+        onClick={() => void start('preview', scope)}>{t(organizationEnabled ? `${scope}Preview` : 'preview')}</Button>
       <Button h="var(--app-toolbar-field-size)" disabled={!canStart} loading={submitting === 'apply'}
-        onClick={() => setConfirming(true)}>{t('apply')}</Button>
+        onClick={() => setConfirming(true)}>{applyLabel}</Button>
     </>}>
       <SegmentedControl aria-label={t('title')} h="var(--app-toolbar-field-size)" value={view}
         data={views.map((value) => ({ value, label: t(value) }))}
@@ -86,15 +98,16 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
     {view === 'latest' && data && !run && !waiting && <Empty appearance="panel" description={t('noRuns')} />}
     {view === 'history' && run && <Group><Button variant="light" onClick={() => setSelectedId(undefined)}>{t('back')}</Button></Group>}
     {run && <RunSummary run={run} />}
-    {data && (view === 'across' || run) && <SyncEntries key={run?.id ?? 'across'} runId={run?.id}
+    {data && (view === 'across' || run) && <SyncEntries key={run?.id ?? 'across'} run={run}
       revision={live ? revision : historyRevision} initial={trace} onDenied={onDenied} onTrace={(lookup) => changeView('across', lookup)} />}
-    <DraggableModal opened={confirming} appearance="compact" title={t('confirm')} onClose={() => setConfirming(false)}>
+    <DraggableModal opened={confirming} appearance="compact" title={t(organization ? 'confirmOrganization' : 'confirm')}
+      onClose={() => setConfirming(false)}>
       <Stack>
-        <Text size="sm">{t('confirmMessage')}</Text>
+        <Text size="sm">{t(organization ? 'confirmOrganizationMessage' : 'confirmMessage')}</Text>
         <FormActions cancelLabel={common('common.modal.cancel')} onCancel={() => setConfirming(false)}
-          submitLabel={t('apply')} submitDisabled={!canStart} onSubmitClick={() => {
+          submitLabel={applyLabel} submitDisabled={!canStart} onSubmitClick={() => {
             setConfirming(false)
-            void start('apply')
+            void start('apply', scope)
           }} />
       </Stack>
     </DraggableModal>
@@ -102,11 +115,11 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
 }
 
 function RunSummary({ run }: { run: Run }) {
-  const { t, time, trigger } = useSyncLabels()
+  const { t, time, trigger, runScope } = useSyncLabels()
   return <>
     <Stack gap={4} style={{ overflowWrap: 'anywhere' }}>
       <Group gap="sm">
-        <Text fw={650}>{t(run.mode)}</Text>
+        <Text fw={650}>{runScope(run.rules)} · {t(run.mode)}</Text>
         <Badge tt="none" color={statusColors[run.status]} role="status">{t(run.status)}</Badge>
         <Text size="sm">{trigger(run.trigger)} · {time(run.startedAt)}{run.finishedAt && ` – ${time(run.finishedAt)}`}</Text>
         <Text size="sm" c="dimmed">{t('runId')} · {run.id}</Text>
@@ -129,7 +142,7 @@ function RunSummary({ run }: { run: Run }) {
 function History({ data, page, setPage, select }: {
   data: RunPage; page: number; setPage: (page: number) => void; select: (id: string) => void
 }) {
-  const { t, time, trigger } = useSyncLabels()
+  const { t, time, trigger, runScope } = useSyncLabels()
   if (!data.total) return <Empty appearance="panel" description={t('noRuns')} />
   return <>
     <ScrollArea.Autosize mah="65vh" scrollbarSize={5} offsetScrollbars="present"
@@ -138,7 +151,7 @@ function History({ data, page, setPage, select }: {
         <Table.Thead><Table.Tr>
           <Table.Th scope="col" w="14rem">{t('started')}</Table.Th>
           <Table.Th scope="col" w="13rem">{t('finished')}</Table.Th>
-          <Table.Th scope="col" w="16%">{t('mode')}</Table.Th>
+          <Table.Th scope="col" w="16%">{t('runScope')}</Table.Th>
           <Table.Th scope="col" w="14%">{t('status')}</Table.Th>
           <Table.Th scope="col" w="10%" ta="right">{t('issues')}</Table.Th>
           <Table.Th scope="col">{t('message')}</Table.Th>
@@ -147,7 +160,7 @@ function History({ data, page, setPage, select }: {
           <Table.Td><TableTrigger aria-haspopup={false} onClick={() => select(run.id)}>{time(run.startedAt)}</TableTrigger>
             <Text size="xs" c="dimmed" truncate>{run.id}</Text></Table.Td>
           <Table.Td>{time(run.finishedAt)}</Table.Td>
-          <Table.Td>{t(run.mode)} · {trigger(run.trigger)}</Table.Td>
+          <Table.Td>{runScope(run.rules)}<Text size="xs" c="dimmed">{t(run.mode)} · {trigger(run.trigger)}</Text></Table.Td>
           <Table.Td><Badge tt="none" color={statusColors[run.status]}>{t(run.status)}</Badge></Table.Td>
           <Table.Td ta="right">{run.counts.length ? run.counts.reduce((sum, item) => sum + item.issues, 0) : '—'}</Table.Td>
           <Table.Td><Text size="sm" lineClamp={2}>{run.message || '—'}</Text></Table.Td>

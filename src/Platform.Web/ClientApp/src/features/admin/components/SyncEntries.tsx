@@ -8,22 +8,24 @@ import { BusinessTable, RecordDialog, TableTrigger, useRecordSelection } from '@
 import { Empty } from '@Shared/ui/Empty'
 import { ListFooter } from '@Shared/ui/ListFooter'
 import { SearchInput } from '@Shared/ui/SearchInput'
-import { actions, entriesUrl, kinds, type Entry, type SyncPage } from '../api/directorySync'
+import { actions, entriesUrl, kinds, kindsByRules, type Entry, type Run, type SyncPage } from '../api/directorySync'
 import { useSyncPage } from '../hooks/useDirectorySync'
 import { SyncRead, useSyncLabels } from './SyncRead'
 import adminTable from '../AdminListTable.module.css'
 
 export interface SourceLookup { kind: Entry['kind']; search: string }
 
-export function SyncEntries({ runId, revision, initial, onTrace, onDenied }: {
-  runId?: string
+export function SyncEntries({ run, revision, initial, onTrace, onDenied }: {
+  run?: Run
   revision: number
   initial?: SourceLookup
   onTrace: (lookup: SourceLookup) => void
   onDenied: () => void
 }) {
-  const { t, time } = useSyncLabels()
+  const { t, time, runScope } = useSyncLabels()
   const { t: common } = useTranslation()
+  const runId = run?.id
+  const availableKinds = run ? kindsByRules[run.rules] : kinds
   const [page, setPage] = useState(1)
   const [kind, setKind] = useState<string>(initial?.kind ?? '')
   const [action, setAction] = useState('')
@@ -60,7 +62,7 @@ export function SyncEntries({ runId, revision, initial, onTrace, onDenied }: {
         }} />
       <AppSelect appearance="toolbar" w={220} aria-label={t('kind')} placeholder={t('allKinds')}
         clearable filterActive={!!kind} value={kind || null}
-        data={kinds.map((value) => ({ value, label: t(value) }))}
+        data={availableKinds.map((value) => ({ value, label: t(value) }))}
         onChange={(value) => { setKind(value ?? ''); search.apply() }} />
       <AppSelect appearance="toolbar" w={204} aria-label={t('action')} placeholder={t('allActions')}
         clearable filterActive={!!action} value={action || null}
@@ -85,7 +87,7 @@ export function SyncEntries({ runId, revision, initial, onTrace, onDenied }: {
         </Table.Tr></Table.Thead>
         <Table.Tbody>{rows.map(({ id, item }) => <Table.Tr key={id}>
           {!runId && <Table.Td>{time(item.startedAt)}<Text size="xs" c="dimmed" truncate>{t(item.mode)} · {item.runId}</Text></Table.Td>}
-          <Table.Td>{t(item.kind)}</Table.Td>
+          <Table.Td>{t(item.kind)}{!runId && <Text size="xs" c="dimmed">{runScope(item.rules)}</Text>}</Table.Td>
           <Table.Td ff="monospace"><Text inherit truncate title={item.sourceCode || item.sourceId}>{item.sourceCode || item.sourceId}</Text></Table.Td>
           <Table.Td><TableTrigger onClick={() => select(id)}>{item.name || item.sourceId}</TableTrigger></Table.Td>
           <Table.Td>{t(item.action)}</Table.Td>
@@ -111,7 +113,7 @@ const fieldLabels: Record<string, string> = {
 }
 
 function EntryDialog({ item, onClose, onTrace }: { item: Entry; onClose: () => void; onTrace: () => void }) {
-  const { t, time } = useSyncLabels()
+  const { t, time, runScope } = useSyncLabels()
   const { t: label } = useTranslation()
   const show = (field: string, value: string | null) => {
     if (!value) return '—'
@@ -122,7 +124,8 @@ function EntryDialog({ item, onClose, onTrace }: { item: Entry; onClose: () => v
   return <RecordDialog title={item.name || item.sourceId} size="xl" onClose={onClose}
     fields={[
       { label: t('runId'), value: item.runId }, { label: t('started'), value: time(item.startedAt) },
-      { label: t('kind'), value: t(item.kind) }, { label: t('action'), value: `${t(item.mode)} · ${t(item.action)}` },
+      { label: t('runScope'), value: runScope(item.rules) }, { label: t('mode'), value: t(item.mode) },
+      { label: t('kind'), value: t(item.kind) }, { label: t('action'), value: t(item.action) },
       { label: t('sourceCode'), value: item.sourceCode }, { label: t('sourceId'), value: item.sourceId },
       { label: t('modified'), value: time(item.sourceModifiedAt) }, { label: t('targetId'), value: item.targetId },
     ]}
