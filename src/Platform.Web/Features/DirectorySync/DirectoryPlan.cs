@@ -20,7 +20,9 @@ internal sealed class DirectoryPlan(AppDbContext db, SyncHistory history, FxSnap
 
     public async Task<List<SyncEntry>> BuildAsync(CancellationToken ct)
     {
-        _links = (await db.Set<SyncLink>().Where(x => x.Tenant == snapshot.Tenant).ToListAsync(ct))
+        _links = (await db.Set<SyncLink>().Where(x => x.Tenant == snapshot.Tenant &&
+                (x.Kind == "customer" || x.Kind == "channel" || x.Kind == "supplier" ||
+                 x.Kind == "customerContact" || x.Kind == "channelContact")).ToListAsync(ct))
             .ToDictionary(x => (x.Kind, x.SourceId));
         _relations = (await db.CustomerChannels.AsNoTracking().Select(r => new { r.CustomerId, r.ChannelId })
             .ToListAsync(ct)).Select(x => (x.CustomerId, x.ChannelId)).ToHashSet();

@@ -15,7 +15,7 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
 {
     private const int PageSize = 30;
     private SyncWorker Worker => HttpContext.RequestServices.GetRequiredService<SyncWorker>();
-    public sealed record StartRequest([Required] string Mode);
+    public sealed record StartRequest([Required] string Mode, string Scope = "directory");
 
     [HttpGet]
     public async Task<IActionResult> Runs(CancellationToken token, [Range(1, 1000000)] int page = 1)
@@ -26,7 +26,7 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
             .Skip((page - 1) * PageSize).Take(PageSize).ToListAsync(token);
         return Ok(new
         {
-            configured = Worker.Configured, intervalHours = Worker.IntervalHours,
+            configured = Worker.Configured, intervalHours = Worker.IntervalHours, organizationEnabled = Worker.OrganizationEnabled,
             requestToken = antiforgery.GetAndStoreTokens(HttpContext).RequestToken,
             total, pageSize = PageSize,
             items = runs.Select(r => new
@@ -41,9 +41,15 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
     [HttpPost]
     public async Task<IActionResult> Start(StartRequest request, CancellationToken token)
     {
-        if (request.Mode is not ("preview" or "apply")) return BadRequest();
+        if (request.Mode is not ("preview" or "apply") || request.Scope is not ("directory" or "organization")) return BadRequest();
         if (!Worker.Configured) return RequestResponse.Result("当前实例未配置纷享只读凭据。", 409);
-        var run = new SyncRun { Mode = request.Mode, Trigger = $"{User.Identity?.Name} · {User.FindFirstValue(ClaimTypes.NameIdentifier)}" };
+        if (request.Scope == "organization" && !Worker.OrganizationEnabled)
+            return RequestResponse.Result("未配置允许同步的组织范围。", 409);
+        var run = new SyncRun
+        {
+            Mode = request.Mode, Trigger = $"{User.Identity?.Name} · {User.FindFirstValue(ClaimTypes.NameIdentifier)}",
+            Rules = request.Scope == "organization" ? SyncRun.Organization : SyncRun.Directory
+        };
         if (!await Worker.EnqueueAsync(db, run, token)) return RequestResponse.Result("已有同步批次正在运行。", 409);
         return Accepted(new { run.Id });
     }
@@ -69,7 +75,7 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
         var total = await q.CountAsync(token);
         var data = await (from e in q join r in db.Set<SyncRun>() on e.RunId equals r.Id
             orderby r.StartedAt descending, e.Issue descending, e.RunId, e.Kind, e.SourceId
-            select new { Entry = e, r.StartedAt, r.Mode }).Skip((page - 1) * PageSize).Take(PageSize).ToListAsync(token);
+            select new { Entry = e, r.StartedAt, r.Mode, r.Rules }).Skip((page - 1) * PageSize).Take(PageSize).ToListAsync(token);
         var history = HttpContext.RequestServices.GetRequiredService<SyncHistory>();
         return Ok(new
         {
@@ -79,7 +85,7 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
                 var e = row.Entry;
                 return new
                 {
-                    e.RunId, row.Mode, startedAt = row.StartedAt.ToString("O"), e.Kind, e.SourceId, e.SourceCode,
+                    e.RunId, row.Mode, row.Rules, startedAt = row.StartedAt.ToString("O"), e.Kind, e.SourceId, e.SourceCode,
                     e.Name, e.TargetId, e.Action, e.Reason, e.Issue, sourceModifiedAt = e.SourceModifiedAt?.ToString("O"),
                     changes = e.Changes is null ? [] : history.Read<FieldChange[]>(e.Changes)
                 };

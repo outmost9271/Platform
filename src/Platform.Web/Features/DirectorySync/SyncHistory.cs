@@ -18,7 +18,9 @@ internal sealed class SyncRun
     public DateTimeOffset? ClaimedAt { get; set; }
     public DateTimeOffset? FinishedAt { get; set; }
     public string Counts { get; set; } = "[]";
-    public string Rules { get; set; } = "directory-v1";
+    internal const string Directory = "directory-v1";
+    internal const string Organization = "organization-v1";
+    public string Rules { get; set; } = Directory;
 }
 
 internal sealed class SyncLink
