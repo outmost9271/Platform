@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Platform.Web.Features.DirectorySync;
 
@@ -38,11 +39,12 @@ internal sealed partial class FxReader
         public required string Ea { get; init; }
     }
 
-    private sealed class Session(string tenant, string token, string userId, long refreshAt)
+    private sealed class Session(string tenant, string token, string userId, string? corpId, long refreshAt)
     {
         public string Tenant { get; } = tenant;
         public string Token { get; } = token;
         public string UserId { get; } = userId;
+        public string? CorpId { get; } = corpId;
         public long RefreshAt { get; } = refreshAt;
     }
 
@@ -98,7 +100,7 @@ internal sealed partial class FxReader
 
         var lifetimeMs = Math.Min(expiresIn.Value, 7200) * 1000L;
         var refreshAt = now + lifetimeMs - Math.Min(120_000L, lifetimeMs / 10);
-        return _session = new Session(tenant, token, settings.EmployeeId, refreshAt);
+        return _session = new Session(tenant, token, settings.EmployeeId, Text(root, "openUserId"), refreshAt);
     }
 
     // Only the token endpoint is anonymous. Its attempts use the same clock as all CRM calls.
@@ -115,6 +117,14 @@ internal sealed partial class FxReader
             var operation = $"纷享销客 {apiName} {path} thirdTraceId={traceId}";
             try
             {
+                // Only directory calls also authenticate in the body. Refresh both fields on every attempt.
+                if (path is DepartmentListPath or UserListPath)
+                {
+                    if (session == null || body is not JsonObject fields)
+                        throw new InvalidOperationException("纷享销客通讯录请求无效。");
+                    fields["corpId"] = RequireOpenId(session.CorpId, "FSCID_");
+                    fields["accessToken"] = session.Token;
+                }
                 using var request = new HttpRequestMessage(HttpMethod.Post, $"{path}?thirdTraceId={traceId}")
                 {
                     Content = JsonContent.Create(body)
