@@ -16,7 +16,7 @@ import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { PortfolioToolbar } from '../components/PortfolioToolbar'
 import { GroupedBoard } from '../components/GroupedBoard'
 import { useProjectLanes, type GroupedPosition } from '../hooks/useProjectLanes'
-import type { ProjectBoardData } from '../model/projectBoard'
+import { isProjectBoard, type ProjectBoardData } from '../model/projectBoard'
 import { getStageName, useProjectLabels, useProjectResults, useStageText } from '../model/projectLabels'
 import ProjectEntry from '../components/ProjectEntry'
 import { ProjectName } from '../components/ProjectName'
@@ -40,6 +40,7 @@ function usePortfolio(grouped: boolean) {
   // Read column offsets at navigation time, not on every render or scroll event.
   const snapshot = () => grouped ? { ...position, grouped: groups.position() } : position
   const link = detailLink(position)
+  const projectView = grouped ? 'board' : 'list'
   const query = projectQuery(grouped ? null : page, search.query, filters)
   const key = `${projectsBaseUrl}${grouped ? '/board' : ''}${query ? `?${query}` : ''}`
   const request = useSWR<ProjectListResponse | ProjectBoardData>(search.pending ? null : key, loadProjectsData, {
@@ -62,7 +63,7 @@ function usePortfolio(grouped: boolean) {
     search.setInput(next)
   }
   const filtered = Boolean(search.input) || query !== (grouped ? '' : `page=${page}`)
-  const searchBox = <SearchInput w="clamp(225px,20vw,320px)" miw={0} value={search.input} maxLength={200} loading={search.pending || request.isLoading}
+  const searchBox = <SearchInput flex="1 1 208px" maw={320} miw={0} value={search.input} maxLength={200} loading={search.pending || request.isLoading}
     placeholder={text('搜索项目、客户或编号', 'Search name, customer or code')}
     onChange={(event) => changeSearch(event.currentTarget.value)}
     onKeyDown={(event) => {
@@ -85,11 +86,11 @@ function usePortfolio(grouped: boolean) {
   </ListFooter>
   return {
     data, overview, total, filters, feedback, footer, apply, reset, filtered, searchBox, refreshButton,
-    groups, query, link: grouped ? {
-      state: { ...link.state, projectView: 'grouped' },
+    groups, query, link: {
+      state: { ...link.state, projectView },
       onClick: (event: MouseEvent) => detailLink(snapshot()).onClick(event),
-    } : link,
-    remember: () => ({ ...remember(snapshot()), projectView: grouped ? 'grouped' : 'list' }),
+    },
+    remember: () => ({ ...remember(snapshot()), projectView }),
   }
 }
 
@@ -110,9 +111,9 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
   const [adding, setAdding] = useState(false)
   const [params, setParams] = useSearchParams()
   const close = () => direct ? void navigate('/projects', { replace: true }) : setAdding(false)
-  const grouped = !direct && params.get('view') === 'grouped'
+  const grouped = !direct && isProjectBoard(params)
   const list = usePortfolio(grouped)
-  const switchView = () => setParams(grouped ? {} : { view: 'grouped' }, { replace: true })
+  const switchView = () => setParams(grouped ? { view: 'list' } : {}, { replace: true })
   const results = useProjectResults()
   const stageText = useStageText()
   const { statuses, types } = useProjectLabels()

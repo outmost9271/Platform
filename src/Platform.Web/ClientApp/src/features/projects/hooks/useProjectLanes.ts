@@ -1,81 +1,136 @@
 import { useCallback, useRef, useState } from 'react'
 import useSWR from 'swr'
 import { isResourceUnavailable } from '@Shared/api/httpError'
-import { loadProjectsData, projectsBaseUrl, projectsPageSize, type ProjectListResponse, type ProjectStatus } from '../api/projectApi'
+import {
+  loadProjectsData,
+  projectsBaseUrl,
+  projectsPageSize,
+  type ProjectListResponse,
+  type ProjectStatus,
+} from '../api/projectApi'
 import { laneQuery } from '../model/projectBoard'
 import type { ProjectFilters } from '../model/projectFilters'
 
-interface LanePosition { page: number; top: number }
-export interface GroupedPosition {
-  expanded: ProjectStatus | null
-  sprint: LanePosition
-  highRisk: LanePosition
-  committed: LanePosition
+interface LanePosition {
+  page: number
+  top: number
 }
 
-interface Scope {
+export type GroupedPosition = {
+  expanded: ProjectStatus | null
+} & Record<ProjectStatus, LanePosition>
+
+export interface ProjectLane {
+  status: ProjectStatus
+  page: number
+  move: (page: number) => void
+  attach: (node: HTMLElement | null) => void
+  enabled: boolean
+  data: ProjectListResponse | undefined
+  error: unknown
+  loading: boolean
+  refresh: () => void
+  position: () => LanePosition
+}
+
+interface LaneOptions {
   enabled: boolean
   filters: ProjectFilters
   search: string
 }
 
-function useLane(status: ProjectStatus, scope: Scope, initial?: LanePosition) {
+function useLane(
+  status: ProjectStatus,
+  { enabled, filters, search }: LaneOptions,
+  initial?: LanePosition,
+): ProjectLane & { reset: () => void } {
   const [page, setPage] = useState(initial?.page ?? 1)
-  const offset = useRef(initial?.top ?? 0)
-  const viewport = useRef<HTMLDivElement | null>(null)
-  // Snapshot the live viewport: a scroll event can arrive after the detail link was followed.
-  const attach = useCallback((node: HTMLDivElement | null) => {
-    if (!node) return
-    viewport.current = node
-    node.scrollTop = offset.current
-    return () => {
-      offset.current = node.scrollTop
-      viewport.current = null
-    }
-  }, [])
-  const move = (next: number) => {
-    offset.current = 0
-    if (viewport.current) viewport.current.scrollTop = 0
-    setPage(next)
-  }
-  const query = scope.enabled && laneQuery(status, page, scope.search, scope.filters)
-  const request = useSWR<ProjectListResponse>(query ? `${projectsBaseUrl}?${query}` : null, loadProjectsData, {
-    keepPreviousData: false, shouldRetryOnError: false, dedupingInterval: 0,
-    onSuccess: ({ total }) => {
-      const last = Math.max(1, Math.ceil(total / projectsPageSize))
-      if (page > last) move(last)
+  const container = useRef<HTMLElement | null>(null)
+  const pendingTop = useRef(initial?.top ?? 0)
+
+  const query = enabled ? laneQuery(status, page, search, filters) : null
+  const key = query ? `${projectsBaseUrl}?${query}` : null
+
+  const request = useSWR<ProjectListResponse>(key, loadProjectsData, {
+    keepPreviousData: false,
+    shouldRetryOnError: false,
+    dedupingInterval: 0,
+    onSuccess: (response) => {
+      const lastPage = Math.max(1, Math.ceil(response.total / projectsPageSize))
+      if (page > lastPage) move(lastPage)
     },
   })
+
+  const data = query && !isResourceUnavailable(request.error) ? request.data : undefined
+
+  // The scroll region mounts with its rows. Remember hidden siblings when one lane expands.
+  const attach = useCallback((node: HTMLElement | null) => {
+    if (container.current) pendingTop.current = container.current.scrollTop
+    container.current = node
+    if (node) node.scrollTop = pendingTop.current
+  }, [])
+
+  const move = useCallback((nextPage: number) => {
+    pendingTop.current = 0
+    if (container.current) container.current.scrollTop = 0
+    setPage(nextPage)
+  }, [])
+
+  const reset = useCallback(() => move(1), [move])
+
+  const refresh = useCallback(() => {
+    if (key) void request.mutate()
+  }, [key, request.mutate])
+
+  const position = useCallback((): LanePosition => ({
+    page,
+    top: container.current?.scrollTop ?? pendingTop.current,
+  }), [page])
+
   return {
-    status, page, move, attach, enabled: Boolean(query),
-    data: query && !isResourceUnavailable(request.error) ? request.data : undefined,
+    status,
+    page,
+    move,
+    attach,
+    enabled: Boolean(query),
+    data,
     error: query ? request.error : undefined,
-    loading: request.isValidating,
-    refresh: () => { if (query) void request.mutate() },
-    position: () => ({ page, top: viewport.current?.scrollTop ?? offset.current }),
+    loading: Boolean(query) && request.isValidating,
+    refresh,
+    position,
+    reset,
   }
 }
 
-export type ProjectLane = ReturnType<typeof useLane>
+export function useProjectLanes(options: LaneOptions, initial?: GroupedPosition) {
+  const [expanded, setExpanded] = useState<ProjectStatus | null>(initial?.expanded ?? null)
+  const sprint = useLane('sprint', options, initial?.sprint)
+  const highRisk = useLane('highRisk', options, initial?.highRisk)
+  const committed = useLane('committed', options, initial?.committed)
 
-// Each lane reads its own server page. The board endpoint, not these pages, supplies all totals.
-export function useProjectLanes(scope: Scope, initial?: GroupedPosition) {
-  const [expanded, setExpanded] = useState(initial?.expanded ?? null)
-  const sprint = useLane('sprint', scope, initial?.sprint)
-  const highRisk = useLane('highRisk', scope, initial?.highRisk)
-  const committed = useLane('committed', scope, initial?.committed)
-  const lanes = [sprint, highRisk, committed]
-  const reset = () => {
-    lanes.forEach(lane => lane.move(1))
+  const lanes: ProjectLane[] = [sprint, highRisk, committed]
+  const unavailable = lanes.find((lane) => isResourceUnavailable(lane.error))?.error
+  const loading = lanes.some((lane) => lane.loading)
+
+  const reset = useCallback(() => {
     setExpanded(null)
-  }
-  return {
-    lanes, expanded, setExpanded, reset,
-    unavailable: lanes.find(lane => isResourceUnavailable(lane.error))?.error,
-    loading: lanes.some(lane => lane.loading),
-    refresh: () => lanes.forEach(lane => lane.refresh()),
-    position: (): GroupedPosition => ({
-      expanded, sprint: sprint.position(), highRisk: highRisk.position(), committed: committed.position(),
-    }),
-  }
+    sprint.reset()
+    highRisk.reset()
+    committed.reset()
+  }, [sprint.reset, highRisk.reset, committed.reset])
+
+  const refresh = useCallback(() => {
+    sprint.refresh()
+    highRisk.refresh()
+    committed.refresh()
+  }, [sprint.refresh, highRisk.refresh, committed.refresh])
+
+  const position = useCallback((): GroupedPosition => ({
+    expanded,
+    sprint: sprint.position(),
+    highRisk: highRisk.position(),
+    committed: committed.position(),
+  }), [expanded, sprint.position, highRisk.position, committed.position])
+
+  return { lanes, expanded, setExpanded, reset, unavailable, loading, refresh, position }
 }

@@ -98,7 +98,7 @@ test('search-projects', { tag: '@项目非首页搜索仅提交新词第一页�
     const total = search ? 1 : 21
     await route.fulfill({ json: { items, page: number, total, stageCounts: [total, 0, 0, 0, 0, 0, 0] } })
   })
-  await page.goto('/projects')
+  await page.goto('/projects?view=list')
   await page.getByRole('button', { name: '2', exact: true }).click()
   const old = page.getByRole('listitem').filter({ hasText: project('旧').name })
   await expect(old).toBeVisible()

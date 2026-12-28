@@ -103,7 +103,7 @@ test('linked-facts', { tag: '@项目列表与摘要显示多位联系人，长�
   const longName = '信息技术服务'.repeat(24)
   project.channels = [{ id: 'east', fullName: '东海信息' }, { id: 'west', fullName: longName }]
   await page.setViewportSize({ width: 1560, height: 900 })
-  await page.goto('/projects')
+  await page.goto('/projects?view=list')
   const row = page.getByRole('link', { name: /设备升级/ })
   await expect(row).toContainText('陈工、王工')
   await row.click()
@@ -129,7 +129,7 @@ test('linked-facts', { tag: '@项目列表与摘要显示多位联系人，长�
 
 test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批记录不挤走操作；历史记录完整显示' }, async ({ page }) => {
   const project = await setup(page, true)
-  await page.goto('/projects')
+  await page.goto('/projects?view=list')
   const title = page.getByRole('heading', { level: 1 })
   await expect(title).toHaveText('项目管理')
   await expectCenteredRow(page.getByPlaceholder('搜索项目、客户或编号'), page.getByRole('button', { name: '刷新', exact: true }),
@@ -144,7 +144,7 @@ test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批�
   await expect(title).toHaveText(project.name)
   await expect(title).toBeVisible()
   const back = page.getByRole('link', { name: '返回项目列表' })
-  await expect(back).toHaveAttribute('href', '/projects')
+  await expect(back).toHaveAttribute('href', '/projects?view=list')
   await expect(back).toHaveCSS('width', '40px')
   await expect(back).toHaveCSS('height', '40px')
   const entry = (await back.boundingBox())!

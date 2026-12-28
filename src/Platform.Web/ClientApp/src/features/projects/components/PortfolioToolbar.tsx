@@ -1,5 +1,5 @@
 import { Button, Group, Input, Pill, SegmentedControl, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
-import { mdiFilterVariant, mdiFormatListBulleted, mdiPlus, mdiViewColumnOutline } from '@mdi/js'
+import { mdiFilterVariant, mdiFormatListBulleted, mdiPlus, mdiStar, mdiStarOutline, mdiViewColumnOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useRef, useState, type ReactNode } from 'react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
@@ -8,7 +8,7 @@ import { AppMultiSelect, AppSelect } from '@Shared/ui/AppSelect'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
 import { getBusinessToday } from '@Shared/utils/businessDate'
-import { WorkDatePickerInput } from '@Shared/ui/WorkDatePickerInput'
+import { DateRangeDialog, DateRangeTrigger } from '@Shared/ui/DateRangeField'
 import type { ProjectMetadata } from '../api/projectApi'
 import {
   emptyFilters, filterErrors, projectPeriods, selectionKeys, type ProjectDate, type ProjectFilters, type Selection,
@@ -62,15 +62,22 @@ function FilterDialog({ filters, fields, dates, userId, apply, close }: ReturnTy
   const form = useRef<HTMLFormElement>(null)
   const errors = attempted ? filterErrors(draft, text) : {}
   const update = (patch: Partial<ProjectFilters>) => setDraft(current => ({ ...current, ...patch }))
-  const periods = projectPeriods(getBusinessToday())
-  const names = { week: text('本周', 'This week'), month: text('本月', 'This month'), nextMonth: text('下月', 'Next month'),
-    quarter: text('本季度', 'This quarter'), year: text('今年', 'This year') }
+  const [choosingRange, setChoosingRange] = useState(false)
+  const rangeTrigger = useRef<HTMLButtonElement>(null)
+  const closeRange = () => {
+    setChoosingRange(false)
+    requestAnimationFrame(() => rangeTrigger.current?.focus({ preventScroll: true }))
+  }
+  const rangeLabel = text('时间范围', 'Date range')
   const multi = (key: Selection) => <AppMultiSelect key={key} {...fields[key]} searchable={key === 'ownerId'} clearable
     placeholder={key === 'ownerId' ? text('搜索或选择销售', 'Search sales owners') : text('不限，可多选', 'Any, multiple allowed')}
     nothingFoundMessage={text('未找到匹配项', 'No matches')} error={key === 'result' ? errors.result : undefined}
     value={key === 'ownerId' && draft.mine ? [userId] : draft[key]}
     onChange={values => update(key === 'ownerId' ? { mine: false, ownerId: values } : { [key]: values })} />
-  return <DraggableModal opened title={text('组合筛选', 'Project filters')} size="xl" onClose={close}>
+  return <>
+    <DraggableModal opened title={text('组合筛选', 'Project filters')} size="xl" onClose={close}
+      closeOnClickOutside={!choosingRange} closeOnEscape={!choosingRange} trapFocus={!choosingRange}
+      attributes={{ content: { inert: choosingRange || undefined } }}>
     <form ref={form} noValidate onSubmit={event => {
       event.preventDefault()
       if (Object.keys(filterErrors(draft, text)).length) {
@@ -94,33 +101,21 @@ function FilterDialog({ filters, fields, dates, userId, apply, close }: ReturnTy
             </SimpleGrid>
           </Input.Wrapper>
         </SimpleGrid>
-        <Stack gap="xs">
-          <Group gap="xs">
-            <Text size="sm" fw={500}>{text('时间范围', 'Date range')}</Text>
-            {Object.entries({ all: { from: '', to: '' }, ...periods }).map(([key, range]) => {
-              const active = range.from === draft.from && range.to === draft.to
-              return <Button key={key} type="button" size="compact-sm" variant={active ? 'light' : 'subtle'} aria-pressed={active}
-                onClick={() => update(range)}>{key === 'all' ? text('不限', 'Any time') : names[key as keyof typeof names]}</Button>
-            })}
-          </Group>
-          <SimpleGrid cols={3} spacing="md">
-            <AppSelect aria-label={text('时间字段', 'Date field')} data={options(dates)} value={draft.dateField} allowDeselect={false}
-              onChange={dateField => { if (dateField) update({ dateField: dateField as ProjectDate }) }} />
-            {(['from', 'to'] as const).map(key => {
-              const label = key === 'from' ? text('开始日期', 'From') : text('结束日期', 'To')
-              return <WorkDatePickerInput key={key} inDialog clearable aria-label={label} placeholder={label}
-                value={draft[key] || null} error={errors[key]} minDate="0001-01-02" maxDate="9999-12-30"
-                onChange={value => update({ [key]: value ?? '' })} />
-            })}
-          </SimpleGrid>
-        </Stack>
+        <SimpleGrid cols={2} spacing="md">
+          <AppSelect label={text('时间字段', 'Date field')} data={options(dates)} value={draft.dateField} allowDeselect={false}
+            onChange={dateField => { if (dateField) update({ dateField: dateField as ProjectDate }) }} />
+          <DateRangeTrigger ref={rangeTrigger} label={rangeLabel} value={draft} onClick={() => setChoosingRange(true)}
+            error={errors.from ?? errors.to} />
+        </SimpleGrid>
         <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={close} submitLabel={text('应用筛选', 'Apply filters')}
           secondaryAction={<Button type="button" variant="subtle" onClick={() => { setDraft(emptyFilters); setAttempted(false) }}>
             {text('重置条件', 'Reset fields')}
           </Button>} />
       </Stack>
     </form>
-  </DraggableModal>
+    </DraggableModal>
+    {choosingRange && <DateRangeDialog label={rangeLabel} value={draft} onChange={update} onClose={closeRange} />}
+  </>
 }
 
 export function PortfolioToolbar(props: Props) {
@@ -148,12 +143,12 @@ export function PortfolioToolbar(props: Props) {
   const thisMonth = filters.dateField === 'expectedSigningDate' && filters.from === month.from && filters.to === month.to
   const highRisk = filters.projectStatus.length === 1 && filters.projectStatus[0] === 'highRisk'
   return <Stack gap="xs">
-    <WorkspaceToolbar actions={<>
-      <Button h="var(--app-toolbar-field-size)" px="sm" variant="light" onClick={props.switchView}
+    <WorkspaceToolbar gap={8} actions={<>
+      <Button h="var(--app-toolbar-field-size)" px="sm" variant="default" onClick={props.switchView}
         leftSection={<Icon path={props.grouped ? mdiFormatListBulleted : mdiViewColumnOutline} size={0.85} aria-hidden />}>
-        {props.grouped ? text('项目列表', 'Project list') : text('分组看板', 'Grouped board')}
+        {props.grouped ? text('项目列表', 'Project list') : text('项目看板', 'Project board')}
       </Button>
-      <Button h="var(--app-toolbar-field-size)" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />} onClick={create}>
+      <Button h="var(--app-toolbar-field-size)" px="sm" leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />} onClick={create}>
         {text('新建项目', 'New project')}
       </Button>
     </>}>
@@ -161,7 +156,7 @@ export function PortfolioToolbar(props: Props) {
         value={filters.mine ? 'mine' : 'all'} onChange={value => apply({ ...filters, mine: value === 'mine', ownerId: [] })}
         data={[{ value: 'all', label: text('全团队', 'Team') }, { value: 'mine', label: text('我负责的', 'Mine') }]} />
       {search}
-      <Button ref={trigger} h="var(--app-toolbar-field-size)" variant={active.length ? 'light' : 'default'} aria-haspopup="dialog"
+      <Button ref={trigger} h="var(--app-toolbar-field-size)" px="sm" variant={active.length ? 'light' : 'default'} aria-haspopup="dialog"
         leftSection={<Icon path={mdiFilterVariant} size={0.8} aria-hidden />} onClick={() => setOpened(true)}>
         {text('组合筛选', 'Filters')}{active.length ? ` (${active.length})` : ''}
       </Button>
@@ -169,8 +164,13 @@ export function PortfolioToolbar(props: Props) {
         onClick={() => apply({ ...filters, dateField: 'expectedSigningDate', ...(thisMonth ? { from: '', to: '' } : month) })}>
         {text('本月预签', 'Signing this month')}
       </Button>
-      <Button h="var(--app-toolbar-field-size)" px="sm" variant={highRisk ? 'light' : 'default'} aria-pressed={highRisk}
+      <Button h="var(--app-toolbar-field-size)" px="sm" variant={highRisk ? 'light' : 'default'} color={highRisk ? 'red' : undefined}
+        aria-pressed={highRisk}
         onClick={() => apply({ ...filters, projectStatus: highRisk ? [] : ['highRisk'] })}>{text('高风险', 'High risk')}</Button>
+      <Button h="var(--app-toolbar-field-size)" px="sm" variant={filters.starred ? 'light' : 'default'} aria-pressed={filters.starred}
+        leftSection={<Icon path={filters.starred ? mdiStar : mdiStarOutline} size={0.8} aria-hidden
+          color={filters.starred ? 'light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-4))' : undefined} />}
+        onClick={() => apply({ ...filters, starred: !filters.starred })}>{text('只看星标', 'Starred only')}</Button>
       {refresh}
       {filtered && <Button variant="subtle" px="xs" h="var(--app-toolbar-field-size)" onClick={reset}>{text('清空筛选', 'Clear filters')}</Button>}
     </WorkspaceToolbar>

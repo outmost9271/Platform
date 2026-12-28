@@ -23,6 +23,7 @@
 | 侧栏树 | [NavigationTree](../../src/Platform.Web/ClientApp/src/shared/ui/NavigationTree.tsx) | 支持搜索，点节点立即切换范围；再点已选分组只开合，独立箭头不切换范围。与 `TreeSelect` 共用 `treeModel`，在用户组和角色组中共用 `organizationTreeNodes` 适配器。图标、计数、特殊筛选、根节点保护及操作权限归组织层 |
 | 远程业务选项 | [RemoteChoiceSelect](../../src/Platform.Web/ClientApp/src/features/serviceTickets/components/RemoteChoiceSelect.tsx) | 工单候选适配：通过 `AppSelect` 展示，搜索与已选补取分离，联系人候选按客户隔离 |
 | 日期字段与日期格 | [DateField](../../src/Platform.Web/ClientApp/src/shared/ui/DateField.tsx)、[CalendarDay](../../src/Platform.Web/ClientApp/src/shared/ui/CalendarDay.tsx) | 按日选择封装 `DatePickerInput`，共用触发图标、浮层、日期格和角标；范围、选择逻辑、状态和挂载位置归调用方，见[日历外观](#日历外观) |
+| 时间范围筛选 | [DateRangeTrigger、DateRangeDialog](../../src/Platform.Web/ClientApp/src/shared/ui/DateRangeField.tsx) | 组合筛选、工单和客户概览共用双月日历与侧栏快捷区间。是否允许单边、是否将本期截止到今天由调用方决定。示例：`/ui-showcase.html?case=calendars` |
 | 年、季、月日历 | [YearField、QuarterField、MonthField](../../src/Platform.Web/ClientApp/src/shared/ui/DateField.tsx) | 分别封装 `YearPickerInput`、`QuarterPickerInput`、`MonthPickerInput`，返回所选周期首日。用例：[市场计划周期](../../src/Platform.Web/ClientApp/src/features/marketing/components/PeriodTools.tsx) |
 | 普通业务日期 | [WorkDatePickerInput](../../src/Platform.Web/ClientApp/src/shared/ui/WorkDatePickerInput.tsx) | 组合普通日期格式、状态及边界说明；工单跟进由 [TicketDateField](../../src/Platform.Web/ClientApp/src/features/serviceTickets/components/TicketDateField.tsx) 附加手动录入 |
 | 整周选择 | [DateField](../../src/Platform.Web/ClientApp/src/shared/ui/DateField.tsx)、[整周选择样式](../../src/Platform.Web/ClientApp/src/shared/styles/WeekPicker.module.css) | 市场计划的 [PeriodTools](../../src/Platform.Web/ClientApp/src/features/marketing/components/PeriodTools.tsx) 用 `dayLayout="continuous"` 在七列日历上直接选整周，不显示周号列，周期归属和可选范围见[计划规则](../business/marketing-plans.md#创建和查看) |
@@ -151,6 +152,8 @@
 ## 日历外观
 
 `DateField` 和周期字段使用 Mantine Dates 的 `filled` 触发框，左侧日历图标，右侧按需显示清除按钮。字段外不放前后周期按钮。弹层内的[日历标题](https://mantine.dev/dates/date-picker/#change-header-controls-order)居中，上一页和下一页分居左、右两端。中文数字与年月日留空格，例如「2026 年 12 月」。点击标题进入月份网格，再点「2026 年」进入年份网格；月度和季度选择器直接点年份进入年份网格。年份网格顶部居中显示静态范围（如「2020–2029 年」），不使用下拉列表。左右按钮按十年翻页，直接点选年份。浏览范围或切换层级不提交字段值。
+
+筛选起止日期用 `DateRangeDialog`。左侧依次为本年度、上一年度、下一年度、本季度、上季度、下季度、本月、上月、下月、本周、上周、下周、今天；右侧顶部可输入起止日期，下方并列两个月，周一为首日。单箭头翻月、双箭头翻年，点击月标题可选月和年。按北京时间计算自然日，选同一天两次可查单日。选快捷项或日历只更新暂选，「确定」回填区间，「清空」移除区间，取消、关闭或 Escape 丢弃暂选。弹窗内的范围筛选不会提前提交外层表单。
 
 `DateField` 默认不显示底部快捷按钮，不为「今天」预留空间。需要业务[预设项](https://mantine.dev/dates/date-picker-input/#presets)时，由调用方传入有效日期和本地化文案，选择后沿用字段的 `onChange`。
 

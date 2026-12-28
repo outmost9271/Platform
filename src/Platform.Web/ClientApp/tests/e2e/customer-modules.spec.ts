@@ -140,6 +140,12 @@ test('customer-overview', { tag: '@客户详情默认展示全部时间概览，
   for (const label of ['本年度', '本季度', '本月', '自定义'])
     await expect(periods.getByText(label, { exact: true })).toBeVisible()
 
+  await periods.getByText('自定义', { exact: true }).click()
+  const picker = page.getByRole('dialog', { name: '自定义统计区间' })
+  await picker.getByRole('button', { name: '本季度', exact: true }).click()
+  await expect(picker.getByLabel('结束日期', { exact: true })).toHaveValue('2026-02-28')
+  await picker.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(periods.getByRole('radio', { name: '全部时间', exact: true })).toBeChecked()
   const monthly = page.waitForResponse(`${overview}?*`)
   await periods.getByText('本月', { exact: true }).click()
   await expect(periods.getByRole('radio', { name: '本月', exact: true })).toBeChecked()

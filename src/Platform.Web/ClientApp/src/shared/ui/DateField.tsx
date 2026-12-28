@@ -31,7 +31,21 @@ export type YearFieldProps = YearPickerInputProps & FieldSurface
 type PeriodFieldProps = MonthFieldProps | QuarterFieldProps | YearFieldProps
 
 const headerControlsOrder: DatePickerInputProps['headerControlsOrder'] = ['previous', 'level', 'next']
-const zhLabels = { monthLabelFormat: 'YYYY 年 M 月', yearLabelFormat: 'YYYY 年', monthsListFormat: 'M 月' }
+export const zhLabels = { monthLabelFormat: 'YYYY 年 M 月', yearLabelFormat: 'YYYY 年', monthsListFormat: 'M 月' }
+
+export function calendarHeaderProps(zh: boolean, labels?: DatePickerInputProps['ariaLabels']) {
+  return {
+    headerControlsOrder,
+    ariaLabels: {
+      previousMonth: zh ? '上个月' : 'Previous month', nextMonth: zh ? '下个月' : 'Next month',
+      previousYear: zh ? '上一年' : 'Previous year', nextYear: zh ? '下一年' : 'Next year',
+      previousDecade: zh ? '前十年' : 'Previous decade', nextDecade: zh ? '后十年' : 'Next decade',
+      ...labels,
+    },
+    withNativeLevelSelect: false,
+    decadeLabelFormat: (start: string, end: string) => `${start.slice(0, 4)}–${end.slice(0, 4)}${zh ? ' 年' : ''}`,
+  }
+}
 
 /** All calendars share the trigger, clearing semantics and popup bounds. */
 function useFieldSurface({ surface, appearance, clearButtonProps, popoverProps, ...props }: DateFieldProps | PeriodFieldProps, icon = mdiCalendarMonthOutline) {
@@ -83,15 +97,7 @@ function useFieldSurface({ surface, appearance, clearButtonProps, popoverProps, 
         'aria-description': fieldName,
         ...clearButtonProps,
       },
-      headerControlsOrder,
-      ariaLabels: {
-        previousMonth: zh ? '上个月' : 'Previous month', nextMonth: zh ? '下个月' : 'Next month',
-        previousYear: zh ? '上一年' : 'Previous year', nextYear: zh ? '下一年' : 'Next year',
-        previousDecade: zh ? '前十年' : 'Previous decade', nextDecade: zh ? '后十年' : 'Next decade',
-        ...props.ariaLabels,
-      },
-      withNativeLevelSelect: false,
-      decadeLabelFormat: (start: string, end: string) => `${start.slice(0, 4)}–${end.slice(0, 4)}${zh ? ' 年' : ''}`,
+      ...calendarHeaderProps(zh, props.ariaLabels),
       popoverProps: popup,
     },
   }

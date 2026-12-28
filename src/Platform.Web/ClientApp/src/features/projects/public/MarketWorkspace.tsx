@@ -13,6 +13,7 @@ import { WorkspaceGuardProvider } from '@Shared/layout/WorkspaceGuard'
 import { isResourceUnavailable } from '@Shared/api/httpError'
 import type { ProjectMetadata } from '../api/projectApi'
 import { useProjectMetadata } from '../hooks/useProjectMetadata'
+import { isProjectBoard } from '../model/projectBoard'
 
 export default function MarketWorkspace({ section, children }: {
   section: 'projects' | 'approvals' | 'settings' | 'detail'
@@ -37,8 +38,8 @@ export default function MarketWorkspace({ section, children }: {
   const title = t('common.tab.projects')
   const params = new URLSearchParams(location.search)
   const quoteDetail = section === 'detail' && params.get('view') === 'quote' && params.has('quoteId')
-  const grouped = section === 'projects' && params.get('view') === 'grouped'
-  usePageTitle(grouped ? text('分组看板', 'Grouped board') : quoteDetail ? text('报价单', 'Quote') :
+  const grouped = section === 'projects' && location.pathname !== '/projects/new' && isProjectBoard(params)
+  usePageTitle(grouped ? text('项目看板', 'Project board') : quoteDetail ? text('报价单', 'Quote') :
     section === 'detail' ? text('项目详情', 'Project details') : tabs[current]?.label ?? title)
 
   function content() {

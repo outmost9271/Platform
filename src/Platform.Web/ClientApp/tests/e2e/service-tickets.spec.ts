@@ -768,13 +768,13 @@ test('deep-links', { tag: '@筛选地址、分页、返回和详情深链接可�
   await expect(page).toHaveURL(/q=.+&page=2/)
   await expect(row).toHaveCount(1)
   await button(page, '更多筛选').click()
-  for (const control of [label(page, '搜索编号或客户'), page.getByRole('combobox', { name: '问题等级', exact: true }), button(page, '起始日期'), button(page, '截止日期')]) {
+  for (const control of [label(page, '搜索编号或客户'), page.getByRole('combobox', { name: '问题等级', exact: true }), button(page, '日期')]) {
     await expect(control).toHaveCSS('height', '40px')
     await expect(control).toHaveCSS('border-radius', '8px')
   }
   await page.goto(`${listPath}&startFrom=2026-12-30&startTo=2026-12-01`)
   await expect(page.getByRole('alert').filter({ hasText: '截止日期不能早于起始日期' })).toBeVisible()
-  await expectFieldError(button(page, '截止日期'), /截止日期不能早于起始日期/)
+  await expectFieldError(button(page, '日期'), /截止日期不能早于起始日期/)
 })
 
 test('followup-version', { tag: '@补录历史跟进后可继续登记今天，不沿用提交前的工单版本' }, async ({ page }) => {
@@ -938,7 +938,7 @@ test('advanced-filters', { tag: '@高级筛选收起后保留条件摘要，可�
   await button(page, '收起筛选').click()
   const more = button(page, '更多筛选')
   await expect(more).toHaveAttribute('aria-expanded', 'false')
-  await expect(button(page, '起始日期')).toHaveCount(0)
+  await expect(button(page, '日期')).toHaveCount(0)
   for (const summary of ['问题等级 · P1', '起始日期 · 2026-04-01', '截止日期 · 2026-04-10']) {
     await expect(filters.getByText(summary)).toBeVisible()
   }
@@ -946,7 +946,13 @@ test('advanced-filters', { tag: '@高级筛选收起后保留条件摘要，可�
   await expect(page).toHaveURL(`${listPath}&status=active&priority=P1&startTo=2026-04-10`)
   await expect(more).toBeFocused()
   await more.click()
-  await expect(button(page, '截止日期')).toContainText('2026 年 04 月 10 日')
+  await expect(button(page, '日期')).toContainText('2026-04-10')
+  await button(page, '日期').click()
+  const range = page.getByRole('dialog', { name: '日期', exact: true })
+  await expect(range.getByLabel('开始日期', { exact: true })).toHaveValue('')
+  await expect(range.getByLabel('结束日期', { exact: true })).toHaveValue('2026-04-10')
+  await range.getByRole('button', { name: '清空', exact: true }).click()
+  await expect(page).toHaveURL(`${listPath}&status=active&priority=P1`)
   await button(page, '清空筛选').click()
   await expect(page).toHaveURL(listPath)
   await expect(label(page, '搜索编号或客户')).toBeFocused()

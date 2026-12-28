@@ -14,7 +14,7 @@ export const smokePages = [
     heading: '服务工单',
   },
   { scope: 'all', path: '/admin/users', api: '/api/admin/users', heading: '用户管理' },
-  { scope: 'all', path: '/projects', api: '/api/sales-projects', heading: '全部项目' },
+  { scope: 'all', path: '/projects', api: '/api/sales-projects', heading: '项目管理', tab: '项目管理' },
   { scope: 'all', path: '/projects/approvals', api: '/api/sales-projects/approvals', heading: '项目管理', tab: '报价审批' },
 ] as const
 
@@ -84,6 +84,7 @@ export async function deploymentSmoke(config: SmokeConfig, output: string) {
       await page.goto(item.path)
       await page.getByRole('heading', { name: item.heading, exact: true }).first().waitFor()
       if ('tab' in item) await page.getByRole('tab', { name: item.tab, exact: true, selected: true }).waitFor()
+      if (item.path === '/projects') await page.getByRole('button', { name: '项目列表', exact: true }).waitFor()
       await page.waitForLoadState('networkidle')
       if (errors.length) throw new Error(errors.join('; '))
       checked.push(item.path)

@@ -100,8 +100,17 @@ async function setup(page: Page, stage = 1) {
     const url = new URL(request.url())
     const action = url.pathname.slice(api.length)
     if (request.method() === 'GET') {
-      if (!action) return route.fulfill({ json: { items: [project], total: 1, page: 1, stageCounts: [1, 0, 0, 0, 0, 0, 0] } })
+      if (!action) {
+        const statuses = url.searchParams.getAll('projectStatus')
+        const items = !statuses.length || statuses.includes(project.projectStatus) ? [project] : []
+        return route.fulfill({ json: { items, total: items.length, page: 1, stageCounts: [items.length, 0, 0, 0, 0, 0, 0] } })
+      }
       if (action === '/metadata') return route.fulfill({ json: metadata })
+      if (action === '/board') {
+        const metrics = { count: 1, opportunityAmount: 100, openAmount: 100, contractAmount: 0, highRisk: 0, overdue: 0, unfollowed: 0, pending: 0 }
+        return route.fulfill({ json: { today: date, forecast: boardForecast(1, 100), summary: metrics, results: [{ key: 'open', metrics }],
+          months: [], statuses: [{ key: 'sprint', metrics }] } })
+      }
       if (action === '/customers') return route.fulfill({ json: [{ id: customerId, name: project.customerName }, { id: 'second', name: '另一客户' }] })
       if (action === '/contacts') return route.fulfill({ json: url.searchParams.get('customerId') === customerId ? contacts : [] })
       if (action === '/channels') {
@@ -204,7 +213,7 @@ test('team-filters', { tag: '@项目阶段按团队统计，筛选和分页在�
     const name = current === 2 && filtered ? project.name : '第一行项目'
     return route.fulfill({ json: { items: [{ ...project, name }], page: current, total: filtered ? 21 : 1, stageCounts: [21, 3, 0, 0, 0, 0, 0] } })
   })
-  await page.goto('/projects')
+  await page.goto('/projects?view=list')
   const search = page.getByPlaceholder('搜索项目、客户或编号')
   await page.getByText('我负责的', { exact: true }).click()
   await search.fill('回归')
@@ -231,37 +240,44 @@ test('team-filters', { tag: '@项目阶段按团队统计，筛选和分页在�
   await expect(row).toBeVisible()
 })
 
-test('project-views', { tag: '@旧看板地址显示项目列表，列表与分组看板切换保留筛选' }, async ({ page }) => {
+test('project-views', { tag: '@默认项目看板；只看星标与阶段筛选在列表、看板和详情返回时保留' }, async ({ page }) => {
   const { project } = await setup(page)
   project.isImportant = true
-  const metrics = { count: 1, opportunityAmount: 100, openAmount: 100, contractAmount: 0, highRisk: 0, overdue: 0, unfollowed: 0, pending: 0 }
-  const summaries: URLSearchParams[] = []
-  await page.route(url => url.pathname === `${api}/board`, route => {
-    summaries.push(new URL(route.request().url()).searchParams)
-    return route.fulfill({ json: { today: date, forecast: boardForecast(1, 100), summary: metrics, results: [{ key: 'open', metrics }],
-      months: [], statuses: [{ key: 'sprint', metrics }] } })
+  await page.goto('/projects')
+  const board = page.getByRole('region', { name: '项目看板', exact: true })
+  const starred = page.getByRole('button', { name: '只看星标' })
+  await expect(board.getByRole('region', { name: '冲刺项目' }).getByRole('img', { name: '重要项目' })).toBeVisible()
+  await expect(board.getByRole('region', { name: '高风险项目' })).toContainText('暂无项目')
+  await expect(board.getByRole('region', { name: '必签项目' })).toContainText('暂无项目')
+  await expect(page).toHaveTitle(/项目看板/)
+  await expect(starred).toHaveAttribute('aria-pressed', 'false')
+  const filtered = page.waitForRequest(request => {
+    const url = new URL(request.url())
+    return url.pathname === `${api}/board` && url.searchParams.get('starred') === 'true'
   })
-  await page.goto('/projects?view=board')
-  const list = page.getByRole('list', { name: '项目列表' })
-  const removed = page.getByRole('button', { name: '项目看板', exact: true })
-  await expect(list.getByRole('img', { name: '重要项目' })).toBeVisible()
-  await expect(removed).toHaveCount(0)
-  await expect(page).not.toHaveTitle(/项目看板/)
-  expect(summaries).toHaveLength(0)
-  await page.getByRole('button', { name: /需求识别.*1/ }).click()
-  await page.getByRole('button', { name: '分组看板', exact: true }).click()
-  await expect(page).toHaveURL('/projects?view=grouped')
-  await expect(page.getByRole('region', { name: '冲刺项目' }).getByRole('img', { name: '重要项目' })).toBeVisible()
-  await expect(removed).toHaveCount(0)
-  expect(summaries[0].get('stage')).toBe('1')
-  expect(summaries[0].has('page')).toBe(false)
+  await starred.click()
+  await filtered
   await page.getByRole('button', { name: '项目列表', exact: true }).click()
+  await expect(page).toHaveURL('/projects?view=list')
+  await expect(starred).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('list', { name: '项目列表' }).getByRole('img', { name: '重要项目' })).toBeVisible()
+  await page.getByRole('button', { name: /需求识别.*1/ }).click()
+  const summary = page.waitForRequest(request => {
+    const url = new URL(request.url())
+    return url.pathname === `${api}/board` && url.searchParams.get('stage') === '1'
+  })
+  await page.getByRole('button', { name: '项目看板', exact: true }).click()
   await expect(page).toHaveURL('/projects')
-  await expect(list).toBeVisible()
-  await expect(page.getByRole('button', { name: /需求识别.*1/ })).toHaveAttribute('aria-pressed', 'true')
+  expect(Object.fromEntries(new URL((await summary).url()).searchParams)).toEqual({ starred: 'true', stage: '1' })
+  await board.getByRole('link', { name: /回归验证项目/ }).click()
+  await page.getByRole('link', { name: '返回项目看板' }).click()
+  await expect(starred).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('group', { name: '已选条件' })).toContainText('需求识别')
+  await page.getByRole('button', { name: '清空筛选' }).click()
+  await expect(starred).toHaveAttribute('aria-pressed', 'false')
 })
 
-test('grouped-board', { tag: '@分组看板独立翻页，进入详情后恢复展开栏和栏内滚动' }, async ({ page }) => {
+test('grouped-board', { tag: '@项目看板独立翻页，进入详情后恢复展开栏和栏内滚动' }, async ({ page }) => {
   const { project } = await setup(page)
   await page.setViewportSize({ width: desktopMinWidth, height: 768 })
   const metrics = (count: number) => ({ count, opportunityAmount: count * 10000, openAmount: count * 10000,
@@ -283,7 +299,6 @@ test('grouped-board', { tag: '@分组看板独立翻页，进入详情后恢复�
     return route.fulfill({ json: { items, total, page: current } })
   })
   await page.goto('/projects')
-  await page.getByRole('button', { name: '分组看板', exact: true }).click()
   const lane = page.getByRole('region', { name: '冲刺项目', exact: true })
   const pipeline = page.getByRole('table', { name: '季度商机保有量' })
   await expect(pipeline.getByRole('row', { name: /商机保有量/ })).toContainText('41.00 / 41')
@@ -302,8 +317,8 @@ test('grouped-board', { tag: '@分组看板独立翻页，进入详情后恢复�
     link.closest('ul')!.parentElement!.scrollTop = 240
     link.click()
   })
-  await page.getByRole('link', { name: '返回分组看板' }).click()
-  await expect(page).toHaveURL('/projects?view=grouped')
+  await page.getByRole('link', { name: '返回项目看板' }).click()
+  await expect(page).toHaveURL('/projects')
   await expect(lane.getByRole('button', { name: '收起冲刺项目' })).toBeVisible()
   await expect(row).toBeVisible()
   expect(await row.evaluate(link => link.closest('ul')!.parentElement!.scrollTop)).toBeCloseTo(240, 0)
@@ -312,7 +327,7 @@ test('grouped-board', { tag: '@分组看板独立翻页，进入详情后恢复�
 test('combined-filters', { tag: '@组合筛选按确认生效，支持多选、快捷日期、移除和详情返回' }, async ({ page }) => {
   const { project } = await setup(page)
   await page.clock.setFixedTime(new Date('2026-12-10T02:00:00Z'))
-  await page.goto('/projects')
+  await page.goto('/projects?view=list')
   const filters = page.getByRole('button', { name: /^组合筛选/ })
   const dialog = page.getByRole('dialog', { name: '组合筛选' })
   const summary = page.getByRole('group', { name: '已选条件' })
@@ -326,7 +341,20 @@ test('combined-filters', { tag: '@组合筛选按确认生效，支持多选、�
   await choose('负责销售', ['王晓', '李明'])
   await choose('项目阶段', ['需求识别', '引导采购'])
   await choose('项目状态 / 风险', ['冲刺'])
-  await dialog.getByRole('button', { name: '本月', exact: true }).click()
+  const dateField = dialog.getByRole('button', { name: '时间范围' })
+  await dateField.click()
+  const picker = page.getByRole('dialog', { name: '时间范围' })
+  await expect(picker.getByRole('group', { name: '快捷时间' }).getByRole('button')).toHaveCount(13)
+  await picker.getByRole('button', { name: '下季度', exact: true }).click()
+  await expect(picker.getByLabel('开始日期', { exact: true })).toHaveValue('2027-01-01')
+  await expect(picker.getByLabel('结束日期', { exact: true })).toHaveValue('2027-03-31')
+  await page.keyboard.press('Escape')
+  await expect(dateField).toBeFocused()
+  await expect(dateField).not.toContainText('2027')
+  await dateField.click()
+  await picker.getByRole('button', { name: '本月', exact: true }).click()
+  await picker.getByRole('button', { name: '确定', exact: true }).click()
+  await expect(dateField).toContainText('2026-12-31')
   await dialog.getByLabel('最低金额').fill('100')
   await dialog.getByLabel('最高金额').fill('90')
   const apply = dialog.getByRole('button', { name: '应用筛选' })
@@ -590,7 +618,7 @@ test('discard-draft', { tag: '@空白可直接关闭；取消、Escape 和后退
   await setup(page)
   await page.setViewportSize({ width: desktopMinWidth, height: 560 })
   await page.goto(`/projects/${projectId}`)
-  await page.getByRole('link', { name: '返回项目列表' }).click()
+  await page.getByRole('link', { name: '返回项目看板' }).click()
   const open = page.getByRole('button', { name: '新建项目' })
   await open.click()
   await expect(page.getByRole('button', { name: '创建项目' })).toBeInViewport()
@@ -711,7 +739,7 @@ test('horizontal-journey', { tag: '@默认横向进展的阶段、勾选和表�
   const { project, writes } = await setup(page, 2)
   project.content.stages[1] = { fields: discovery, completedTasks: stages[0].tasks }
   await page.setViewportSize({ width: desktopMinWidth, height: 768 })
-  await page.goto('/projects')
+  await page.goto('/projects?view=list')
   await page.getByRole('link', { name: /回归验证项目/ }).click()
   const strip = page.getByRole('navigation', { name: '项目阶段' })
   const buttons = strip.getByRole('button')
@@ -746,7 +774,7 @@ test('horizontal-journey', { tag: '@默认横向进展的阶段、勾选和表�
   await page.getByRole('tab', { name: '项目进展' }).click()
   await expect(task).toBeChecked()
   await page.getByRole('link', { name: '返回项目列表' }).click()
-  await expect(page).toHaveURL(/\/projects$/)
+  await expect(page).toHaveURL('/projects?view=list')
 })
 
 test('short-journey', { tag: '@简化项目从需求识别进入第二步引导采购，只能返回第一步' }, async ({ page }) => {
@@ -1132,7 +1160,7 @@ test('renewal-project', { tag: '@为真实客户和多位联系人新建续费�
   }
   const name = `续费项目 ${suffix}`
   await page.clock.setFixedTime(new Date(`${date}T06:00:00Z`))
-  await page.goto('/projects')
+  await page.goto('/projects?view=list')
   const search = page.getByPlaceholder('搜索项目、客户或编号')
   await search.fill(name)
   await search.press('Enter')
