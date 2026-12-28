@@ -57,6 +57,7 @@ public sealed class CustomersController(AppDbContext context, IAntiforgery antif
             .AsNoTracking().ToArrayAsync(token);
         var customer = await context.Customers.Include(c => c.Alias).SingleOrDefaultAsync(c => c.Id == id, token);
         if (customer is null) return CustomerNotFound();
+        customer.SetCompanyInfo(model.CreditCode, model.Industry, model.Address, model.Notes);
         customer.FullName = model.FullName.Trim();
         customer.ShortName = string.IsNullOrWhiteSpace(model.ShortName) ? null : model.ShortName.Trim();
         customer.RegistrationStatus = model.RegistrationStatus;
@@ -101,6 +102,7 @@ public sealed class CustomersController(AppDbContext context, IAntiforgery antif
             ShortName = string.IsNullOrWhiteSpace(model.ShortName) ? null : model.ShortName.Trim(),
             RegistrationStatus = model.RegistrationStatus
         };
+        customer.SetCompanyInfo(model.CreditCode, model.Industry, model.Address, model.Notes);
         context.Customers.Add(customer);
         try
         {

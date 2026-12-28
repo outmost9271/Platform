@@ -1,6 +1,6 @@
 import { useSWRConfig } from 'swr'
 import type { Contact, ContactsData, CustomerDetailsData } from '../api/customerModulesApi'
-import { customersUrl, customerUrl, type Customer, type CustomerList } from '../api/customersApi'
+import { customersUrl, customerUrl, type CustomerCompanyInfo, type CustomerList } from '../api/customersApi'
 
 type ListItem = CustomerList['items'][number]
 
@@ -51,7 +51,7 @@ export function useContactCache(customerId: string) {
   }
 }
 
-function matchesFilters(key: string, customer: Customer) {
+function matchesFilters(key: string, customer: ListItem) {
   const params = new URLSearchParams(key.slice(key.indexOf('?')))
   const status = params.get('status')
   const term = params.get('search')?.toLowerCase()
@@ -65,9 +65,9 @@ function matchesFilters(key: string, customer: Customer) {
  * Mounted keys revalidate to fill gaps and reconcile totals with the database. */
 export function useCustomerCache() {
   const { cache, mutate } = useSWRConfig()
-  return async (id: string, saved: Partial<Omit<ListItem, 'id'>>) => {
+  return async (id: string, saved: Partial<Omit<ListItem, 'id'>>, company?: CustomerCompanyInfo) => {
     const detailsUrl = customerUrl(id)
-    const matches = (customer: Customer) => customerUrl(customer.id) === detailsUrl
+    const matches = (customer: ListItem) => customerUrl(customer.id) === detailsUrl
     const updates = []
     for (const key of cache.keys()) {
       if (!key.startsWith(`${customersUrl}?page=`)) continue
@@ -92,7 +92,7 @@ export function useCustomerCache() {
           (current) =>
             current && {
               ...current,
-              customer: { ...current.customer, ...saved },
+              customer: { ...current.customer, ...saved, ...company },
             }
         )
       )

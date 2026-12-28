@@ -20,6 +20,9 @@ export interface Supplier {
   id: string
   fullName: string
   supplyScope: string | null
+  phone: string | null
+  email: string | null
+  website: string | null
   address: string | null
   notes: string | null
 }
@@ -68,7 +71,15 @@ export function partnerDraft(kind: Directory, item?: Partner) {
   const fullName = item?.fullName ?? ''
   if (kind === 'suppliers') {
     const supplier = item && !('channelType' in item) ? item : undefined
-    return { fullName, supplyScope: supplier?.supplyScope ?? '', address: supplier?.address ?? '', notes: supplier?.notes ?? '' }
+    return {
+      fullName,
+      supplyScope: supplier?.supplyScope ?? '',
+      phone: supplier?.phone ?? '',
+      email: supplier?.email ?? '',
+      website: supplier?.website ?? '',
+      address: supplier?.address ?? '',
+      notes: supplier?.notes ?? '',
+    }
   }
   const channel = item && 'channelType' in item ? item : undefined
   return {

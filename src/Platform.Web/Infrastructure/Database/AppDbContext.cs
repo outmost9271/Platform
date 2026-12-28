@@ -264,7 +264,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.HasIndex(s => new { s.CreatedAt, s.Id }).IsDescending(true, false);
             entity.ToTable(table =>
             {
-                foreach (var field in new[] { nameof(Supplier.FullName), nameof(Supplier.SupplyScope), nameof(Supplier.Address), nameof(Supplier.Notes) })
+                foreach (var field in new[] { nameof(Supplier.FullName), nameof(Supplier.SupplyScope), nameof(Supplier.Address),
+                    nameof(Supplier.Notes), nameof(Supplier.Phone), nameof(Supplier.Email), nameof(Supplier.Website) })
                     table.HasCheckConstraint($"CK_Suppliers_{field}", SupplierSchema.TrimmedText(field));
             });
         });
