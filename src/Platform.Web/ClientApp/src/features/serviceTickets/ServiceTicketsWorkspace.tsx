@@ -7,7 +7,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { Empty } from '@Shared/ui/Empty'
-import { WorkDatePickerInput } from '@Shared/ui/WorkDatePickerInput'
+import { DateRangeDialog, DateRangeTrigger } from '@Shared/ui/DateRangeField'
 import { AppSelect } from '@Shared/ui/AppSelect'
 import { ListFooter } from '@Shared/ui/ListFooter'
 import { PendingRegion } from '@Shared/ui/PendingRegion'
@@ -162,6 +162,8 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
     { key: 'startFrom', label: t('serviceTickets.start_from') },
     { key: 'startTo', label: t('serviceTickets.start_to') },
   ] as const
+  const [choosingRange, setChoosingRange] = useState(false)
+  const dateRange = { from: filters.startFrom, to: filters.startTo }
   const appliedFilters = advanced.filter(({ key }) => filters[key])
   const filtered = Boolean(filters.q || filters.status || filters.productLineId || appliedFilters.length)
   const openEditor = () => {
@@ -212,13 +214,11 @@ export function ServiceTicketsWorkspace({ owner }: { owner: string }) {
               clearable value={filters.priority || null} data={['P1', 'P2', 'P3', 'P4']}
               onChange={(priority) => changeFilters({ priority: priority ?? '' })} />
             <Text size="sm" className={styles.rangeLabel}>{t('serviceTickets.date')}</Text>
-            <WorkDatePickerInput appearance="toolbar" aria-label={t('serviceTickets.start_from')} placeholder={t('serviceTickets.start_from')}
-              clearable value={filters.startFrom || null} minDate="0001-01-02" onChange={(startFrom) => changeFilters({ startFrom: startFrom ?? '' })} />
-            <Text size="sm" c="dimmed" aria-hidden="true" className={styles.rangeLabel}>–</Text>
-            <WorkDatePickerInput appearance="toolbar" aria-label={t('serviceTickets.start_to')} placeholder={t('serviceTickets.start_to')}
-              clearable value={filters.startTo || null} minDate="0001-01-02" error={badRange ? t('serviceTickets.bad_range') : undefined}
-              errorProps={{ role: 'alert' }}
-              onChange={(startTo) => changeFilters({ startTo: startTo ?? '' })} />
+            <DateRangeTrigger toolbar label={t('serviceTickets.date')} value={dateRange} onClick={() => setChoosingRange(true)}
+              error={badRange ? t('serviceTickets.bad_range') : undefined} />
+            {choosingRange && <DateRangeDialog label={t('serviceTickets.date')} value={dateRange} today={data?.businessToday}
+              allowPartial maxDate="9999-12-31" onClose={() => setChoosingRange(false)}
+              onChange={({ from, to }) => changeFilters({ startFrom: from, startTo: to })} />}
           </div>}
         </div>
         {!more && appliedFilters.length > 0 && <Group gap="xs" mt="xs">

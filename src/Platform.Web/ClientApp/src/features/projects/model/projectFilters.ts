@@ -1,6 +1,5 @@
-import dayjs from 'dayjs'
-import { getCalendarWeek } from '@Shared/utils/calendarWeek'
 import { closedStage, projectAmount } from './workflow'
+export { dateRanges as projectPeriods } from '@Shared/utils/dateRanges'
 
 export const selectionKeys = ['ownerId', 'stage', 'projectType', 'projectStatus', 'result'] as const
 export type Selection = typeof selectionKeys[number]
@@ -17,19 +16,6 @@ export type ProjectFilters = Record<Selection, string[]> & {
 export const emptyFilters: ProjectFilters = {
   mine: false, ownerId: [], stage: [], projectType: [], projectStatus: [], result: [],
   dateField: 'expectedSigningDate', from: '', to: '', minAmount: '', maxAmount: '',
-}
-
-export function projectPeriods(today: string) {
-  const date = dayjs(today)
-  const week = getCalendarWeek(today)
-  function months(start: number, length: number) {
-    const first = date.startOf('month').add(start, 'month')
-    return { from: first.format('YYYY-MM-DD'), to: first.add(length, 'month').subtract(1, 'day').format('YYYY-MM-DD') }
-  }
-  return {
-    week: { from: week.start, to: week.end }, month: months(0, 1), nextMonth: months(1, 1),
-    quarter: months(-(date.month() % 3), 3), year: months(-date.month(), 12),
-  }
 }
 
 function matchesStage(stages: string[], outcome: string) {

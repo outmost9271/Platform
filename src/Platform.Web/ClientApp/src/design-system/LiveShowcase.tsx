@@ -10,6 +10,7 @@ import { WorkDatePickerInput } from '@Shared/ui/WorkDatePickerInput'
 import { RemoteChoiceSelect, type FollowUpDates, loadTickets, ticketsUrl, getTicketToday } from '@Features/serviceTickets/public/showcase'
 import { AppSelect } from '@Shared/ui/AppSelect'
 import { MonthField } from '@Shared/ui/DateField'
+import { DateRangeDialog, DateRangeTrigger } from '@Shared/ui/DateRangeField'
 import { FormActions } from '@Shared/ui/FormActions'
 import { loadModule } from '@Shared/api/moduleApi'
 import { useCustomTheme } from '@App/theme/ThemeOverride'
@@ -94,6 +95,8 @@ function TicketDatesPreview() {
 }
 
 function DatesPreview() {
+  const [range, setRange] = useState({ from: '', to: '' })
+  const [editing, setEditing] = useState(false)
   return (
     <div className="specimen-grid">
       <TicketDatesPreview />
@@ -101,6 +104,8 @@ function DatesPreview() {
         <CalendarStatesPreview />
         <Title order={3}>月份日历</Title>
         <MonthField label="选择月份" placeholder="请选择月份" clearable />
+        <DateRangeTrigger label="时间范围" value={range} onClick={() => setEditing(true)} />
+        {editing && <DateRangeDialog label="时间范围" value={range} onChange={setRange} onClose={() => setEditing(false)} />}
       </Stack>
     </div>
   )

@@ -27,7 +27,7 @@
 .filters > *, .advanced > * { min-inline-size: 0; }
 .advanced {
   padding-block-start: var(--mantine-spacing-sm);
-  grid-template-columns: minmax(8rem, 10rem) max-content 12.5rem auto 12.5rem;
+  grid-template-columns: minmax(8rem, 10rem) max-content minmax(16rem, 21rem);
   justify-content: start;
 }
 .rangeLabel { line-height: var(--app-toolbar-field-size); }
@@ -35,7 +35,7 @@
 @container ticket-filters (width < 44rem) {
   .filters { display: flex; flex-wrap: wrap; }
   .filters > :nth-child(-n + 3) { flex: 1 1 9rem; }
-  .advanced { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); }
+  .advanced { grid-template-columns: max-content minmax(0, 1fr); }
   .advanced > :first-child { grid-column: 1 / -1; }
   .rangeLabel:first-of-type { margin-inline-start: 0; }
 }

@@ -1,4 +1,4 @@
-import { Button, Popover, SegmentedControl, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core'
+import { Button, Popover, SegmentedControl, Stack, Text, UnstyledButton } from '@mantine/core'
 import {
   mdiAccountMultipleOutline, mdiCalendarRangeOutline, mdiCurrencyCny,
   mdiFolderOutline, mdiInformationOutline, mdiMessageTextOutline, mdiTicketOutline,
@@ -10,45 +10,19 @@ import { useLocation, useSearchParams } from 'react-router'
 import { loadModule } from '@Shared/api/moduleApi'
 import { WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
-import { DateField } from '@Shared/ui/DateField'
-import { DraggableModal } from '@Shared/ui/DraggableModal'
-import { FormActions } from '@Shared/ui/FormActions'
+import { DateRangeDialog } from '@Shared/ui/DateRangeField'
 import { MetricLabel } from '@Shared/ui/MetricDisplay'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
 import { formatMoney } from '@Shared/utils/currency'
 import { getBusinessToday } from '@Shared/utils/businessDate'
 import { useCustomerResource } from '../hooks/useCustomerResource'
-import { customRange } from '../model/customerDrill'
 import {
   customerParams, metricParams, overviewScope, overviewUrl, periods,
-  type CustomerOverviewData, type OpenMetric, type OverviewScope, type Range,
+  type CustomerOverviewData, type OpenMetric, type OverviewScope,
 } from '../model/customerOverview'
 import { CustomerPanelActions } from './CustomerPanelActions'
 import { OverviewBreakdowns } from './OverviewBreakdowns'
 import styles from './CustomerOverview.module.css'
-
-function RangeDialog({ range, apply, close }: { range: Range; apply: (range: Range) => void; close: () => void }) {
-  const { t } = useTranslation()
-  const [from, setFrom] = useState<string | null>(range.from)
-  const [to, setTo] = useState<string | null>(range.to)
-  const selected = customRange(from, to)
-  const fields = { required: true, minDate: '0001-01-02', maxDate: '9999-12-30', valueFormat: 'YYYY-MM-DD' }
-  return (
-    <DraggableModal opened size="md" title={t('customers.overview.customTitle')} onClose={close}>
-      <form onSubmit={(event) => { event.preventDefault(); if (selected) apply(selected) }}>
-        <Stack>
-          <SimpleGrid cols={2}>
-            <DateField {...fields} data-autofocus label={t('customers.overview.from')} value={from} onChange={setFrom} />
-            <DateField {...fields} label={t('customers.overview.to')} value={to} onChange={setTo}
-              error={!selected && t('customers.overview.invalidRange')} />
-          </SimpleGrid>
-          <FormActions onCancel={close} cancelLabel={t('common.modal.cancel')}
-            submitDisabled={!selected} submitLabel={t('customers.overview.apply')} />
-        </Stack>
-      </form>
-    </DraggableModal>
-  )
-}
 
 function PeriodTools({ scope, change }: { scope: OverviewScope; change: (scope: OverviewScope) => void }) {
   const { t } = useTranslation()
@@ -67,8 +41,9 @@ function PeriodTools({ scope, change }: { scope: OverviewScope; change: (scope: 
         <Button h="var(--app-toolbar-field-size)" variant="subtle" leftSection={<Icon path={mdiCalendarRangeOutline} size={0.8} aria-hidden />}
           onClick={() => setEditing(true)} aria-haspopup="dialog">{range}</Button>
       ) : range && <Text size="sm" c="dimmed">{range}</Text>}
-      {editing && <RangeDialog range={scope.range ?? { from: `${today.slice(0, 7)}-01`, to: today }}
-        close={() => setEditing(false)} apply={(range) => { setEditing(false); change({ period: 'custom', range }) }} />}
+      {editing && <DateRangeDialog label={t('customers.overview.customTitle')} today={today} throughToday
+        value={scope.range ?? { from: `${today.slice(0, 7)}-01`, to: today }} onClose={() => setEditing(false)}
+        onChange={range => change(range.from ? { period: 'custom', range } : { period: 'all' })} />}
     </WorkspaceToolbar>
   )
 }
