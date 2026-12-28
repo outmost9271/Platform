@@ -11,6 +11,16 @@ internal sealed record SyncPolicy(int IntervalHours, Dictionary<string, string> 
 {
     internal int? OrganizationRootId { get; init; }
     internal Dictionary<int, string?> InitialLeaders { get; init; } = [];
+    internal Dictionary<int, string> DepartmentPrefixes { get; init; } = [];
+
+    internal string LocalName(FxDepartment department)
+    {
+        if (department.ParentId is null || department.ParentId != OrganizationRootId ||
+            !DepartmentPrefixes.TryGetValue(department.Id, out var prefix) || string.IsNullOrWhiteSpace(prefix) ||
+            !department.Name.StartsWith(prefix, StringComparison.Ordinal)) return department.Name;
+        var name = department.Name[prefix.Length..].Trim();
+        return name.Length == 0 ? department.Name : name;
+    }
 
     public static SyncPolicy Load()
     {
@@ -32,6 +42,8 @@ internal sealed record SyncPolicy(int IntervalHours, Dictionary<string, string> 
             return policy with
             {
                 OrganizationRootId = id,
+                DepartmentPrefixes = root.TryGetProperty("departmentPrefixes", out var prefixes)
+                    ? prefixes.Deserialize<Dictionary<int, string>>() ?? [] : [],
                 InitialLeaders = root.TryGetProperty("initialLeaders", out var leaders)
                     ? leaders.Deserialize<Dictionary<int, string?>>() ?? [] : []
             };

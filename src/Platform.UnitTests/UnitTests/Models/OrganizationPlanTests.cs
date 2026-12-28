@@ -36,6 +36,20 @@ public class OrganizationPlanTests
         Assert.NotEqual(login, OrganizationPlan.Draft("second", Member, dept).UserName);
     }
 
+    [Theory]
+    [InlineData(10, null, "分部-总部", "分部-总部")]
+    [InlineData(11, 10, "分部-销售部", "销售部")]
+    [InlineData(11, 10, "销售部", "销售部")]
+    [InlineData(11, 10, "业务分部-销售部", "业务分部-销售部")]
+    [InlineData(11, 10, "分部-", "分部-")]
+    [InlineData(11, 12, "分部-销售部", "分部-销售部")]
+    [InlineData(12, 10, "分部-技术部", "分部-技术部")]
+    public void StripOnlyConfiguredDirectChildPrefixes(int id, int? parent, string name, string expected)
+    {
+        var policy = new SyncPolicy(24, []) { OrganizationRootId = 10, DepartmentPrefixes = new() { [10] = "分部-", [11] = "分部-" } };
+        Assert.Equal(expected, policy.LocalName(new FxDepartment(id, name, parent, 0)));
+    }
+
     [Fact]
     public void StoppedAccountCannotBeProvisioned() => Assert.Throws<SyncGuardException>(() =>
         OrganizationPlan.Draft("tenant", Member with { Stopped = true }, Guid.NewGuid()));

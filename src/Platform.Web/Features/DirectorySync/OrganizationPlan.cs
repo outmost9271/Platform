@@ -58,9 +58,11 @@ internal sealed class OrganizationPlan(AppDbContext db, UserManager<UserInfo> us
         return [.. _entries.Values];
     }
 
-    private void PlanGroup(FxDepartment dept, Dictionary<Guid, Department> groups)
+    private void PlanGroup(FxDepartment original, Dictionary<Guid, Department> groups)
     {
-        var (entry, link) = Track(Group, Key(dept.Id), dept.Name, dept);
+        var dept = original with { Name = policy.LocalName(original) };
+        var (entry, link) = Track(Group, Key(dept.Id), dept.Name, original);
+        if (dept.Name != original.Name) entry.Reason = $"源部门：{original.Name}；本地按配置去除前缀。";
         if (!ValidText(dept.Name, Limits.MaxDepartmentNameLength)) { Conflict(entry, "部门名称缺失或超长"); return; }
         var parent = dept.ParentId.HasValue ? _groups.GetValueOrDefault(dept.ParentId.Value) : groups[Department.HeadquartersId];
         if (parent == null) { Conflict(entry, "上级部门未成功映射"); return; }
@@ -165,7 +167,7 @@ internal sealed class OrganizationPlan(AppDbContext db, UserManager<UserInfo> us
         if (sourceId == null || !_staff.TryGetValue(sourceId, out var leader) || leader.PrimaryDepartmentId != dept.Id)
         {
             e.Issue = true;
-            e.Reason = "负责人不在该部门已核实的在职名单内，未跨范围创建或指派";
+            e.Reason += "负责人不在该部门已核实的在职名单内，未跨范围创建或指派";
             return;
         }
         if (e.Action != "created") return; // Leader changes after initial creation belong to local admins.
