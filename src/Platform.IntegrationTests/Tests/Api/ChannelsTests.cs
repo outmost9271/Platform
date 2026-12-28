@@ -159,13 +159,28 @@ public sealed partial class ChannelsTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
+    public async Task AdditionalChannelTypesPersistAndFilterIndependently()
+    {
+        using var client = await Admin();
+        var prefix = Guid.NewGuid().ToString("N");
+        foreach (var type in new[] { "Unspecified", "NoValue", "Other" })
+        {
+            var created = await Create(client, new ChannelInput(prefix + type, type));
+            Assert.Equal(type, created.ChannelType);
+            var filtered = await List(client, $"?search={prefix}&channelType={type}");
+            Assert.Equal(created, Assert.Single(filtered.Items));
+        }
+    }
+
+    [Fact]
     public async Task ValidatesRequiredFieldsExactTypesAndLengthLimitsBeforeWriting()
     {
         using var client = await Admin();
         var prefix = Guid.NewGuid().ToString("N");
         var text = new string('字', 2000);
-        var input = new ChannelInput(prefix.PadRight(200, '名'), "Standard", text[..200], text[..1000], text, text, text);
+        var input = new ChannelInput(prefix.PadRight(200, '名'), "Standard", text, text[..1000], text, text, text);
         var channel = await Create(client, input);
+        Assert.Equal(text, channel.Scale);
         var url = $"{Url}/{channel.Id}";
         object[] invalid = [
             new { channelType = "Core" }, new { fullName = prefix }, new { fullName = prefix, channelType = 1 },

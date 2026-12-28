@@ -53,7 +53,7 @@
   "total": "共 {{count}} 位联系人",
   "name_error": "请输入不超过 100 个字符的联系人姓名。",
   "phone_error": "请输入有效的电话号码，最多 40 个字符。",
-  "phone_count_error": "请填写 1 至 {{max}} 个电话。",
+  "phone_count_error": "最多填写 {{max}} 个电话。",
   "follow_up": {
     "add": "新增跟进",
     "date": "跟进日期",

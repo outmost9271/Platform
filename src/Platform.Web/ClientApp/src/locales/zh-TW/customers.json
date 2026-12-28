@@ -105,6 +105,7 @@
     "revoked": "吊銷",
     "revoked_not_cancelled": "吊銷，未註銷",
     "abnormal": "經營異常",
-    "other_abnormal": "其他異常"
+    "other_abnormal": "其他異常",
+    "unverified": "未核實"
   }
 }

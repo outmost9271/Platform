@@ -108,6 +108,7 @@
     "revoked": "吊销",
     "revoked_not_cancelled": "吊销，未注销",
     "abnormal": "经营异常",
-    "other_abnormal": "其他异常"
+    "other_abnormal": "其他异常",
+    "unverified": "未核实"
   }
 }

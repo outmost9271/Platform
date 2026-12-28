@@ -11,7 +11,8 @@ public sealed class Customer
     public const int MaxIndustryLength = 200;
     public const int MaxAddressLength = 500;
     public const int MaxNotesLength = 2000;
-    public static readonly string[] RegistrationStatuses = ["normal", "cancelled", "revoked", "revoked_not_cancelled", "abnormal", "other_abnormal"];
+    public static readonly string[] RegistrationStatuses =
+        ["normal", "cancelled", "revoked", "revoked_not_cancelled", "abnormal", "other_abnormal", "unverified"];
     public Guid Id { get; set; } = Guid.NewGuid();
     [MaxLength(MaxNameLength)] public string FullName { get; set; } = string.Empty;
     [MaxLength(MaxCreditCodeLength)] public string? CreditCode { get; set; }

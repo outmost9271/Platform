@@ -117,7 +117,7 @@ export function usePartnerEditor({ kind, items, token, onSaved, onMissing, onDen
             />
           </Grid.Col>
         </Grid>
-        <TextInput label={t('scale')} maxLength={200} {...form.getInputProps('scale')} />
+        <Textarea label={t('scale')} maxLength={2000} autosize minRows={2} maxRows={6} {...form.getInputProps('scale')} />
         <Textarea label={t('mainVendors')} maxLength={1000} autosize minRows={2} maxRows={5} {...form.getInputProps('mainVendors')} />
         {cooperationFields.map((field) => (
           <Textarea key={field} label={t(field)} maxLength={2000} autosize minRows={2} maxRows={6} {...form.getInputProps(field)} />

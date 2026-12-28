@@ -196,14 +196,15 @@ public sealed class SuppliersTests(WebApplicationTestFactory factory)
         Assert.Equal(HttpStatusCode.NotFound, deleteOther.StatusCode);
         var item = $"{url}/{contact.Id}";
         using var invalid = await client.PutAsJsonAsync(item, input with { emails = new[] { "a@b.c", " A@B.C " } }, Token);
-        using var noPhone = await client.PostAsJsonAsync(url, input with { phones = Array.Empty<string>() }, Token);
+        using var blankPhone = await client.PostAsJsonAsync(url, input with { phones = [" "] }, Token);
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, noPhone.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, blankPhone.StatusCode);
         Assert.Equivalent(contact, Assert.Single((await client.GetFromJsonAsync<SupplierContactsModel>(url, Token))!.Items), strict: true);
-        using var edit = await client.PutAsJsonAsync(item, new CustomerContactInput("李工", ["027-88888888"]), Token);
+        using var edit = await client.PutAsJsonAsync(item, new CustomerContactInput("李工", []), Token);
         Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
         var updated = (await edit.Content.ReadFromJsonAsync<SupplierContactModel>(Token))!;
         Assert.Equal("李工", updated.Name);
+        Assert.Empty(updated.Phones);
         Assert.Empty(updated.Emails);
         Assert.Null(updated.Gender);
         Assert.Null(updated.IsEmployed);
@@ -270,7 +271,8 @@ public sealed class SuppliersTests(WebApplicationTestFactory factory)
         }
         await Reject(new Supplier { FullName = " \t" }, "CK_Suppliers_FullName");
         await Reject(new Supplier { FullName = supplier.FullName }, "IX_Suppliers_FullName");
-        await Reject(new SupplierContact { SupplierId = supplier.Id, Name = "无电话" }, "CK_SupplierContacts_Phones");
+        await Reject(new SupplierContact { SupplierId = supplier.Id, Name = "电话过多",
+            Phones = Enumerable.Range(0, 11).Select(i => $"138001380{i:00}").ToArray() }, "CK_SupplierContacts_Phones");
         await Reject(new SupplierContact { SupplierId = Guid.NewGuid(), Name = "无归属", Phones = ["020-88888888"] },
             "FK_SupplierContacts_Suppliers_SupplierId");
     }

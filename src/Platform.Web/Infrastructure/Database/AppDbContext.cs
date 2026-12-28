@@ -286,7 +286,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             {
                 table.HasCheckConstraint("CK_Customers_FullName", "length(btrim(\"FullName\")) > 0");
                 table.HasCheckConstraint("CK_Customers_RegistrationStatus",
-                    "\"RegistrationStatus\" IN ('normal', 'cancelled', 'revoked', 'revoked_not_cancelled', 'abnormal', 'other_abnormal')");
+                    "\"RegistrationStatus\" IN ('normal', 'cancelled', 'revoked', 'revoked_not_cancelled', 'abnormal', 'other_abnormal', 'unverified')");
             });
         });
 

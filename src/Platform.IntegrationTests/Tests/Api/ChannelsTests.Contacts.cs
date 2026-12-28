@@ -74,7 +74,7 @@ public sealed partial class ChannelsTests
         Assert.Equal("支持\n试用", created.Attitude);
         Assert.Equivalent(created, Assert.Single((await Contacts(client, channel.Id)).Items), strict: true);
 
-        var replacement = new { name = "新姓名", phones = new[] { "13900139000" } };
+        var replacement = new { name = "新姓名", phones = Array.Empty<string>() };
         using var edited = await client.PutAsJsonAsync($"{url}/{created.Id}", replacement, Token);
         Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
         var updated = (await edited.Content.ReadFromJsonAsync<ChannelContactModel>(Token))!;
@@ -101,7 +101,8 @@ public sealed partial class ChannelsTests
         var input = new CustomerContactInput("不应写入", ["13900139000"]);
         foreach (var invalid in new[]
         {
-            input with { Name = "  " }, input with { Phones = [] }, input with { Phones = ["invalid"] },
+            input with { Name = "  " }, input with { Phones = null! }, input with { Phones = ["invalid"] },
+            input with { Phones = ["13800138000", " "] },
             input with { Phones = ["13800138000", " 13800138000 "] }, input with { Gender = "Female" },
             input with { Emails = ["a@b"] }, input with { Emails = ["A@b.c", " a@B.C "] },
             input with { Emails = Enumerable.Range(0, 11).Select(i => $"u{i}@example.org").ToArray() },
@@ -214,7 +215,8 @@ public sealed partial class ChannelsTests
             db.Entry(invalid).State = EntityState.Detached;
         }
         await Reject(new() { ChannelId = channelId, Name = " ", Phones = ["13800138000"] }, "CK_ChannelContacts_Name");
-        await Reject(new() { ChannelId = channelId, Name = "无电话" }, "CK_ChannelContacts_Phones");
+        await Reject(new() { ChannelId = channelId, Name = "电话过多",
+            Phones = Enumerable.Range(0, 11).Select(i => $"138001380{i:00}").ToArray() }, "CK_ChannelContacts_Phones");
         await Reject(new() { ChannelId = channelId, Name = "性别", Phones = ["13800138000"], Gender = "other" }, "CK_ChannelContacts_Gender");
         await Reject(new() { ChannelId = channelId, Name = "邮箱", Phones = ["13800138000"], Emails = [""] }, "CK_ChannelContacts_Emails");
         await Reject(new() { ChannelId = Guid.NewGuid(), Name = "孤立", Phones = ["13800138000"] }, "FK_ChannelContacts_Channels_ChannelId");

@@ -19,6 +19,7 @@ import styles from '../CustomerWorkspace.module.css'
 import type { ContactInput, ContactRecord } from './contracts'
 
 function ContactValues({ values, phone = false }: { values: string[]; phone?: boolean }) {
+  if (!values.length) return '—'
   return (
     <span className={styles.values}>
       {values.map((value) => (
@@ -150,7 +151,7 @@ export function ContactRecords<T extends ContactRecord>({
                     <RecordButton
                       className={styles.contacts}
                       aria-label={contact.name}
-                      aria-description={[contact.position, contact.phones[0]].filter(Boolean).join(' · ')}
+                      aria-description={[contact.position, contact.phones[0] ?? contact.emails[0]].filter(Boolean).join(' · ')}
                       data-autofocus={(returnToRow && contact.id === returnId) || undefined}
                       onClick={() => { setEditing(null); setReturnId(contact.id); select(contact.id) }}
                     >
@@ -173,8 +174,11 @@ export function ContactRecords<T extends ContactRecord>({
                         )}
                       </span>
                       <span className={styles.methods}>
-                        <Icon path={mdiPhoneOutline} size={0.7} aria-hidden />
-                        <ContactValues values={contact.phones} phone />
+                        {!contact.phones.length && !contact.emails.length && <span className={styles.missing}>—</span>}
+                        {!!contact.phones.length && <>
+                          <Icon path={mdiPhoneOutline} size={0.7} aria-hidden />
+                          <ContactValues values={contact.phones} phone />
+                        </>}
                         {!!contact.emails.length && <>
                           <Icon path={mdiEmailOutline} size={0.7} aria-hidden />
                           <ContactValues values={contact.emails} />
@@ -217,7 +221,7 @@ export function ContactRecords<T extends ContactRecord>({
                 : t(selected.isEmployed ? 'customerModules.yes' : 'customerModules.no'),
             },
             { label: t('customerModules.phone'), value: <ContactValues values={selected.phones} phone /> },
-            { label: t('customerModules.email'), value: selected.emails.length ? <ContactValues values={selected.emails} /> : '—' },
+            { label: t('customerModules.email'), value: <ContactValues values={selected.emails} /> },
             { label: t('customerModules.attitude'), value: <span className={styles.notes}>{selected.attitude || '—'}</span> },
             { label: t('customerModules.notes'), value: <span className={styles.notes}>{selected.notes || '—'}</span> },
           ]}

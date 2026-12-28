@@ -53,19 +53,23 @@ internal static partial class Workbench
         void Add(string name, string alias, string domain, string phone, Channel[] partners, string[] topics,
             params (string Name, string Position, string Gender, string Notes)[] cards)
         {
-            var customer = new Customer { FullName = name, ShortName = alias, RegistrationStatus = "normal", CreatedAt = At(YearStart, 8, 45) };
+            var index = result.Count;
+            var customer = new Customer {
+                FullName = name, ShortName = alias, RegistrationStatus = index == 0 ? "unverified" : "normal", CreatedAt = At(YearStart, 8, 45)
+            };
             db.Add(customer);
             foreach (var partner in partners)
                 db.CustomerChannels.Add(new CustomerChannel { CustomerId = customer.Id, ChannelId = partner.Id });
-            var index = result.Count;
             var contacts = new CustomerContact[cards.Length];
             for (var i = 0; i < cards.Length; i++)
             {
                 var card = cards[i];
                 var date = i < 2 ? YearStart : YearStart.AddDays((today.DayOfYear - 1) * (i - 1) / (cards.Length - 1));
                 contacts[i] = new CustomerContact { CustomerId = customer.Id, CreatedAt = At(date, 8, 48 + i) };
-                AddContact(db, contacts[i], new(card.Name, i == 0 ? [$"{phone}#201", $"{phone}#801"] : [$"{phone}#{201 + i}"],
-                    card.Name[..1] + (i == 1 ? "经理" : "工"), card.Position, card.Notes)
+                string[] phones = i switch {
+                    0 => [$"{phone}#201", $"{phone}#801"], 3 => [], _ => [$"{phone}#{201 + i}"]
+                };
+                AddContact(db, contacts[i], new(card.Name, phones, card.Name[..1] + (i == 1 ? "经理" : "工"), card.Position, card.Notes)
                 {
                     Gender = card.Gender, IsEmployed = i < 3 ? true : index % 2 == 0 ? null : false,
                     Emails = i switch {
@@ -184,8 +188,8 @@ internal static partial class Workbench
             {
                 var card = team[i];
                 var contact = new ChannelContact { ChannelId = channel.Id, CreatedAt = At(YearStart, 8, 51 + i) };
-                AddContact(db, contact, new(card.Name, i == 0 ? [phone, $"{phone}#601"] : [$"{phone}#{601 + i}"],
-                    card.Name[..1] + (i == 0 ? "经理" : "工"), card.Position, card.Notes)
+                string[] phones = i switch { 0 => [phone, $"{phone}#601"], 1 => [$"{phone}#602"], _ => [] };
+                AddContact(db, contact, new(card.Name, phones, card.Name[..1] + (i == 0 ? "经理" : "工"), card.Position, card.Notes)
                 {
                     Gender = i switch { 0 => "female", 1 => "male", _ => null }, IsEmployed = true,
                     Emails = i == 0 ? [$"{card.Email}@{domain}.invalid", $"partners@{domain}.invalid"] : [$"{card.Email}@{domain}.invalid"],
@@ -201,13 +205,13 @@ internal static partial class Workbench
             Add(new("武汉泓塔通信工程有限公司", "HighValue", "鄂中六个施工班组，另有两名无线工程师", "锐捷网络、信锐、普联",
                 "需要低温仓库无线覆盖设计支持。", "配合高位布点及漫游优化。", "希望按巷道出具覆盖报告。"), "低温库",
                 "hongta", "027-04938251", "杜芸", "秦向东", "董然"),
-            Add(new("广州云杏医疗信息技术有限公司", "Core", "华南检验机构驻场服务商，技术人员六十余人", "迈普通信、华为、爱数",
+            Add(new("广州云杏医疗信息技术有限公司", "Unspecified", "华南检验机构驻场服务商，技术人员六十余人", "迈普通信、华为、爱数",
                 "检验平台需要配套备份与容灾服务。", "制定分级恢复顺序与演练计划。", "同意由双方技术负责人签署恢复记录。"), "检验平台",
                 "yunxing", "020-05376921", "魏敏仪", "庄永宁", "康晗"),
             Add(new("南京格嵩图文科技有限公司", "Standard", "设计行业软件代理，售后八人", "联想、群晖、佳能",
                 "补足大文件跨城协同经验。", "联动文件缓存和归档。", "愿意转介技术咨询，暂不备货。"), "出图室",
                 "gesong", "025-06173280", "赵心怡", "范思远", "卫杰"),
-            Add(new("杭州森序数据技术有限公司", "HighValue", "研发云服务团队约三十人，杭州和苏州设点", "浪潮信息、海光、忆联",
+            Add(new("杭州森序数据技术有限公司", "Other", "研发云服务团队约三十人，杭州和苏州设点", "浪潮信息、海光、忆联",
                 "需要共享存储选型支持。", "将编译节点交付与高速存储联调合并排期。", "赞成使用实际构建耗时验收。"), "构建集群",
                 "senxu", "0571-05873163", "裴晓彤", "程凯", "俞和")
         ];
