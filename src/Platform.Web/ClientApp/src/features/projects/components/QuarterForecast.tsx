@@ -1,4 +1,4 @@
-import { Badge, Group, Table, Text } from '@mantine/core'
+import { Badge, Group, Progress, Table, Text } from '@mantine/core'
 import { mdiBriefcaseOutline, mdiChartLine, mdiPlusCircleOutline } from '@mdi/js'
 import { planAttainment } from '@Features/marketing/public/attainment'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
@@ -24,31 +24,43 @@ function SalesProgress({ quarter }: { quarter: ForecastQuarter }) {
   const label = text('销售进展及预测', 'Sales progress & forecast')
   const target = (goal: number | null) => <span>{text('目标', 'Target')} <Money value={goal} />{goal !== null && text(' 万', ' ×10k')}</span>
   const rows = [
-    { label: text('当前完成', 'Closed won'), metric: completed, goal: performanceGoal,
+    { key: 'completed', label: text('当前完成', 'Closed won'), metric: completed, goal: performanceGoal, primary: true,
       hint: text('本季度赢单的生效报价总额', 'Effective quotes for deals won this quarter') },
-    { label: text('预测完成', 'Forecast'), metric: predicted, goal: performanceGoal,
+    { key: 'predicted', label: text('预测完成', 'Forecast'), metric: predicted, goal: performanceGoal, primary: true,
       hint: text('当前完成 + 本季度必签 + 本季度低风险冲刺', 'Closed won + committed + low-risk stretch this quarter') },
-    { label: text('重点保障', 'Priority'), metric: important,
+    { key: 'important', label: text('重点保障', 'Priority'), metric: important, primary: false,
       hint: text('预签在本季度、标记为重要的进行中项目', 'Important open projects expected to sign this quarter') },
-    { label: text('预测毛利完成', 'Forecast gross profit'), metric: grossProfit, goal: grossProfitGoal, coverage: predicted.count,
+    { key: 'grossProfit', label: text('预测毛利完成', 'Forecast gross profit'), metric: grossProfit, goal: grossProfitGoal,
+      coverage: predicted.count, primary: false,
       hint: text('预测完成中有生效报价的项目：含税报价减采购成本。数量为有生效报价的项目数 / 预测项目数。',
         'Effective quotes less costs. Counts show quoted projects / all forecast projects.') },
   ]
   return <section aria-label={label}>
-    <Group gap="xs" justify="space-between">
+    <Group gap="xs" justify="space-between" wrap="nowrap" className={css.sectionHeader}>
       <MetricLabel icon={mdiChartLine}>{label}</MetricLabel>
-      <Text size="sm" c="dimmed">{quarterName(quarter)} · {target(performanceGoal)}</Text>
+      <Text size="xs" c="dimmed" className={css.quarterMeta}>{quarterName(quarter)} · {target(performanceGoal)}</Text>
     </Group>
     <dl className={css.progress}>
-      {rows.map(({ label, metric, goal, hint, coverage }) => <div key={label} title={hint}>
-        <dt>{label}{coverage !== undefined && target(grossProfitGoal)}</dt>
-        <dd>
-          <strong data-negative={metric.amount < 0}><Money value={metric.amount} /></strong>
-          <span>{text('万', '×10k')}</span>
-          <span className={css.rate}>{goal !== undefined && planAttainment(metric.amount, goal)}</span>
-          <span>{metric.count}{coverage !== undefined && ` / ${coverage}`}{text(' 个', ' deals')}</span>
-        </dd>
-      </div>)}
+      {rows.map(({ key, label, metric, goal, hint, coverage, primary }) => {
+        const rate = goal !== undefined ? planAttainment(metric.amount, goal) : null
+        const ratio = goal != null && goal > 0 ? metric.amount / goal : null
+        const tone = ratio === null ? undefined : ratio < 0 ? 'negative' : ratio >= 1 ? 'achieved' : 'active'
+        return <div key={key} title={hint} data-primary={primary || undefined}>
+          <dt>{label}{coverage !== undefined && target(grossProfitGoal)}</dt>
+          <dd>
+            <span className={css.amountGroup}>
+              <strong data-negative={metric.amount < 0 || undefined}><Money value={metric.amount} /></strong>
+              <span className={css.unit}>{text('万', '×10k')}</span>
+            </span>
+            <span className={css.rate} data-tone={tone}>{rate}</span>
+            <span className={css.deals}>{metric.count}{coverage !== undefined && ` / ${coverage}`}{text(' 个', ' deals')}</span>
+          </dd>
+          {ratio !== null && <dd className={css.meter} aria-hidden="true">
+            <Progress size={3} w="100%" bg="var(--app-hairline)" value={Math.max(0, Math.min(100, ratio * 100))}
+              color={tone === 'achieved' ? 'var(--dot-committed)' : 'var(--app-measure)'} />
+          </dd>}
+        </div>
+      })}
     </dl>
   </section>
 }
@@ -70,9 +82,9 @@ function Pipeline({ current, next }: Pick<ProjectForecast, 'current' | 'next'>) 
     <Money value={gap} signed />
   </Table.Td>
   return <section>
-    <Group gap="xs" justify="space-between">
+    <Group gap="xs" justify="space-between" wrap="nowrap" className={css.sectionHeader}>
       <MetricLabel icon={mdiBriefcaseOutline}>{label}{text('（万元 / 个）', ' (10k CNY / deals)')}</MetricLabel>
-      <Text size="sm" c="dimmed">{quarterName(current)} → {quarterName(next)}</Text>
+      <Text size="xs" c="dimmed" className={css.quarterMeta}>{quarterName(current)} → {quarterName(next)}</Text>
     </Group>
     <BusinessTable variant="metrics" className={css.pipeline} aria-label={text('季度商机保有量', 'Quarterly pipeline')}
       title={text('按预签时间统计各季度进行中的项目', 'Open projects by expected signing quarter')}
@@ -84,11 +96,15 @@ function Pipeline({ current, next }: Pick<ProjectForecast, 'current' | 'next'>) 
       </Table.Tr></Table.Thead>
       <Table.Tbody>
         {rows.map(([key, name]) => <Table.Tr key={key} data-total={key === 'pipeline' || undefined}>
-          <Table.Th scope="row">{name}</Table.Th>{cell(current[key])}{cell(next[key])}
+          <Table.Th scope="row">
+            {key !== 'pipeline' && <i className={css.dot} data-kind={key} aria-hidden="true" />}
+            {name}
+          </Table.Th>
+          {cell(current[key])}{cell(next[key])}
         </Table.Tr>)}
-        <Table.Tr data-total title={text('（季度目标 − 当前完成）÷ 10% − 商机保有量，正数为缺口，负数为富余。',
+        <Table.Tr data-total data-gap-row title={text('（季度目标 − 当前完成）÷ 10% − 商机保有量，正数为缺口，负数为富余。',
           '(Target − closed won) ÷ 10% − pipeline. Positive is a shortfall; negative is a surplus.')}>
-          <Table.Th scope="row">{text('保有量缺口', 'Gap')} <Badge size="sm" aria-label={text('转化率 10%', 'Conversion 10%')}>10%</Badge></Table.Th>
+          <Table.Th scope="row">{text('保有量缺口', 'Gap')} <Badge size="xs" variant="default" className={css.rateBadge} aria-label={text('转化率 10%', 'Conversion 10%')}>10%</Badge></Table.Th>
           {gapCell(current)}{gapCell(next)}
         </Table.Tr>
       </Table.Tbody>
@@ -100,17 +116,22 @@ function NewOpportunities({ data }: { data: ProjectForecast }) {
   const text = useBilingualText()
   const label = text('本季度商机新增管理', 'New opportunities')
   const items = [
-    [text('本周商机新增', 'New this week'), data.weekNew],
-    [text('本月商机新增', 'New this month'), data.monthNew],
-    [text('本季度即创即签', 'Created & won this quarter'), data.createdAndWon],
-    [text('下季度预计签约', 'Expected next quarter'), data.nextSigning],
+    { key: 'weekNew', name: text('本周商机新增', 'New this week'), metric: data.weekNew, accent: false },
+    { key: 'monthNew', name: text('本月商机新增', 'New this month'), metric: data.monthNew, accent: false },
+    { key: 'createdAndWon', name: text('本季度即创即签', 'Created & won this quarter'), metric: data.createdAndWon, accent: true },
+    { key: 'nextSigning', name: text('下季度预计签约', 'Expected next quarter'), metric: data.nextSigning, accent: false },
   ] as const
   return <section aria-label={label}>
-    <MetricLabel icon={mdiPlusCircleOutline}>{label}</MetricLabel>
+    <Group gap="xs" justify="space-between" wrap="nowrap" className={css.sectionHeader}>
+      <MetricLabel icon={mdiPlusCircleOutline}>{label}</MetricLabel>
+    </Group>
     <dl className={css.additions}>
-      {items.map(([name, { amount, count }]) => <div key={name}>
+      {items.map(({ key, name, metric: { amount, count }, accent }) => <div key={key} data-accent={accent || undefined}>
         <dt>{name}</dt>
-        <dd><strong><Money value={amount} /></strong> {text('万', '×10k')} · {text(`${count} 个`, `${count} deals`)}</dd>
+        <dd>
+          <span className={css.addAmount}><strong><Money value={amount} /></strong> {text('万', '×10k')}</span>
+          <span className={css.addCount}> · {text(`${count} 个`, `${count} deals`)}</span>
+        </dd>
       </div>)}
     </dl>
   </section>

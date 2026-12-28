@@ -149,7 +149,7 @@ export function PortfolioToolbar(props: Props) {
   const highRisk = filters.projectStatus.length === 1 && filters.projectStatus[0] === 'highRisk'
   return <Stack gap="xs">
     <WorkspaceToolbar actions={<>
-      <Button h="var(--app-toolbar-field-size)" px="sm" variant="light" onClick={props.switchView}
+      <Button h="var(--app-toolbar-field-size)" px="sm" variant="default" onClick={props.switchView}
         leftSection={<Icon path={props.grouped ? mdiFormatListBulleted : mdiViewColumnOutline} size={0.85} aria-hidden />}>
         {props.grouped ? text('项目列表', 'Project list') : text('分组看板', 'Grouped board')}
       </Button>
@@ -169,7 +169,8 @@ export function PortfolioToolbar(props: Props) {
         onClick={() => apply({ ...filters, dateField: 'expectedSigningDate', ...(thisMonth ? { from: '', to: '' } : month) })}>
         {text('本月预签', 'Signing this month')}
       </Button>
-      <Button h="var(--app-toolbar-field-size)" px="sm" variant={highRisk ? 'light' : 'default'} aria-pressed={highRisk}
+      <Button h="var(--app-toolbar-field-size)" px="sm" variant={highRisk ? 'light' : 'default'} color={highRisk ? 'red' : undefined}
+        aria-pressed={highRisk}
         onClick={() => apply({ ...filters, projectStatus: highRisk ? [] : ['highRisk'] })}>{text('高风险', 'High risk')}</Button>
       {refresh}
       {filtered && <Button variant="subtle" px="xs" h="var(--app-toolbar-field-size)" onClick={reset}>{text('清空筛选', 'Clear filters')}</Button>}
