@@ -8,6 +8,7 @@ export const registrationStatuses = [
   'revoked_not_cancelled',
   'abnormal',
   'other_abnormal',
+  'unverified',
 ] as const
 export type RegistrationStatus = (typeof registrationStatuses)[number]
 export interface CustomerBase {

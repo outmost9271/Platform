@@ -108,6 +108,7 @@
     "revoked": "Revoked",
     "revoked_not_cancelled": "Revoked, not deregistered",
     "abnormal": "Abnormal operations",
-    "other_abnormal": "Other abnormal status"
+    "other_abnormal": "Other abnormal status",
+    "unverified": "Unverified"
   }
 }

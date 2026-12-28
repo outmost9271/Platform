@@ -53,14 +53,17 @@ export function ContactFields({ form }: { form: UseFormReturnType<ContactInput> 
         removeLabel={t('customerModules.remove_phone')}
         count={phones.length}
         maxItems={maxPhones}
-        canRemove={phones.length > 1}
+        canRemove={phones.length > 1 || Boolean(phones[0])}
         error={form.errors.phones}
         inputProps={(index) => {
           const label = t('customerModules.phone_number', { number: index + 1 })
-          return { type: 'tel', required: true, label, 'aria-label': label, maxLength: 40, ...form.getInputProps(`phones.${index}`) }
+          return {
+            type: 'tel', required: phones.length > 1, label, 'aria-label': label,
+            maxLength: 40, ...form.getInputProps(`phones.${index}`),
+          }
         }}
         onAdd={() => form.insertListItem('phones', '')}
-        onRemove={(index) => form.removeListItem('phones', index)}
+        onRemove={(index) => phones.length === 1 ? form.setFieldValue('phones', ['']) : form.removeListItem('phones', index)}
       />
       <RepeatedTextInputs
         label={t('customerModules.email')}

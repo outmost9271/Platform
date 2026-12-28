@@ -5,11 +5,12 @@ namespace Platform.Web.Features.Channels.Models;
 public sealed class Channel
 {
     public const int MaxNameLength = 200;
-    public const int MaxScaleLength = 200;
+    public const int MaxScaleLength = 2000;
     public const int MaxVendorsLength = 1000;
     public const int MaxCooperationLength = 2000;
 
-    public static bool IsValidType(string? type) => type is "Core" or "HighValue" or "Standard";
+    public static bool IsValidType(string? type) =>
+        type is "Core" or "HighValue" or "Standard" or "Unspecified" or "NoValue" or "Other";
 
     public Guid Id { get; set; } = Guid.NewGuid();
     [MaxLength(MaxNameLength)] public string FullName { get; set; } = string.Empty;

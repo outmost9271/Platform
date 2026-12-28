@@ -7,7 +7,8 @@ public sealed class Customer
 {
     public const int MaxNameLength = 200;
     public const int MaxShortNameLength = 100;
-    public static readonly string[] RegistrationStatuses = ["normal", "cancelled", "revoked", "revoked_not_cancelled", "abnormal", "other_abnormal"];
+    public static readonly string[] RegistrationStatuses =
+        ["normal", "cancelled", "revoked", "revoked_not_cancelled", "abnormal", "other_abnormal", "unverified"];
     public Guid Id { get; set; } = Guid.NewGuid();
     [MaxLength(MaxNameLength)] public string FullName { get; set; } = string.Empty;
     public CustomerAlias? Alias { get; set; }

@@ -343,7 +343,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(dialog).not.toBeVisible()
     await addContact.click()
     await dialog.getByLabel('联系人姓名').fill('张三')
-    await expect(dialog.getByLabel('电话 1', { exact: true })).toHaveAttribute('required', '')
+    await expect(dialog.getByLabel('电话 1', { exact: true })).not.toHaveAttribute('required', '')
     await expect(dialog.getByRole('button', { name: '移除电话', exact: true })).toBeDisabled()
     await expect(dialog.getByRole('checkbox')).toHaveCount(0)
     await expect(dialog.getByLabel('邮箱 1', { exact: true })).not.toHaveAttribute('required', '')
@@ -793,7 +793,6 @@ test('contact-email', { tag: '@联系人选填资料可新增和清空，邮箱�
   const add = dialog.getByRole('button', { name: '添加邮箱' })
   const remove = dialog.getByRole('button', { name: '移除邮箱' })
   await dialog.getByLabel('联系人姓名').fill('陈佳')
-  await dialog.getByLabel('电话 1', { exact: true }).fill('13900139000')
   await dialog.getByLabel('性别').click()
   await page.getByRole('option', { name: '女', exact: true }).click()
   await dialog.getByLabel('是否在职').click()
@@ -815,10 +814,16 @@ test('contact-email', { tag: '@联系人选填资料可新增和清空，邮箱�
   await save.click()
   await expect(dialog).toHaveCount(0)
   expect(mock.contacts[0]).toMatchObject({
-    gender: 'female', isEmployed: false, emails: ['Chen@example.com', 'chen+work@example.com'], attitude: '认可方案',
+    gender: 'female', isEmployed: false, phones: [], emails: ['Chen@example.com', 'chen+work@example.com'], attitude: '认可方案',
   })
   await page.reload()
+  await expect(page.getByRole('button', { name: '陈佳', exact: true })).toHaveAccessibleDescription('Chen@example.com')
   await editContact(page, '陈佳')
+  const phone = dialog.getByLabel('电话 1', { exact: true })
+  await expect(phone).toHaveValue('')
+  await phone.fill('13900139000')
+  await dialog.getByRole('button', { name: '移除电话' }).click()
+  await expect(phone).toHaveValue('')
   await expect(dialog.getByRole('combobox', { name: '是否在职' })).toHaveValue('否')
   await expect(dialog.getByRole('combobox', { name: '性别' })).toHaveValue('女')
   await expect(email(2)).toHaveValue('chen+work@example.com')
@@ -831,7 +836,9 @@ test('contact-email', { tag: '@联系人选填资料可新增和清空，邮箱�
   await expect(email(1)).toHaveValue('')
   await save.click()
   await expect(dialog).toHaveCount(0)
-  expect(mock.contacts[0]).toMatchObject({ gender: null, isEmployed: null, emails: [], attitude: '' })
+  expect(mock.contacts[0]).toMatchObject({ gender: null, isEmployed: null, phones: [], emails: [], attitude: '' })
+  const record = page.getByRole('dialog', { name: '陈佳', exact: true })
+  await expect(record.locator('dl > div').filter({ hasText: '电话' }).locator('dd')).toHaveText('—')
 })
 
 test('contact-phones', { tag: '@十个电话逐项标错，聚焦首错，增删行和修改原号码后更新重复提示' }, async ({ page }) => {

@@ -26,7 +26,7 @@ public sealed record CustomerBaseInput(
 
 public sealed record CustomerContactInput(
     [Required, StringLength(100)] string Name,
-    [Required, MinLength(1), MaxLength(10)] string[] Phones,
+    [Required, MaxLength(10)] string[] Phones,
     [StringLength(100)] string? Salutation = null,
     [StringLength(100)] string? Position = null,
     [StringLength(1000)] string? Notes = null) : IValidatableObject
@@ -51,7 +51,7 @@ public sealed record CustomerContactInput(
         if (Phones is null) yield break;
         if (Phones.Any(phone => string.IsNullOrWhiteSpace(phone) || !phone.Any(char.IsDigit) ||
             !Regex.IsMatch(phone.Trim(), @"^\+?[0-9()][0-9 ()xX#.\-]{2,39}$")))
-            yield return new ValidationResult("Enter at least one valid phone number; each entry must be valid.", [nameof(Phones)]);
+            yield return new ValidationResult("Enter a valid phone number for each entry.", [nameof(Phones)]);
         if (Phones.Select(phone => phone?.Trim()).Distinct().Count() != Phones.Length)
             yield return new ValidationResult("Phone numbers must not be duplicated.", [nameof(Phones)]);
 

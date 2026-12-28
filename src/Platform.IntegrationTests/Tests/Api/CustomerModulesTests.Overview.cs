@@ -118,7 +118,11 @@ public sealed partial class CustomerModulesTests
         var otherContact = Contact(other, start, true);
         db.CustomerContacts.AddRange(firstContact, lastContact, Contact(customer, start.AddMicroseconds(-1), true),
             Contact(customer, until, false), otherContact);
-        db.CustomerContacts.AddRange(Enumerable.Range(1, 30).Select(i => Contact(customer, start.AddMinutes(i), null)));
+        var emailOnly = Contact(customer, start.AddMinutes(1), null);
+        emailOnly.Phones = [];
+        emailOnly.Emails = ["contact@example.org"];
+        db.CustomerContacts.Add(emailOnly);
+        db.CustomerContacts.AddRange(Enumerable.Range(2, 29).Select(i => Contact(customer, start.AddMinutes(i), null)));
 
         var today = BeijingToday;
         SalesProject Project(CustomerContact contact, DateTimeOffset at, int stage, long amount, string result = "open") => new()

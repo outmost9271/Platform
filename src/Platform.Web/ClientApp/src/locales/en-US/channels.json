@@ -10,7 +10,7 @@
   "deleteContactConfirm": "Delete contact “{{name}}”? The channel and other contacts are unaffected.",
   "fullName": "Full channel name",
   "channelType": "Channel type",
-  "types": { "Core": "Core", "HighValue": "High value", "Standard": "Standard" },
+  "types": { "Core": "Core", "HighValue": "High value", "Standard": "Standard", "Unspecified": "Unclassified", "NoValue": "No value", "Other": "Other" },
   "scale": "Channel size",
   "mainVendors": "Key vendors",
   "cooperationNeeds": "Partnership needs",

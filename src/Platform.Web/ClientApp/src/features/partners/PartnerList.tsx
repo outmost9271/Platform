@@ -9,7 +9,7 @@ import { RowAction } from '@Shared/ui/RowAction'
 import { cooperationFields, type Directory, type Partner } from './partners'
 import styles from './PartnerList.module.css'
 
-const colors = { Core: 'teal', HighValue: 'blue', Standard: 'gray' }
+const colors = { Core: 'teal', HighValue: 'blue', Standard: 'gray', Unspecified: 'gray', NoValue: 'orange', Other: 'violet' }
 const columns = {
   channels: ['scale', 'mainVendors'],
   suppliers: ['supplyScope', 'address'],

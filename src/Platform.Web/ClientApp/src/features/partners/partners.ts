@@ -3,7 +3,7 @@ import type { ContactRecord } from '@Features/customers/public/contracts'
 import type { PagedResponse } from '@Shared/api/moduleApi'
 
 export type Directory = 'channels' | 'suppliers'
-export const channelTypes = ['Core', 'HighValue', 'Standard'] as const
+export const channelTypes = ['Core', 'HighValue', 'Standard', 'Unspecified', 'NoValue', 'Other'] as const
 export const cooperationFields = ['cooperationNeeds', 'cooperationOpportunities', 'cooperationRecognition'] as const
 export type ChannelType = (typeof channelTypes)[number]
 export interface Channel {

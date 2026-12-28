@@ -5,6 +5,7 @@ import {
   mdiCancel,
   mdiCheckCircleOutline,
   mdiClockAlertOutline,
+  mdiHelpCircleOutline,
   mdiMinusCircleOutline,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
@@ -19,6 +20,7 @@ export const customerStatusAppearance = {
   revoked_not_cancelled: { color: 'pink', icon: mdiClockAlertOutline },
   abnormal: { color: 'orange', icon: mdiAlertOutline },
   other_abnormal: { color: 'violet', icon: mdiAlertCircleOutline },
+  unverified: { color: 'blue', icon: mdiHelpCircleOutline },
 } satisfies Record<RegistrationStatus, { color: string; icon: string }>
 
 export function CustomerStatus({ status, size }: { status: RegistrationStatus; size?: 'md' | 'lg' }) {
