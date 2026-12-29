@@ -20,6 +20,7 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
     [HttpGet]
     public async Task<IActionResult> Runs(CancellationToken token, [Range(1, 1000000)] int page = 1)
     {
+        var owners = await ProjectOwners(token);
         var query = db.Set<SyncRun>().AsNoTracking();
         var total = await query.CountAsync(token);
         var runs = await query.OrderByDescending(x => x.StartedAt).ThenByDescending(x => x.Id)
@@ -27,6 +28,7 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
         return Ok(new
         {
             configured = Worker.Configured, intervalHours = Worker.IntervalHours, organizationEnabled = Worker.OrganizationEnabled,
+            projectsEnabled = owners.Count == 7, projectOwners = owners.Values.OrderBy(x => x.Name),
             requestToken = antiforgery.GetAndStoreTokens(HttpContext).RequestToken,
             total, pageSize = PageSize,
             items = runs.Select(r => new
@@ -41,17 +43,75 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
     [HttpPost]
     public async Task<IActionResult> Start(StartRequest request, CancellationToken token)
     {
-        if (request.Mode is not ("preview" or "apply") || request.Scope is not ("directory" or "organization")) return BadRequest();
+        if (request.Mode is not ("preview" or "apply") || request.Scope is not ("directory" or "organization" or "projects")) return BadRequest();
         if (!Worker.Configured) return RequestResponse.Result("当前实例未配置纷享只读凭据。", 409);
         if (request.Scope == "organization" && !Worker.OrganizationEnabled)
             return RequestResponse.Result("未配置允许同步的组织范围。", 409);
         var run = new SyncRun
         {
             Mode = request.Mode, Trigger = $"{User.Identity?.Name} · {User.FindFirstValue(ClaimTypes.NameIdentifier)}",
-            Rules = request.Scope == "organization" ? SyncRun.Organization : SyncRun.Directory
+            Rules = request.Scope switch
+            {
+                "organization" => SyncRun.Organization, "projects" => SyncRun.Projects, _ => SyncRun.Directory
+            }
         };
+        if (run.Rules == SyncRun.Projects)
+        {
+            if ((await ProjectOwners(token)).Count != 7)
+                return RequestResponse.Result("需核实七位项目负责人编号和本地账号。", 409);
+            run.OwnerSet = Worker.Projects!.Fingerprint;
+            if (run.Mode == "apply" && !await db.Set<SyncRun>().AnyAsync(r => r.Rules == SyncRun.Projects &&
+                    r.OwnerSet == run.OwnerSet && r.Mode == "preview" && (r.Status == "succeeded" || r.Status == "warning"), token))
+                return RequestResponse.Result("请先对当前负责人名单试算，再确认执行。", 409);
+        }
         if (!await Worker.EnqueueAsync(db, run, token)) return RequestResponse.Result("已有同步批次正在运行。", 409);
         return Accepted(new { run.Id });
+    }
+
+    private async Task<Dictionary<string, ProjectOwner>> ProjectOwners(CancellationToken ct) =>
+        Worker.Projects is { } scope ? await scope.ResolveAsync(db, ct) : [];
+
+    [HttpGet("projects")]
+    public async Task<IActionResult> Projects(CancellationToken token, [Range(1, 1000000)] int page = 1,
+        [StringLength(200)] string? search = null, Guid? ownerId = null, [StringLength(200)] string? stage = null,
+        bool issuesOnly = false)
+    {
+        var owners = await ProjectOwners(token);
+        if (owners.Count != 7)
+            return Ok(new { configured = false, total = 0, pageSize = PageSize, items = Array.Empty<object>(),
+                owners = Array.Empty<object>(), stages = Array.Empty<string>() });
+        var ownerSet = Worker.Projects!.Fingerprint;
+        var authorized = db.Set<SyncRun>().Where(r => r.Rules == SyncRun.Projects && r.Mode == "apply" && r.OwnerSet == ownerSet)
+            .Select(r => r.Id);
+        var all = db.Set<ImportedProject>().AsNoTracking().Where(x => authorized.Contains(x.RunId));
+        var stages = await all.Where(x => x.Stage != null).Select(x => x.Stage).Distinct().OrderBy(x => x).ToArrayAsync(token);
+        var q = all;
+        if (ownerId != null) q = q.Where(x => x.OwnerId == ownerId);
+        if (stage?.Trim() is { Length: > 0 } original) q = q.Where(x => x.Stage == original);
+        if (issuesOnly) q = q.Where(x => x.Issue != "");
+        if (search?.Trim() is { Length: > 0 } term)
+        {
+            var like = $"%{term.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
+            q = q.Where(x => EF.Functions.ILike(x.Name, like, "\\") || EF.Functions.ILike(x.SourceId, like, "\\") ||
+                (x.CustomerName != null && EF.Functions.ILike(x.CustomerName, like, "\\")) ||
+                (x.ChannelName != null && EF.Functions.ILike(x.ChannelName, like, "\\")));
+        }
+        var total = await q.CountAsync(token);
+        var rows = await q.OrderByDescending(x => x.Active).ThenByDescending(x => x.SourceModifiedAt).ThenBy(x => x.Id)
+            .Skip((page - 1) * PageSize).Take(PageSize).ToListAsync(token);
+        var history = HttpContext.RequestServices.GetRequiredService<SyncHistory>();
+        return Ok(new
+        {
+            configured = true, total, pageSize = PageSize, owners = owners.Values.OrderBy(x => x.Name), stages,
+            items = rows.Select(x =>
+            {
+                var d = history.Read<ProjectDetail>(x.Detail);
+                return new { x.Id, x.SourceId, x.Name, x.OwnerId, d.OwnerName, x.CustomerId, x.CustomerName,
+                    x.ChannelId, x.ChannelName, d.Contacts, d.SourceType, d.ProjectType, d.ProjectStatus, x.Stage,
+                    d.ExpectedSigningDate, x.OpportunityAmount, x.Issue, x.Active, updatedAt = x.UpdatedAt.ToString("O"),
+                    sourceModifiedAt = x.SourceModifiedAt?.ToString("O"), fields = d.Fields.Select(f => new { label = f.Key, value = f.Value }) };
+            })
+        });
     }
 
     [HttpGet("entries")]

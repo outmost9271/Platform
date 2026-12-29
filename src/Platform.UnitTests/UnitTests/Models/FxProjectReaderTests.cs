@@ -21,6 +21,50 @@ public class FxProjectReaderTests
     private static readonly string[] ContactFields = ["_id", "new_opportunity_id", "contact_id", "life_status"];
     private static string[] Owners() => ["101", "102", "103", "104", "105", "106", "107"];
 
+    [Theory]
+    [InlineData("接触类", "接触类")]
+    [InlineData("服务续费", "续费")]
+    [InlineData("五万以下", "10W以下")]
+    [InlineData("无接触类", "其他")]
+    [InlineData("重大项目类", "其他")]
+    [InlineData("安服项目【MSS/高服】", "其他")]
+    [InlineData("售前项目", "其他")]
+    [InlineData("其他", "其他")]
+    [InlineData(null, "未填写")]
+    public void TypesAreIndependentOfAmounts(string? type, string expected) => Assert.Equal(expected, ProjectValues.Classify(type));
+
+    [Fact]
+    public void SourceAmountNeverGuessesAnotherMoneyOrRounds()
+    {
+        Assert.Equal(0.01m, ProjectValues.Amount("0.01"));
+        Assert.Equal(9999999999.99m, ProjectValues.Amount("9999999999.99"));
+        foreach (var v in new[] { "", "0", "0.005", "1.234", "1e3", "-1", "10000000000", null })
+            Assert.Null(ProjectValues.Amount(v));
+        Assert.Equal("2026-01-01", ProjectValues.SigningDate("2026-01-01"));
+        Assert.Null(ProjectValues.SigningDate("2026-02-29"));
+        var row = new ProjectValues(JsonSerializer.SerializeToElement(new { amount = 2700, sales_stage = "9" }),
+            new() { ["sales_stage"] = new() { ["9"] = "已签约" } });
+        var p = new ImportedProject { SourceOwnerId = "101", SourceId = "first", Tenant = "test" };
+        var details = row.Describe(p, new ProjectOwner(Guid.NewGuid(), "测试"), [], []);
+        Assert.Null(p.OpportunityAmount);
+        Assert.Equal("已签约", p.Stage);
+        Assert.Contains("2700", details.Fields.Values);
+    }
+
+    [Fact]
+    public void ChangingEitherSideOfARosterRequiresNewApproval()
+    {
+        var map = Owners().ToDictionary(x => x, _ => Guid.NewGuid());
+        ProjectRoster? Read() => ProjectRoster.Load(JsonSerializer.SerializeToElement(new { projectOwners = map }));
+        var initial = Read()!.Fingerprint;
+        map["107"] = map["101"];
+        Assert.Null(Read());
+        map["107"] = Guid.NewGuid();
+        Assert.NotEqual(initial, Read()!.Fingerprint);
+        map.Remove("107");
+        Assert.Null(Read());
+    }
+
     [Fact]
     public void AuthorizationRequiresExactlySevenDistinctCrmIds()
     {
