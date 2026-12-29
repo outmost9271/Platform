@@ -187,7 +187,7 @@ test('brand-palette', { tag: '@个人主题的色盘始终匹配当前实际生�
 test('tab-focus', { tag: '@后台和项目跨路由切换后焦点仍在激活的二级标签' }, async ({ page }) => {
   await loginAdmin(page)
   for (const [start, from, key, to, destination] of [
-    ['/admin/users', '用户管理', 'End', '权限目录', '/admin/permissions'],
+    ['/admin/users', '用户管理', 'End', '绩效组', '/admin/performance-groups'],
     ['/projects', '项目管理', 'ArrowRight', '报价审批', '/projects/approvals'],
   ]) {
     await page.goto(start)
