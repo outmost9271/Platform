@@ -16,26 +16,26 @@ const cycle: Cycle = {
 }
 const data: Workspace = {
   selfId: 'me', requestToken: '', teamGroups: [{ id: 'g', name: '一组' }], reviewGroups: [], groupId: 'g',
-  isLeader: false, canEdit: true, candidates: [], cycle,
+  isLeader: false, canEdit: true, cycle,
 }
 
 describe('月度绩效编辑边界', () => {
   it('查阅、离组历史及其他人的表只读；不能依据历史组长身份放行', () => {
-    const readonly = { create: false, roster: false, submit: false, plan: false, result: false, score: false }
+    const readonly = { create: false, submit: false, plan: false, result: false, score: false }
     expect(permissions('review', { ...data, isLeader: true }, 'me')).toEqual(readonly)
     expect(permissions('team', { ...data, selfId: 'leader', canEdit: false }, 'leader')).toEqual(readonly)
     expect(permissions('team', data, 'other')).toEqual(readonly)
     expect(permissions('team', data, 'me')).toMatchObject({ plan: true, result: true, score: false, submit: false })
   })
 
-  it('创建、名单、计划与结果分阶段锁定；组长可以给自己评分', () => {
+  it('创建、计划与结果分阶段锁定；组长可以给自己评分', () => {
     const leader = { ...data, isLeader: true, selfId: 'leader' }
     expect(permissions('team', { ...leader, cycle: null, canEdit: false }).create).toBe(true)
     expect(permissions('team', { ...leader, cycle: { ...cycle, planSubmitted: false } }, 'me'))
-      .toMatchObject({ roster: true, plan: true, result: false, score: false })
-    expect(permissions('team', leader, 'leader')).toMatchObject({ roster: false, plan: true, result: true, score: true, submit: true })
+      .toMatchObject({ plan: true, result: false, score: false })
+    expect(permissions('team', leader, 'leader')).toMatchObject({ plan: true, result: true, score: true, submit: true })
     expect(permissions('team', { ...leader, cycle: { ...cycle, resultSubmitted: true } }, 'me'))
-      .toMatchObject({ roster: false, plan: false, result: true, score: true })
+      .toMatchObject({ plan: false, result: true, score: true })
   })
 
   it('复制仅带计划，生成独立标识；空白草稿、零分与未填分开处理', () => {

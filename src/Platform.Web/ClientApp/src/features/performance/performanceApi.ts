@@ -14,7 +14,6 @@ export const readPerformance = (query: string) => loadModule<Workspace>(`${endpo
 
 export type Command =
   | { type: 'create'; copyPrevious: boolean }
-  | { type: 'roster'; memberIds: string[] }
   | { type: 'save'; member: Member; rows: Row[] }
   | { type: 'submit'; stage: Stage }
 
@@ -28,8 +27,6 @@ export async function writePerformance(month: string, data: Workspace, command: 
   if (!data.cycle) throw new Error('尚未创建绩效表')
   const { version } = data.cycle
   switch (command.type) {
-    case 'roster':
-      return (await axios.put<Workspace>(`${path}/roster`, { version, memberIds: command.memberIds }, options)).data
     case 'save': {
       // Send the exact rows fetched with this version, not a normalized copy of the form.
       const { id, rows: baseRows } = command.member

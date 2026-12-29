@@ -46,7 +46,7 @@ function InputDialog({ action, sheet, close }: { action: Action; sheet: Sheet; c
       {action === 'copy' ? <>
         <AppSelect label="计划来源" data-autofocus allowDeselect={false} searchable nothingFoundMessage="没有匹配的成员"
           placeholder="选择已有计划的成员" value={sourceId} onChange={setSourceId}
-          data={others.map(({ id, name, position, rows }) => ({ value: id, label: `${name}${position ? ` · ${position}` : ''}（${rows.length} 项）` }))}
+          data={others.map(({ id, name }) => ({ value: id, label: name }))}
           error={full ? `复制后超过 ${itemLimit} 项，请先减少现有项目。` : undefined} />
         <Text size="sm">仅追加计划字段，不复制完成情况及评分，也不会替换已有项目。</Text>
       </> : <Text size="sm">{action === 'adopt' ? '将已填写的自评得分填入对应的上级得分，覆盖原有评分。未自评的项目保持不变。'

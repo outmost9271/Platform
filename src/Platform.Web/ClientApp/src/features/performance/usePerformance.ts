@@ -57,7 +57,7 @@ export function usePerformance(month: string, query: string) {
       const next = await writePerformance(month, data, command)
       setRead(loaded(query, next))
       const message = command.type === 'submit' ? `全组${command.stage === 'plan' ? '计划' : '结果'}已提交`
-        : command.type === 'create' ? '已创建绩效表' : command.type === 'roster' ? '已更新参与人' : '修改已保存'
+        : command.type === 'create' ? '已创建绩效表' : '修改已保存'
       notifications.show({ color: 'teal', message })
       return true
     } catch (error) {

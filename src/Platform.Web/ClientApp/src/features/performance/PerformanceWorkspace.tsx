@@ -14,7 +14,6 @@ import { RefreshButton } from '@Shared/ui/RefreshButton'
 import { getBusinessToday } from '@Shared/utils/businessDate'
 import { readPhase } from '@Shared/utils/readPhase'
 import { GroupDialog, type GroupAction } from './GroupDialog'
-import { MemberSelect } from './MemberSelect'
 import { PersonalSheet } from './PersonalSheet'
 import {
   hasChanges, permissions, toInput, toRows, type Cycle, type InputRow, type Member, type Stage, type UpdateInputs,
@@ -96,11 +95,11 @@ function MonthlyWorkspace({ month, view, data, state }: {
         {groups.length > 0 && <AppSelect appearance="toolbar" w={210} aria-label="选择绩效组" allowDeselect={false}
           data={groups.map(({ id, name }) => ({ value: id, label: name }))} value={groupId}
           onChange={(id) => { if (id && id !== groupId) setParams(performanceQuery(month, view, id)) }} />}
-        {cycle && member && <MemberSelect cycle={cycle} activeId={member.id} selfId={selfId} editedRows={rows}
-          showScores={showScores} select={(id) => abandon(() => setActiveId(id))} />}
+        {cycle && member && <AppSelect appearance="toolbar" w={220} aria-label="选择考核成员" allowDeselect={false}
+          searchable={cycle.members.length > 8} nothingFoundMessage="没有匹配的成员" openOnFocus={false}
+          data={cycle.members.map(({ id, name }) => ({ value: id, label: name }))} value={member.id}
+          onChange={(id) => { if (id && id !== member.id) abandon(() => setActiveId(id)) }} />}
         <RefreshButton label="刷新绩效表" loading={pending} onClick={refresh} />
-        {rights.roster && <Button variant="default" h="var(--app-toolbar-field-size)" disabled={locked} aria-haspopup="dialog"
-          onClick={() => abandon(() => setDialog('roster'))}>调整参与人</Button>}
       </WorkspaceToolbar>
       {!!error && <ReadError error={error} retry={refresh} loading={pending} />}
       {!dialog && failure && <Alert role="alert" color={locked ? 'orange' : 'red'}>

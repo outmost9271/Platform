@@ -33,7 +33,6 @@ export type Workspace = {
   groupId: string | null
   isLeader: boolean
   canEdit: boolean
-  candidates: Person[]
   cycle: Cycle | null
 }
 
@@ -57,7 +56,6 @@ export function permissions(view: View, data: Workspace, memberId?: string) {
   const personal = team && canEdit && (leader || selfId === memberId)
   return {
     create: team && isLeader && !cycle,
-    roster: leader && !!cycle && !cycle.planSubmitted,
     submit: leader && !!cycle,
     plan: personal && !!cycle && !cycle.resultSubmitted,
     result: personal && !!cycle?.planSubmitted,
@@ -101,18 +99,18 @@ export function total(rows: Row[], field: Amount) {
   return values.length ? values.reduce((sum, value) => sum + Math.round(value * 100), 0) / 100 : null
 }
 
-export function incompletePlan(row: Row) {
+function incompletePlan(row: Row) {
   return !row.title.trim() || !row.requirement.trim() || !row.standard.trim() || !row.source.trim()
 }
 
-export function incompleteResult(row: Row) {
+function incompleteResult(row: Row) {
   return !row.completion.trim() || row.selfScore === null || row.selfScore !== row.leaderScore
 }
 
 export function submissionIssue(cycle: Cycle, stage: Stage) {
   if (stage === 'plan' && cycle.resultSubmitted) return '结果已提交，计划已锁定。'
   if (stage === 'result' && (!cycle.planSubmitted || cycle.planChanged)) return '请先提交全组最新计划。'
-  if (!cycle.members.length) return '请先选择参与人。'
+  if (!cycle.members.length) return '当前绩效表没有考核成员。'
   for (const member of cycle.members) {
     const { rows, name } = member
     if (!rows.length || rows.length > itemLimit) return `${name}：请填写 1 至 ${itemLimit} 项考核项目。`

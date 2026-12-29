@@ -39,6 +39,24 @@ it.each([
   expect(group).not.toMatch(/\sdisabled|aria-disabled="true"/)
 })
 
+it('组长查看计划草稿时默认选中自己的姓名，不提供调整参与人入口', () => {
+  read.mockReturnValue({ data: {
+    selfId: 'a', teamGroups: [{ id: 'g', name: '交付组' }], reviewGroups: [], groupId: 'g', isLeader: true, canEdit: true,
+    cycle: {
+      planSubmitted: false, resultSubmitted: false, leaderId: 'a', members: [
+        { id: 'b', name: '李明', position: '工程师', published: null, rows: [] },
+        { id: 'a', name: '陈林', position: '技术主管', published: null, rows: [] },
+      ],
+    },
+  } })
+  const html = render('team')
+  const member = html.match(/<input\b[^>]*aria-label="选择考核成员"[^>]*>/)?.[0] ?? ''
+  expect(member).toContain('value="陈林"')
+  expect(html).not.toContain('（本人）')
+  expect(html).not.toContain('调整参与人')
+  expect(html).toContain('提交全组计划')
+})
+
 it('查阅已提交计划时保留三列只读结果，未提交不显示为零分', () => {
   read.mockReturnValue({ data: {
     selfId: 'reviewer', teamGroups: [], reviewGroups: [{ id: 'g', name: '交付组' }], groupId: 'g',
