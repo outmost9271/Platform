@@ -188,6 +188,28 @@
       "projects_approve": "Approve quotations"
     }
   },
+  "atrust": {
+    "title": "Zero Trust accounts",
+    "immediate": "New links are enabled by default. Changes take effect immediately. Closing this window does not undo them.",
+    "shared": "A user can link multiple Zero Trust accounts. If a Zero Trust account is linked to multiple platform users, choose a user at sign-in.",
+    "empty": "No Zero Trust accounts linked yet",
+    "directoryName": "Directory name",
+    "loginName": "Login name",
+    "hint": "Enter the Zero Trust login name, not a nickname. Both names are case-sensitive.",
+    "invalid": "Enter 1 to 128 characters without control characters.",
+    "add": "Link account",
+    "enable": "Enable link: {{directoryName}} / {{loginName}}",
+    "remove": "Unlink account",
+    "confirm": "Unlink the login “{{loginName}}” in directory “{{directoryName}}” from {{name}}? Links to other users will not change.",
+    "unavailable": "Zero Trust account linking is not enabled.",
+    "denied": "Your session expired or you do not have permission to manage links.",
+    "read_failed": "Unable to load linked accounts. Please try again.",
+    "duplicate": "This account is already linked to this user. Check the latest list.",
+    "conflict": "This link was changed or removed. Check the latest list.",
+    "uncertain": "The change could not be confirmed. Check the latest list before trying again.",
+    "failed": "Unable to update the link. Check your input and try again.",
+    "saved": "Zero Trust account links updated"
+  },
   "roleAssignment": {
     "title": "Business Roles",
     "auto_save": "Role changes save immediately, independently of the form actions below.",

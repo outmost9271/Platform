@@ -187,6 +187,28 @@
       "projects_approve": "报价审批"
     }
   },
+  "atrust": {
+    "title": "零信任账号",
+    "immediate": "新增绑定默认启用。所有变更立即生效，关闭窗口不会撤销。",
+    "shared": "一个用户可绑定多个零信任账号。同一零信任账号绑定多个平台用户时，登录时需选择用户。",
+    "empty": "尚未绑定零信任账号",
+    "directoryName": "目录名称",
+    "loginName": "登录名",
+    "hint": "请填写零信任登录名，不是昵称。目录名称和登录名均区分大小写。",
+    "invalid": "请输入 1 至 128 个字符，不能包含控制字符。",
+    "add": "绑定账号",
+    "enable": "启用绑定：{{directoryName}} / {{loginName}}",
+    "remove": "解除绑定",
+    "confirm": "确定解除「{{name}}」与目录「{{directoryName}}」下登录名「{{loginName}}」的绑定吗？其他用户的绑定不受影响。",
+    "unavailable": "当前未启用零信任账号绑定。",
+    "denied": "登录已失效或没有管理绑定的权限。",
+    "read_failed": "无法读取绑定列表，请重试。",
+    "duplicate": "该用户已绑定此账号，请核对最新列表。",
+    "conflict": "绑定已被修改或解除，请核对最新列表。",
+    "uncertain": "无法确认变更是否生效，请先核对最新列表。",
+    "failed": "绑定更新失败，请检查输入后重试。",
+    "saved": "零信任账号绑定已更新"
+  },
   "roleAssignment": {
     "title": "业务角色",
     "auto_save": "角色开关单独保存，不受下方保存或取消影响。",
