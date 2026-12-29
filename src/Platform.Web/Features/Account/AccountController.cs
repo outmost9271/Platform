@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Options;
 using Platform.Web.Features.Account.Models;
+using Platform.Web.Features.ATrust;
 using Platform.Web.Infrastructure.Configuration;
 using Platform.Web.Infrastructure.Logging;
 using Platform.Web.Infrastructure.Mail;
@@ -526,6 +527,8 @@ public class AccountController(
     {
         var user = (await userManager.GetUserAsync(User))!;
         var profile = ProfileUserInfoModel.FromUserInfo(user);
+        profile.CanManageATrustBindings = user.Role == Role.Admin &&
+            ATrustBindingManagementAttribute.Enabled(HttpContext);
         if (user.Role == Role.User)
         {
             var knownCodes = PermissionCatalog.Codes.ToArray();

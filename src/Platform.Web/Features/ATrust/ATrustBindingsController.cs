@@ -14,18 +14,12 @@ internal sealed class ATrustBindingManagementAttribute : Attribute, IAuthorizati
 {
     public int Order => -1;
 
+    internal static bool Enabled(HttpContext context) =>
+        bool.TryParse(context.RequestServices.GetRequiredService<IConfiguration>()["ATrust:ManageBindings"], out var enabled) && enabled;
+
     public void OnAuthorization(AuthorizationFilterContext context)
     {
-        var configuration = context.HttpContext.RequestServices.GetRequiredService<IConfiguration>();
-        try
-        {
-            if (configuration.GetValue<bool>("ATrust:ManageBindings")) return;
-        }
-        catch (InvalidOperationException)
-        {
-            // A malformed switch is not an opt-in.
-        }
-        context.Result = new NotFoundResult();
+        if (!Enabled(context.HttpContext)) context.Result = new NotFoundResult();
     }
 }
 

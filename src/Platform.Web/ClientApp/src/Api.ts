@@ -235,6 +235,7 @@ export interface ProfileUserInfoModel {
   /** Avatar URL */
   avatar?: string | null;
   isBuiltInAdministrator?: boolean;
+  canManageATrustBindings?: boolean;
 }
 
 /** Global configuration update */

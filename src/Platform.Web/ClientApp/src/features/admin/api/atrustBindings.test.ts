@@ -46,11 +46,11 @@ it('等待防伪令牌期间退出当前用户，不再发送写请求', async (
 
 it('启停通过请求体、解绑通过查询参数传递当前版本，均携带防伪头', async () => {
   const url = bindingsUrl('one')
-  const binding = { id: 'link', directoryName: 'Main', loginName: 'Amy', enabled: true, revision: 7 }
+  const binding = { id: 'link', directoryName: 'Main', loginName: 'Amy', enabled: true, revision: 'v7' }
   const { signal } = new AbortController()
   const options = { path: `${url}/link`, headers: { 'X-CSRF-TOKEN': 'test-token' } }
   await writeBinding(url, { action: 'toggle', binding }, signal)
-  expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ ...options, method: 'PUT', body: { enabled: false, revision: 7 } }))
-  await writeBinding(url, { action: 'remove', binding: { ...binding, revision: 8 } }, signal)
-  expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ ...options, method: 'DELETE', query: { revision: 8 } }))
+  expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ ...options, method: 'PUT', body: { enabled: false, revision: 'v7' } }))
+  await writeBinding(url, { action: 'remove', binding: { ...binding, revision: 'v8' } }, signal)
+  expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ ...options, method: 'DELETE', query: { revision: 'v8' } }))
 })

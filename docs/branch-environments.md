@@ -119,6 +119,18 @@ fnm exec --using="$(<.node-version)" -- bash scripts/branch-env.sh test up
 
 `test up` 向本工作树的 [deploy.sh](../scripts/deploy.sh) 显式传入绑定的 `--env-dir`，按[常规更新](deployment.md#常规更新)保留部署记录与[应用回退](deployment.md#独立测试环境应用回退)能力。更新不会创建工作台或复制其数据。
 
+## 零信任隔离联调
+
+[绑定管理](business/permissions.md#零信任身份绑定联调)默认关闭。新库随模型建表；已存在的分支测试库、工作台库，先核对目录、容器和数据库卷归属，备份后在各自库执行 [增量建表脚本](../scripts/test-deploy/atrust-bindings.sql)，再在相应实例 `.env` 设置 `PLATFORM_ATRUST_BINDINGS=true` 并按本页 `up` 更新。关闭后隐藏入口，管理接口返回 404，保留关联。内置样例不创建能用于真实登录的绑定。
+
+[独立联调程序](../src/Platform.ATrustLab/)仅限获得授权的独立内网测试服务器。它不是平台的生产入口，不启动平台控制器，不能使用密码、通行密钥、平台 Cookie 或管理员权限登录。使用相同的表结构和绑定规则，但与分支测试站、工作台及其他部署**不共享数据库**。首次启动在自己的空库中生成两个无密码模拟用户、两个示例目录和三条交叉绑定；不导入真实用户或业务数据。不要把分支站的绑定误认为已在联调库生效。
+
+1. 按项目工具链用 `dotnet publish src/Platform.ATrustLab/Platform.ATrustLab.csproj -c Debug -p:PlatformPreview=true -o <独立发布目录>` 发布，用 [专用 Dockerfile](../scripts/test-deploy/atrust-lab.Dockerfile) 构建，仅将发布产物作为构建上下文。以唯一镜像标签和独立 Compose 项目使用 [实验模板](../scripts/test-deploy/atrust-lab.yml)，环境目录在仓库外，`.env` 指定 `LAB_IMAGE`、`LAB_LISTEN_IPV4`，只向网关侧 IP 发布 18443。启用前校验证书、网关出口及端口，数据库和 Redis 只接内部网络。
+2. `secrets/` 为私有目录，使用独立随机 `db-password`、源站 `tls.crt`、`tls.key` 和 `atrust.json`。仅向所需容器只读挂载。JSON 顶层 `ATrustLab` 下的 `PublicOrigin` 为 HTTPS 业务域名，`Endpoint` 是零信任 HTTPS 客户端接入地址而非管理地址，`Gateway` 是实际代理对端 IP，`AppId`、`AppSecret` 用该应用独立凭据。`Allowed` 初始为空，不授予任何人登录资格。严禁把真实凭据、示例员工身份、完整回调地址查询串或签名写入仓库及日志。
+3. Web 资源选透明代理，转发前端 Host；应用入口 `/sso/atrust/start`，同域回调 `/sso/atrust/callback`，选择「票据共享 → OAuth 对接」。不允许返回密码、不启用免认证、不开放自助申请。证书、目录和具名测试名单未核对前保持禁用。启用前确认默认分类和角色无继承的全员授权，并在网关侧限定测试人员及企业微信认证策略。
+4. 首次受控扫码只校准目录类型和实际主认证方式，不据第一次返回自动开户。向 `Allowed` 显式加入已复核的 `DirectoryName`、`LoginName`、`DirectoryType`、`AuthMethod` 完整组合，仅限核实为企业微信扫码的实际取值。对同一隔离库内的模拟账号配置对应绑定；替换私有配置后重建联调应用容器。不要按用户名猜用户源，不能只看企业名称，也不能把任意非密码认证视为扫码。
+5. 用两家企业已授权用户和未授权用户核对：同名跨目录、单个/多个有效绑定、共用本地身份、停用或解绑、切换身份、回调重放、本地登录拒绝、退出后刷新与旧标签页。回调状态随机、与浏览器绑定、5 分钟内一次有效；联调会话最长 15 分钟，重进应用重新核验。主动退出只撤销本程序会话，不能承诺零信任同步退出。程序不签发业务 Cookie。不要将授权名单、示例数据或实验用证书用于生产。
+
 ## 3. 分配和隔离规则
 
 - [分支入口](../scripts/branch-env.sh)按**工作树绝对路径、分支原名、用途**核对绑定。主目录、分离头指针、直接检出的 `main`、其他工作树的同分支实例都会被拦截。同一分支的两个用途也使用不同实例。

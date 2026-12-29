@@ -52,6 +52,8 @@ public class ProfileUserInfoModel
 
     public bool IsBuiltInAdministrator { get; set; }
 
+    public bool CanManageATrustBindings { get; set; }
+
     internal static ProfileUserInfoModel FromUserInfo(UserInfo user) =>
         new()
         {

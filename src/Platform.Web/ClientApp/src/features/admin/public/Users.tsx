@@ -171,8 +171,7 @@ const Users: FC = () => {
   const selected = selectedUserId && !search.pending ? users?.find(({ user }) => user.id === selectedUserId) : undefined
   if (selectedUserId && !selected) setSelectedUserId(undefined)
   const protectedUser = selected?.user.id === currentUser?.userId || selected?.user.isBuiltInAdministrator
-  const profile = currentUser as (typeof currentUser & { canManageATrustBindings?: boolean }) | undefined
-  const bindingTarget = canFetch && profile?.canManageATrustBindings === true && !protectedUser && selected?.user.role === Role.User
+  const bindingTarget = canFetch && currentUser?.canManageATrustBindings === true && !protectedUser && selected?.user.role === Role.User
     ? selected.user.id : undefined
   if (bindingsUserId && bindingsUserId !== bindingTarget) setBindingsUserId(undefined)
 

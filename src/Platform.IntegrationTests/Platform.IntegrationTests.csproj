@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Platform.Web\Platform.Web.csproj" />
+    <ProjectReference Include="..\Platform.ATrustLab\Platform.ATrustLab.csproj" />
   </ItemGroup>
 
 

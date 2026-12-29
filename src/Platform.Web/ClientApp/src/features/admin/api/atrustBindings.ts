@@ -7,7 +7,7 @@ export interface ATrustBinding {
   directoryName: string
   loginName: string
   enabled: boolean
-  revision: number | string
+  revision: string
 }
 
 export type BindingChange =
@@ -19,7 +19,7 @@ export const hasControlCharacters = (value: string) => /\p{Cc}/u.test(value)
 
 export function validBindingName(value: string) {
   const name = value.trim()
-  return name.length > 0 && name.length <= 128 && !hasControlCharacters(value)
+  return name.length > 0 && [...name].length <= 128 && !hasControlCharacters(value)
 }
 
 export async function readBindings(path: string) {

@@ -20,6 +20,7 @@ services:
       PLATFORM_ConnectionStrings__RedisCache: cache:6379,abortConnect=false
       PLATFORM_ConnectionStrings__Storage: disk://path=./files
       PLATFORM_CaptchaConfig__Provider: None
+      PLATFORM_ATrust__ManageBindings: ${PLATFORM_ATRUST_BINDINGS:-false}
     ports:
       - "${PLATFORM_LISTEN_HOST:?Set PLATFORM_LISTEN_HOST}:${PLATFORM_PORT:?Set PLATFORM_PORT}:8080"
       - "${PLATFORM_LISTEN_HOST}:${PLATFORM_HTTPS_PORT:?Set PLATFORM_HTTPS_PORT}:8443"

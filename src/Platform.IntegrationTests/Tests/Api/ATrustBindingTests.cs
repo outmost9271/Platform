@@ -1,6 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Primitives;
+using Platform.ATrustLab;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -148,6 +153,119 @@ public sealed class ATrustBindingTests : IDisposable
             SELECT "Id" AS "Value" FROM "ATrustBindings" WHERE "UserId" = {user.Id}
             """).AnyAsync(Token));
         Assert.Equal(shared, Assert.Single((await admin.GetFromJsonAsync<Binding[]>(Url(other.Id), Token))!));
+    }
+
+    private sealed class TestSessions : ILabSessions
+    {
+        private readonly Dictionary<string, LabSession> _data = new();
+        public Task PutAsync(string key, LabSession session, TimeSpan lifetime)
+        {
+            _data.Add(key, session);
+            return Task.CompletedTask;
+        }
+        public Task<LabSession?> ReadAsync(string key, bool consume) =>
+            Task.FromResult(consume ? _data.Remove(key, out var old) ? old : null : _data.GetValueOrDefault(key));
+    }
+
+    private sealed class IdentityResponse : HttpMessageHandler
+    {
+        public string Directory { get; set; } = "East";
+        public string Method { get; set; } = "test-scan";
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new { code = 0, data = new { name = "alex", userDirectoryName = Directory,
+                    userDirectoryType = "test-corp", authMethod = Method, status = 1 } })
+            });
+    }
+
+    [Fact]
+    public async Task LabUsesBoundIdentitiesOnlyAndRevokesTheSelectedSessionOnSwitchOrDisable()
+    {
+        var (admin, _, _) = await IntegrationTestClient.CreateAdminClientAsync(_factory);
+        await AddCsrf(admin);
+        var first = (await IntegrationTestClient.CreateUserClientAsync(_factory, Role.User)).Item2;
+        var second = (await IntegrationTestClient.CreateUserClientAsync(_factory, Role.User)).Item2;
+        var personal = await Saved(admin.PostAsJsonAsync(Url(first.Id), new { directoryName = "East", loginName = "alex" }, Token));
+        var shared = await Saved(admin.PostAsJsonAsync(Url(second.Id), new { directoryName = "East", loginName = "alex" }, Token));
+        var other = await Saved(admin.PostAsJsonAsync(Url(second.Id), new { directoryName = "West", loginName = "alex" }, Token));
+        using var scope = _factory.Services.CreateScope();
+        var settings = new LabOptions
+        {
+            Endpoint = new Uri("https://sso.invalid"), PublicOrigin = new Uri("https://crm.invalid"),
+            AppId = "test-app", AppSecret = "fake-key", Gateway = "192.0.2.1",
+            Allowed = [new("East", "alex", "test-corp", "test-scan"), new("West", "alex", "test-corp", "test-scan")]
+        };
+        settings.Validate();
+        var source = new IdentityResponse();
+        using var http = new HttpClient(source);
+        var sessions = new TestSessions();
+        var flow = new LabFlow(settings, http, sessions, scope.ServiceProvider.GetRequiredService<AppDbContext>(),
+            NullLogger<LabFlow>.Instance);
+        string? key = null;
+        async Task<HttpResponse> Send(string path, string? nonce = null, string? choice = null, bool direct = false)
+        {
+            var context = new DefaultHttpContext { RequestAborted = Token };
+            context.Connection.LocalPort = 18443;
+            context.Connection.RemoteIpAddress = IPAddress.Parse(direct ? "192.0.2.2" : settings.Gateway);
+            context.Request.Headers["X-Forwarded-For"] = settings.Gateway;
+            context.Request.Scheme = "https";
+            context.Request.Host = new HostString(settings.PublicOrigin.Host);
+            context.Request.Path = path.Split('?')[0];
+            if (path.Contains('?')) context.Request.QueryString = new QueryString(path[path.IndexOf('?')..]);
+            context.Request.Method = nonce == null ? "GET" : "POST";
+            if (key != null) context.Request.Headers.Cookie = $"__Host-ATrustLab={key}";
+            if (nonce != null)
+            {
+                context.Request.Headers.Origin = "https://crm.invalid";
+                context.Request.ContentType = "application/x-www-form-urlencoded";
+                context.Request.Form = new FormCollection(new Dictionary<string, StringValues> { ["nonce"] = nonce, ["choice"] = choice });
+            }
+            await flow.HandleAsync(context);
+            if (context.Response.Headers.SetCookie.LastOrDefault() is { } cookie)
+                key = cookie.Split(';')[0].Split('=')[1];
+            return context.Response;
+        }
+        async Task<int> Enter()
+        {
+            var start = await Send("/sso/atrust/start");
+            Assert.Equal(302, start.StatusCode);
+            var query = QueryHelpers.ParseQuery(new Uri(start.Headers.Location.ToString()).Query);
+            var callback = $"/sso/atrust/callback?state={query["state"]}&code=demo";
+            var result = await Send(callback);
+            Assert.Equal(403, (await Send(callback)).StatusCode);
+            return result.StatusCode;
+        }
+        Assert.Equal(403, (await Send("/sso/atrust/start", direct: true)).StatusCode);
+        Assert.Equal(404, (await Send("/api/Account/LogIn", "no-local-logins")).StatusCode);
+        Assert.Equal(303, await Enter());
+        var picker = await sessions.ReadAsync(key!, false);
+        Assert.Null(picker!.BindingId);
+        Assert.Equal(403, (await Send("/sso/atrust/choose", "bad", $"{personal.Id:N}:{personal.Revision:N}")).StatusCode);
+        Assert.Equal(403, (await Send("/sso/atrust/choose", picker.Nonce, $"{other.Id:N}:{other.Revision:N}")).StatusCode);
+        Assert.Equal(303, await Enter());
+        picker = await sessions.ReadAsync(key!, false);
+        Assert.Equal(303, (await Send("/sso/atrust/choose", picker!.Nonce, $"{shared.Id:N}:{shared.Revision:N}")).StatusCode);
+        var oldKey = key!;
+        Assert.Equal(shared.Id, (await sessions.ReadAsync(oldKey, false))!.BindingId);
+        Assert.Equal(200, (await Send("/")).StatusCode);
+        source.Directory = "West";
+        Assert.Equal(303, await Enter());
+        Assert.Null(await sessions.ReadAsync(oldKey, false));
+        Assert.Equal(other.Id, (await sessions.ReadAsync(key!, false))!.BindingId);
+        await Saved(admin.PutAsJsonAsync($"{Url(second.Id)}/{other.Id}", new { enabled = false, other.Revision }, Token));
+        Assert.Equal(403, (await Send("/")).StatusCode);
+        Assert.Equal(403, await Enter());
+        source.Directory = "East";
+        source.Method = "auth/psw/default";
+        Assert.Equal(403, await Enter());
+        source.Method = "test-scan";
+        Assert.Equal(303, await Enter());
+        var logoutKey = key!;
+        var exit = await Send("/sso/atrust/logout", (await sessions.ReadAsync(logoutKey, false))!.Nonce);
+        Assert.Equal(200, exit.StatusCode);
+        Assert.False(exit.Headers.ContainsKey("Location"));
+        Assert.Null(await sessions.ReadAsync(logoutKey, false));
     }
 
     [Fact]
