@@ -527,6 +527,12 @@ public class AccountController(
     {
         var user = (await userManager.GetUserAsync(User))!;
         var profile = ProfileUserInfoModel.FromUserInfo(user);
+        if (HttpContext.Features.Get<ATrustRequest>() is { } portal)
+        {
+            profile.ATrustLogin = true;
+            profile.CanSwitchATrust = portal.CanSwitch;
+            profile.ATrustExpiresAt = portal.ExpiresAt?.ToString("O");
+        }
         profile.CanManageATrustBindings = user.Role == Role.Admin &&
             ATrustBindingManagementAttribute.Enabled(HttpContext);
         if (user.Role == Role.User)

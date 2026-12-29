@@ -11,16 +11,22 @@ using System.Threading.Tasks;
 
 namespace Platform.Web.Features.ATrust;
 
+public interface IATrustExchange
+{
+    Uri Authorize(Uri callback, string state);
+    Task<ATrustIdentity> ExchangeAsync(string code, CancellationToken cancellationToken);
+}
+
 // The caller supplies a dedicated client with redirects, cookies and HTTP logging disabled.
 internal sealed class ATrustClient(HttpClient http, Uri endpoint, string appId, string appSecret,
-    Action<string>? reportFailure = null)
+    Action<string>? reportFailure = null) : IATrustExchange
 {
     private const int MaxResponseBytes = 64 * 1024;
     private readonly Uri _endpoint = RequireRoot(endpoint);
     private readonly string _appId = RequireText(appId, 256);
     private readonly string _appSecret = RequireText(appSecret, 4096);
 
-    internal Uri Authorize(Uri callback, string state)
+    public Uri Authorize(Uri callback, string state)
     {
         if (!IsHttps(callback) || callback.AbsoluteUri.Length > 8192)
             throw new ArgumentException("aTrust 回调地址无效。");
@@ -30,7 +36,7 @@ internal sealed class ATrustClient(HttpClient http, Uri endpoint, string appId, 
             $"&responseType=code&state={Uri.EscapeDataString(RequireText(state, 2048))}");
     }
 
-    internal async Task<ATrustIdentity> ExchangeAsync(string code, CancellationToken cancellationToken)
+    public async Task<ATrustIdentity> ExchangeAsync(string code, CancellationToken cancellationToken)
     {
         // Fixed stage names and numeric protocol codes only. Never include the URL or raw response.
         var stage = "code";
@@ -155,7 +161,7 @@ internal sealed class ATrustClient(HttpClient http, Uri endpoint, string appId, 
     }
 }
 
-internal sealed record ATrustIdentity(string DirectoryName, string LoginName, string AuthMethod,
+public sealed record ATrustIdentity(string DirectoryName, string LoginName, string AuthMethod,
     string DirectoryType, string ExternalId, int Status)
 {
     public override string ToString() => nameof(ATrustIdentity);

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Platform.Web.Features.Account.Models;
+using Platform.Web.Features.ATrust;
 using Platform.Web.Security;
 
 namespace Platform.Web.Startup;
@@ -12,6 +13,7 @@ internal static class IdentityExtension
         public void ConfigureIdentity()
         {
             builder.Services.AddDataProtection().PersistKeysToDbContext<AppDbContext>();
+            builder.Services.AddATrustPortal();
 
             // Deactivation rotates the stamp. Validate it on the next authenticated request.
             builder.Services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.Zero);

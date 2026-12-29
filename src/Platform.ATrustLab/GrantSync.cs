@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Platform.Web.Features.ATrust;
 
 namespace Platform.ATrustLab;
 

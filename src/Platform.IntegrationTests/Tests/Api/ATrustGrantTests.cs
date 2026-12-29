@@ -3,7 +3,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Platform.ATrustLab;
+using Platform.Web.Features.ATrust;
 using Xunit;
 
 namespace Platform.IntegrationTests.Tests.Api;

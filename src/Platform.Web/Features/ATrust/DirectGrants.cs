@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-namespace Platform.ATrustLab;
+namespace Platform.Web.Features.ATrust;
 
 // A signed-in user is not necessarily entitled to this application. In this lab only
 // *direct* user grants count. An empty, incomplete or stale snapshot never grants access.
