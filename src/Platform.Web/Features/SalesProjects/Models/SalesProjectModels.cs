@@ -4,6 +4,8 @@ using System.Text.RegularExpressions;
 
 namespace Platform.Web.Features.SalesProjects.Models;
 
+internal sealed record SalesProjectSourceField(string Label, string Value);
+
 public sealed class SalesProjectListQuery
 {
     [Range(1, 100000)] public int Page { get; init; } = 1;
@@ -40,7 +42,7 @@ public sealed class SalesProjectListQuery
         if (InvalidSingle("dateField") || InvalidSingle("from") || InvalidSingle("to")) return "请选择有效的日期条件";
         if (InvalidSingle("customerId") || CustomerId == Guid.Empty) return "请选择客户";
         if (OwnerId.Contains(Guid.Empty)) return "请选择有效的负责销售";
-        if (ProjectStatus.Any(s => !SalesProjectRules.ValidProjectStatus(s))) return "请选择有效的项目状态";
+        if (ProjectStatus.Any(s => !SalesProjectRules.ProjectStatuses.Contains(s))) return "请选择有效的项目状态";
         if (ProjectType.Any(t => !SalesProjectRules.ValidProjectType(t))) return "请选择有效的项目类型";
         if (query["stage"].Any(v => string.IsNullOrEmpty(v) || !v.All(char.IsAsciiDigit)) ||
             Stage.Any(s => s is < 1 or > SalesProjectRules.ClosedStage)) return "请选择有效的项目阶段";

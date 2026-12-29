@@ -155,6 +155,50 @@ public sealed class ProjectStageHistoryTests
         Assert.Equal(7, ProjectStageHistory.At(project, Start.AddDays(3), Start.AddDays(4)).Stage);
     }
 
+    [Theory]
+    [InlineData("won")]
+    [InlineData("lost")]
+    [InlineData("invalid")]
+    public void UndatedSourceCompletionIsKnownNowButNotBackdatedToTheSync(string result)
+    {
+        var project = NewProject();
+        project.SourceId = "source-1";
+        project.Stage = 7;
+        project.Result = result;
+        project.UpdatedAt = Midnight.AddDays(1);
+        project.Write(new() { Events = [Entry(project.UpdatedAt, "directorySync")] });
+
+        var current = ProjectStageHistory.At(project, Start, BusinessDate.Today);
+        Assert.Equal(7, current.Stage);
+        Assert.Equal(result, current.Result);
+        Assert.Equal([1, 2, 3, 4, 5, 6], Assert.IsType<int[]>(current.Path));
+        var past = ProjectStageHistory.At(project, Start, Start.AddDays(2));
+        Assert.Null(past.Stage);
+        Assert.Null(past.Result);
+        Assert.Null(project.CompletedDate);
+        Assert.Null(Assert.Single(project.Read().Events).StageChange);
+    }
+
+    [Fact]
+    public void ImportedClosingStageHasNoInferredHistoryBeforeTheFirstLocalSnapshot()
+    {
+        var project = NewProject();
+        project.SourceId = "source-2";
+        project.Stage = 6;
+        project.UpdatedAt = Midnight.AddDays(1);
+        var content = new ProjectContent { Events = [Entry(project.UpdatedAt, "directorySync")] };
+        project.Write(content);
+        Assert.Equal(6, ProjectStageHistory.At(project, Start, BusinessDate.Today).Stage);
+        Assert.Null(ProjectStageHistory.At(project, Start, Start.AddDays(2)).Stage);
+
+        project.Stage = 1;
+        content.Record(Entry(Midnight.AddDays(3), "rollback"), project);
+        project.Write(content);
+        var rolled = ProjectStageHistory.At(project, Start, Start.AddDays(3));
+        Assert.Equal(1, rolled.Stage);
+        Assert.True(rolled.RolledBack);
+    }
+
     [Fact]
     public void MissingHistoryNeverBackfillsALaterStageButCurrentAndRegisteredCompletionAreKnown()
     {

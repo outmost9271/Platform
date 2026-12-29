@@ -542,6 +542,33 @@ public sealed class SalesProjectRulesTests
         Assert.Throws<ArgumentOutOfRangeException>(() => SalesProjectRules.IsSimplifiedType(projectType));
 
     [Fact]
+    public void ImportedProgressNeedsRealBasicsAndAllEarlierStagesOnItsOwnPath()
+    {
+        var project = new SalesProject { SourceId = "source", Stage = 6, ProjectType = "renewal" };
+        var input = new SalesProjectInput("项目", Guid.NewGuid(), [Guid.NewGuid()], Guid.NewGuid(), 100,
+            "sprint", "renewal", BusinessDate.Today);
+        input.Apply(project, ["张工"], null);
+        var content = FilledStages(1, 4, 6);
+        Assert.NotNull(SalesProjectRules.ImportedProgressError(project, content));
+        content.Quotes.Add(ApprovedQuote());
+        Assert.Null(SalesProjectRules.ImportedProgressError(project, content));
+
+        project.ProjectStatus = "unknown";
+        Assert.NotNull(SalesProjectRules.ImportedProgressError(project, content));
+        project.ProjectStatus = input.ProjectStatus;
+        project.OpportunityAmount = null;
+        Assert.NotNull(SalesProjectRules.ImportedProgressError(project, content));
+        project.OpportunityAmount = input.OpportunityAmount;
+        project.ContactIds = [];
+        project.ContactNames = [];
+        Assert.NotNull(SalesProjectRules.ImportedProgressError(project, content));
+        input.Apply(project, ["张工"], null);
+        Assert.Null(SalesProjectRules.ImportedProgressError(project, content));
+        project.ProjectType = "other";
+        Assert.NotNull(SalesProjectRules.ImportedProgressError(project, content));
+    }
+
+    [Fact]
     public void OnlySavedLinesCountForProgressRegardlessOfQuoteStatus()
     {
         var content = FilledStages(1, 2, 3, 4, 5, 6);
