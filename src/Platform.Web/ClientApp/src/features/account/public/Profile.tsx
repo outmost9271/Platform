@@ -41,6 +41,7 @@ import { showErrorMsg, tryGetErrorMsg } from '@Shared/api/clientErrors'
 import { useExitSnapshot } from '@Shared/hooks/useExitSnapshot'
 import { usePageTitle } from '@App/navigation/usePageTitle'
 import { useUser } from '@App/session/useUser'
+import { aTrustView } from '@App/session/atrust'
 import api, { ProfileUpdateModel, ProfileUserInfoModel } from '@Api'
 import misc from '@Shared/styles/Misc.module.css'
 import classes from './Profile.module.css'
@@ -269,7 +270,7 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
             </Button>
           </Group>
         </form>
-        <Stack component="section">
+        {!aTrustView && <Stack component="section">
           <Group gap="xs" wrap="nowrap">
             <Icon path={mdiShieldLockOutline} size={0.95} color="var(--mantine-color-anchor)" aria-hidden />
             <Title order={2} fz="var(--app-section-title-size)">{t('account.title.security')}</Title>
@@ -306,17 +307,19 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
               {t('account.passkey.title')}
             </Button>
           </Group>
-        </Stack>
+        </Stack>}
       </div>
 
-      <PasswordChangeModal
-        opened={pwdChangeOpened}
-        onClose={() => setPwdChangeOpened(false)}
-        title={t('account.button.change_password')}
-      />
-      <PasskeyModal opened={passkeysOpened} onClose={() => setPasskeysOpened(false)} userId={user.userId} />
+      {!aTrustView && (
+        <PasswordChangeModal
+          opened={pwdChangeOpened}
+          onClose={() => setPwdChangeOpened(false)}
+          title={t('account.button.change_password')}
+        />
+      )}
+      {!aTrustView && <PasskeyModal opened={passkeysOpened} onClose={() => setPasskeysOpened(false)} userId={user.userId} />}
 
-      <DraggableModal
+      {!aTrustView && <DraggableModal
         opened={mailEditOpened}
         onClose={() => !savingEmail && setMailEditOpened(false)}
         title={t('account.button.update_email')}
@@ -348,7 +351,7 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
             onSubmitClick={onChangeEmail}
           />
         </Stack>
-      </DraggableModal>
+      </DraggableModal>}
 
       <DraggableModal
         appearance="compact"

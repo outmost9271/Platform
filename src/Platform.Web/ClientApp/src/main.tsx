@@ -1,7 +1,8 @@
 import { App } from '@App'
 import { WithWiderScreen } from '@App/layout/WithWiderScreen'
 import { localCacheProvider } from '@App/session/Cache'
-import { fetcher } from '@Api'
+import { aTrustView, installATrust } from '@App/session/atrust'
+import api, { fetcher } from '@Api'
 import { SWRConfig } from 'swr'
 import i18n from 'i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
@@ -36,6 +37,10 @@ i18n
   })
 
 const app = ReactDOM.createRoot(document.getElementById('root')!)
+installATrust(api.instance, () => app.unmount())
+const refresh = aTrustView
+  ? { refreshInterval: 0, revalidateOnFocus: false, revalidateOnReconnect: false, errorRetryCount: 2 }
+  : { refreshInterval: 10000 }
 
 const router = createBrowserRouter([
   {
@@ -43,7 +48,7 @@ const router = createBrowserRouter([
     element: (
       <LanguageProvider>
         {/* Keep the SWR cache registered while Activity suspends the desktop's effects. */}
-        <SWRConfig value={{ refreshInterval: 10000, keepPreviousData: true, provider: localCacheProvider, fetcher }}>
+        <SWRConfig value={{ ...refresh, keepPreviousData: true, provider: localCacheProvider, fetcher }}>
           <WithWiderScreen>
             <App />
           </WithWiderScreen>

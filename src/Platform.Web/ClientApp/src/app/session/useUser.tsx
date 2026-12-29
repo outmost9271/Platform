@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router'
 import { useSWRConfig } from 'swr'
 import { clearNavigationHistory } from '@App/navigation/navigationHistory'
 import { profileKey, sessionFor } from '@App/session/sessionCache'
+import { aTrustView, confirmATrustLogout, leaveATrust, watchATrustExpiry } from '@App/session/atrust'
 import { clearTicketDrafts, clearTicketOperationReferences } from '@Features/serviceTickets/public/session'
 import api, { type ProfileUserInfoModel, Role } from '@Api'
 
@@ -40,16 +41,18 @@ export const useUser = ({ watchSession = false } = {}) => {
     fetcher: () => readProfile(session),
     keepPreviousData: false,
     isPaused: () => session.exiting,
-    refreshInterval: watchSession ? (profile) => (profile ? 60_000 : 0) : 0,
-    revalidateOnFocus: true,
+    refreshInterval: watchSession && !aTrustView ? (profile) => (profile ? 60_000 : 0) : 0,
+    revalidateOnFocus: !aTrustView,
     shouldRetryOnError: (err) => !denied(err),
     errorRetryCount: 4,
     onSuccess: (profile: ProfileUserInfoModel) => {
       const changed = session.owner && session.owner !== profile.userId
+      if (aTrustView && changed) return leaveATrust('changed')
       if ((changed && swr.cache.get(profileKey)?.data) || session.signedOut) retireWorkspace(session)
       if (changed) clearTicketOperationReferences()
       session.owner = profile.userId
       session.signedOut = false
+      watchATrustExpiry(profile.aTrustExpiresAt)
     },
     onError: (err) => {
       if (!denied(err)) return
@@ -109,13 +112,23 @@ export const useLogOut = () => {
     if (!session.beginLogout()) return
     let success = false
     try {
-      await api.account.accountLogOut()
+      await api.account.accountLogOut(aTrustView ? { timeout: 15_000 } : undefined)
       success = true
     } catch {
-      // Keep the existing contract: even a failed request retires local private state.
+      if (aTrustView) {
+        session.endLogout()
+        showNotification({ color: 'red', message: t('account.atrust.logout_failed') })
+        return
+      }
+      // Local login keeps its existing contract: even a failed request retires private state.
     }
     try {
       session.forgetOwner()
+      if (aTrustView) {
+        session.retire()
+        await session.clearProfile()
+        return confirmATrustLogout('menu')
+      }
       retireWorkspace(session)
       clearTicketOperationReferences()
       await session.clearProfile()

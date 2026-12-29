@@ -3,6 +3,21 @@
     "login": "準備好登錄？",
     "recovery": "忘記密碼？"
   },
+  "atrust": {
+    "title": "零信任登入",
+    "choose": "選擇平台身分",
+    "anonymous": "請透過零信任驗證身分後登入平台。",
+    "authenticated": "你已登入平台。",
+    "signedOut": "你已登出平台。零信任登入狀態不受影響。",
+    "expired": "平台工作階段已逾時，請重新登入。",
+    "denied": "目前的身分無法存取平台，請聯絡管理員。",
+    "unavailable": "暫時無法驗證身分，請稍後再試。",
+    "start": "透過零信任登入",
+    "reports": "返回彙報",
+    "switch": "切換平台身分",
+    "logout": "登出平台",
+    "logout_failed": "無法確認是否已登出平台，請重新整理頁面後再試。"
+  },
   "button": {
     "change_password": "更改密碼",
     "confirm_email": "確認郵箱",

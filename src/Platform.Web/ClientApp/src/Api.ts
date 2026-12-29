@@ -236,6 +236,10 @@ export interface ProfileUserInfoModel {
   avatar?: string | null;
   isBuiltInAdministrator?: boolean;
   canManageATrustBindings?: boolean;
+  aTrustLogin?: boolean;
+  canSwitchATrust?: boolean;
+  /** @format date-time */
+  aTrustExpiresAt?: string;
 }
 
 /** Global configuration update */

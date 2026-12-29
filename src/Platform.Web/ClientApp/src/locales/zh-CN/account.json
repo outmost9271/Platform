@@ -3,6 +3,21 @@
     "login": "准备好登录？",
     "recovery": "忘记密码？"
   },
+  "atrust": {
+    "title": "零信任登录",
+    "choose": "选择平台身份",
+    "anonymous": "请通过零信任验证身份后登录平台。",
+    "authenticated": "你已登录平台。",
+    "signedOut": "你已退出平台。零信任登录状态不受影响。",
+    "expired": "平台会话已过期，请重新登录。",
+    "denied": "当前身份无法访问平台，请联系管理员。",
+    "unavailable": "暂时无法验证身份，请稍后重试。",
+    "start": "通过零信任登录",
+    "reports": "返回汇报",
+    "switch": "切换平台身份",
+    "logout": "退出平台",
+    "logout_failed": "无法确认是否已退出平台，请刷新页面后重试。"
+  },
   "button": {
     "back_to_login": "返回登录",
     "change_password": "更改密码",
