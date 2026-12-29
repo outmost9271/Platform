@@ -118,26 +118,28 @@ export function ATrustBindingsModal({ userId, name, onClose }: { userId: string;
           </Stack>
         </ScrollArea.Autosize>
       )}
-      <Stack component="form" noValidate gap="sm" onSubmit={form.onSubmit(
+      <form noValidate onSubmit={form.onSubmit(
         (values) => changeBinding({ action: 'add', ...values }),
         (errors) => form.getInputNode(Object.keys(errors)[0])?.focus()
       )}>
-        <SimpleGrid cols={2}>
-          {(['directoryName', 'loginName'] as const).map((field) => (
-            <TextInput key={field} required autoComplete="off" spellCheck={false} label={t(`admin.atrust.${field}`)}
-              {...form.getInputProps(field)} onPaste={(event) => {
-                // Single-line inputs silently remove pasted line breaks, changing the identity.
-                if (!hasControlCharacters(event.clipboardData.getData('text'))) return
-                event.preventDefault()
-                form.setFieldValue(field, '')
-                form.setFieldError(field, t('admin.atrust.invalid'))
-              }} />
-          ))}
-        </SimpleGrid>
-        <Text size="xs" c="dimmed">{t('admin.atrust.hint')}</Text>
-        <FormActions onCancel={requestClose} cancelLabel={t('common.modal.close')} submitLabel={t('admin.atrust.add')}
-          saving={form.submitting} submitDisabled={isValidating} />
-      </Stack>
+        <Stack gap="sm">
+          <SimpleGrid cols={2}>
+            {(['directoryName', 'loginName'] as const).map((field) => (
+              <TextInput key={field} required autoComplete="off" spellCheck={false} label={t(`admin.atrust.${field}`)}
+                {...form.getInputProps(field)} onPaste={(event) => {
+                  // Single-line inputs silently remove pasted line breaks, changing the identity.
+                  if (!hasControlCharacters(event.clipboardData.getData('text'))) return
+                  event.preventDefault()
+                  form.setFieldValue(field, '')
+                  form.setFieldError(field, t('admin.atrust.invalid'))
+                }} />
+            ))}
+          </SimpleGrid>
+          <Text size="xs" c="dimmed">{t('admin.atrust.hint')}</Text>
+          <FormActions onCancel={requestClose} cancelLabel={t('common.modal.close')} submitLabel={t('admin.atrust.add')}
+            saving={form.submitting} submitDisabled={isValidating} />
+        </Stack>
+      </form>
     </>}
   </RecordDialog>
 }
