@@ -46,7 +46,8 @@ function MonthlyWorkspace({ month, view, data, state }: {
   const member = cycle?.members.find(({ id }) => id === activeId) ?? cycle?.members.find(({ id }) => id === selfId) ?? cycle?.members[0]
   const rights = permissions(view, data, member?.id)
   const showScores = !!cycle?.planSubmitted && (view === 'team' || cycle.resultSubmitted)
-  const stage = showScores ? section ?? (cycle?.planChanged ? 'plan' : 'result') : 'plan'
+  // A published plan already has the full review layout, with empty result cells until publication.
+  const stage = cycle?.planSubmitted ? section ?? (cycle.planChanged ? 'plan' : 'result') : 'plan'
   const original = useMemo(() => member?.rows.map(toInput) ?? [], [member])
   const inputs = draft && draft.member === member ? draft.inputs : original
   const dirty = inputs !== original && hasChanges(inputs, original)
