@@ -22,9 +22,10 @@ import type { BidListPosition } from '../components/BidList'
 import ProjectAnalysis from '../components/ProjectAnalysis'
 import ProjectEntry from '../components/ProjectEntry'
 import { ProjectName } from '../components/ProjectName'
+import { ProjectSource } from '../components/ProjectSource'
 import { AddFollowUp, FollowUpList } from '../components/ProjectFollowUps'
 import ProjectJourney from '../components/ProjectJourney'
-import { useProjectLabels, useProjectResults } from '../model/projectLabels'
+import { formatOpportunityAmount, useProjectLabels, useProjectResults } from '../model/projectLabels'
 import { useProjectMutation } from '../hooks/useProjectMutation'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
@@ -78,14 +79,15 @@ function ProjectFacts({ project, canReadChannels }: { project: ProjectDetail; ca
     <dl className={css.data}>
       {fact(mdiPound, text('项目编号', 'Project code'), project.code, css.code)}
       {fact(mdiOfficeBuildingOutline, text('客户', 'Customer'), project.customerName)}
-      {fact(mdiCardAccountDetailsOutline, text('联系人', 'Contacts'), project.contacts.map(({ name }) => name).join(separator))}
+      {fact(mdiCardAccountDetailsOutline, text('联系人', 'Contacts'), project.contacts.map(({ name }) => name).join(separator) || '—')}
       {fact(mdiAccountTieOutline, text('负责销售', 'Sales owner'), project.ownerName)}
       {fact(mdiFlagOutline, text('项目状态', 'Project status'), statusLabel(project))}
       {fact(mdiTagOutline, text('项目类型', 'Project type'), types[project.projectType])}
-      {fact(mdiCashMultiple, text('商机金额（元）', 'Opportunity amount (CNY)'), formatMoney(project.opportunityAmount), css.amount)}
+      {fact(mdiCashMultiple, text('商机金额（元）', 'Opportunity amount (CNY)'), formatOpportunityAmount(project.opportunityAmount), css.amount)}
       {fact(mdiCalendarClockOutline, text('预签时间', 'Expected signing date'), project.expectedSigningDate)}
       {channels && fact(mdiAccountNetworkOutline, text('关联渠道', 'Linked channels'), channels, css.channels)}
     </dl>
+    <ProjectSource project={project} />
   </div>
 }
 

@@ -1,5 +1,5 @@
 export { projectsBaseUrl, projectsPageSize, type ProjectListResponse } from '../api/projectApi'
-export { getStageName, useStageText } from '../model/projectLabels'
+export { formatOpportunityAmount, getStageName, useStageText } from '../model/projectLabels'
 export { projectChoices } from '../model/workflow'
 export { ProjectName } from '../components/ProjectName'
 

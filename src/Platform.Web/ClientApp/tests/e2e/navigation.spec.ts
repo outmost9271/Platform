@@ -192,7 +192,7 @@ test('tab-focus', { tag: '@后台和项目跨路由切换后焦点仍在激活�
     await page.goto(start)
     if (start === '/projects') {
       const tabs = page.getByRole('tablist', { name: '项目管理' })
-      await expect(tabs.getByRole('tab')).toHaveText(['项目管理', '报价审批', '审批设置', '纷享项目'])
+      await expect(tabs.getByRole('tab')).toHaveText(['项目管理', '报价审批', '审批设置'])
     }
     await page.getByRole('tab', { name: from, exact: true }).press(key)
     await expect(page).toHaveURL(destination)

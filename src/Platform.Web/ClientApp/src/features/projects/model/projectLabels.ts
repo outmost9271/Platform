@@ -1,7 +1,10 @@
 import { useTranslation } from 'react-i18next'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
-import type { Choice, ProjectStatus, ProjectSummary, ProjectType, QuoteStatus, StageDefinition } from '../api/projectApi'
+import { formatMoney } from '@Shared/utils/currency'
+import type { Choice, ProjectIdentity, ProjectStatus, ProjectSummary, ProjectType, QuoteStatus, StageDefinition } from '../api/projectApi'
 import { closedStage } from './workflow'
+
+export const formatOpportunityAmount = (value: number | null) => value === null ? '—' : formatMoney(value)
 
 export function useProjectResults(): Record<string, string> {
   const text = useBilingualText()
@@ -21,11 +24,12 @@ export function useQuoteLabels(): Record<QuoteStatus, [string, string]> {
 
 export function useProjectLabels() {
   const text = useBilingualText()
-  const statuses: Record<ProjectStatus, string> = {
+  const entryStatuses: Record<ProjectIdentity['projectStatus'], string> = {
     committed: text('必签', 'Committed'),
     sprint: text('冲刺', 'Stretch'),
     highRisk: text('高风险', 'High risk'),
   }
+  const statuses: Record<ProjectStatus, string> = { ...entryStatuses, unknown: text('待核对', 'Needs review') }
   const types: Record<ProjectType, string> = {
     initialContact: text('接触类', 'Initial contact'),
     other: text('其他', 'Other'),
@@ -36,7 +40,7 @@ export function useProjectLabels() {
   function statusLabel({ projectStatus, isLowRisk }: Pick<ProjectSummary, 'projectStatus' | 'isLowRisk'>) {
     return projectStatus === 'sprint' && isLowRisk ? `${statuses.sprint} · ${lowRisk}` : statuses[projectStatus]
   }
-  return { statuses, types, lowRisk, statusLabel }
+  return { entryStatuses, statuses, types, lowRisk, statusLabel }
 }
 
 /** Translate only for display: the server uses the original names as field and task identifiers. */

@@ -405,6 +405,115 @@ test('combined-filters', { tag: '@组合筛选按确认生效，支持多选、�
   await expect(summary).toHaveCount(0)
 })
 
+test('source-project', { tag: '@同步项目与手工项目共用看板和列表，按原流程补资料、跟进和报价' }, async ({ page }) => {
+  const { project, metadata, writes } = await setup(page, 6)
+  const manual = { ...project, id: '01900000-0000-7000-8000-000000000002', name: '手工建档项目', code: 'XM2', stage: 1 }
+  const inactive = { id: 'former', name: '原销售' }
+  metadata.filterUsers = [...metadata.users, inactive]
+  Object.assign(project, {
+    ownerId: inactive.id, ownerName: inactive.name, projectStatus: 'unknown', opportunityAmount: null, contacts: [],
+    sourceId: 'source-1', sourceStage: '项目中标', sourceStatus: '重点', sourceType: '增购', sourceIssue: '原金额未填写',
+    sourceFields: [{ label: '决策依据', value: '交付周期符合要求' }],
+  } satisfies Partial<ProjectDetail>)
+  project.content.quotes = []
+  const metrics = { count: 2, opportunityAmount: 100, openAmount: 100, contractAmount: 0, highRisk: 0, overdue: 0, unfollowed: 2, pending: 0 }
+  await page.route(url => url.pathname === `${api}/board`, route => route.fulfill({ json: {
+    today: date, forecast: boardForecast(1, 100), summary: metrics, results: [{ key: 'open', metrics }], months: [],
+    statuses: [{ key: 'sprint', metrics: { count: 1, opportunityAmount: 100 } }, { key: 'unknown', metrics: { count: 1, opportunityAmount: 0 } }],
+  } }))
+  await page.route(url => url.pathname === api, route => {
+    const query = new URL(route.request().url()).searchParams
+    const items = [project, manual].filter(item => (!query.has('projectStatus') || query.has('projectStatus', item.projectStatus)) &&
+      (!query.has('ownerId') || query.has('ownerId', item.ownerId)))
+    const stageCounts = [1, 2, 3, 4, 5, 6, 7].map(id => items.filter(item => item.stage === id).length)
+    return route.fulfill({ json: { items, page: 1, total: items.length, stageCounts } })
+  })
+  await page.goto('/projects')
+  const lane = page.getByRole('region', { name: '待核对项目' })
+  const row = page.getByRole('link', { name: /回归验证项目/ })
+  await expect(page.getByRole('region', { name: '冲刺项目' })).toContainText(manual.name)
+  await expect(lane.getByRole('link')).toContainText('原阶段：项目中标')
+  await expect(row).toContainText('项目完结')
+  await expect(row).toContainText('—')
+  await expect(row).not.toContainText('0.00 万')
+  await lane.getByRole('button', { name: '展开待核对项目' }).click()
+  await expect(row).toContainText('原阶段：项目中标')
+  await page.getByRole('button', { name: '项目列表', exact: true }).click()
+  await expect(page.getByRole('list', { name: '项目列表' }).getByRole('link')).toHaveCount(2)
+  for (const label of ['项目完结', '原阶段：项目中标', '待核对']) await expect(row).toContainText(label)
+  await page.getByRole('button', { name: '组合筛选' }).click()
+  const filters = page.getByRole('dialog', { name: '组合筛选' })
+  for (const [label, name] of [['负责销售', inactive.name], ['项目状态 / 风险', '待核对']]) {
+    const select = filters.getByRole('combobox', { name: label })
+    await select.click()
+    await page.getByRole('option', { name, exact: true }).click()
+    await select.press('Escape')
+  }
+  const sent = page.waitForRequest(request => {
+    const url = new URL(request.url())
+    return url.pathname === api && url.searchParams.get('ownerId') === inactive.id && url.searchParams.get('projectStatus') === 'unknown'
+  })
+  await filters.getByRole('button', { name: '应用筛选' }).click()
+  await sent
+  await expect(page.getByRole('link', { name: /手工建档项目/ })).toHaveCount(0)
+  await row.click()
+  await expect(page).toHaveURL(`/projects/${projectId}`)
+  const facts = page.getByLabel('项目基本信息')
+  await expect(facts).toContainText('原阶段：项目中标')
+  await expect(facts).toContainText('原金额未填写')
+  await expect(facts).not.toContainText('0.00')
+  await expect(page.getByRole('heading', { name: '项目完结', exact: true })).toBeVisible()
+  await expect(page.getByRole('radio', { name: '赢单' })).not.toBeChecked()
+  await expect(facts.getByText('交付周期符合要求')).not.toBeVisible()
+  await facts.getByRole('button', { name: /来源信息/ }).click()
+  await expect(facts.getByText('交付周期符合要求')).toBeVisible()
+  await page.getByRole('button', { name: '编辑项目资料' }).click()
+  const form = page.getByRole('dialog', { name: '编辑项目资料' })
+  await expect(form.getByRole('combobox', { name: /负责销售/ })).toHaveValue('原销售（已停用）')
+  const amount = form.getByLabel('商机金额（元）')
+  await expect(amount).toHaveValue('')
+  const save = form.getByRole('button', { name: '保存修改' })
+  await save.click()
+  for (const message of ['请至少选择一位联系人。', '请选择项目状态', '请输入商机金额']) await expect(form.getByText(message)).toBeVisible()
+  expect(writes).toHaveLength(0)
+  const people = form.getByRole('combobox', { name: /联系人/ })
+  await people.click()
+  await page.getByRole('option', { name: '客户代表' }).click()
+  await people.press('Escape')
+  await form.getByRole('combobox', { name: /项目状态/ }).click()
+  await expect(page.getByRole('option')).toHaveText(['必签', '冲刺', '高风险'])
+  await page.getByRole('option', { name: '必签' }).click()
+  await amount.fill('0.01')
+  await save.click()
+  await expect(form).toHaveCount(0)
+  expect(writes[0]).toMatchObject({ action: `/${project.id}/basic`, input: { input: {
+    ownerId: inactive.id, opportunityAmount: 0.01, expectedSigningDate: date, projectStatus: 'committed', contactIds: ['contact'],
+  } } })
+  await page.getByRole('tab', { name: '跟进记录' }).click()
+  await page.getByRole('button', { name: '新增跟进' }).click()
+  const followUp = page.getByRole('dialog', { name: '新增跟进' })
+  await selectAllOptions(followUp.getByRole('combobox', { name: /客户联系人/ }), '客户代表')
+  await followUp.getByLabel('跟进内容').fill('已沟通签约安排')
+  await followUp.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(page.getByRole('list', { name: '跟进记录' })).toContainText('已沟通签约安排')
+  await page.getByRole('tab', { name: '报价单' }).click()
+  await expect(page.getByRole('button', { name: '新建报价' })).toBeEnabled()
+  expect(project).toMatchObject({ stage: 6, result: 'open', sourceStage: '项目中标' })
+})
+
+test('source-closure', { tag: '@历史终态缺少完结表单仍展示原阶段和项目结果，不补造日期' }, async ({ page }) => {
+  const { project } = await setup(page, 7)
+  project.sourceStage = '已签约'
+  project.result = 'won'
+  project.content.quotes = []
+  await page.goto(`/projects/${project.id}`)
+  await expect(page.getByLabel('项目基本信息')).toContainText('原阶段：已签约')
+  await expect(page.getByRole('heading', { name: '项目已完结' })).toBeVisible()
+  await expect(page.getByText('赢单', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '实际签约日期' }).locator('..').locator('p')).toHaveText('—')
+  await expect(page.getByRole('button', { name: /编辑项目资料|保存阶段|确认完结/ })).toHaveCount(0)
+})
+
 test('create-project', { tag: '@建档搜索并多选联系人和客户渠道，切换客户清空两者，创建后直接进入需求识别' }, async ({ page }) => {
   const { project, channelReads, writes } = await setup(page)
   await page.clock.setFixedTime(new Date(`${date}T06:00:00Z`))
@@ -427,6 +536,7 @@ test('create-project', { tag: '@建档搜索并多选联系人和客户渠道，
   await form.getByLabel('项目名称').fill(project.name)
   const select = async (field: string, value: string) => {
     await form.getByRole('combobox', { name: new RegExp(`^${field}`) }).click()
+    if (field === '项目状态') await expect(page.getByRole('option')).toHaveText(['必签', '冲刺', '高风险'])
     await page.getByRole('option', { name: value }).click()
   }
   await select('客户', project.customerName)

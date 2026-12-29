@@ -20,6 +20,7 @@ import { isProjectBoard, type ProjectBoardData } from '../model/projectBoard'
 import { getStageName, useProjectLabels, useProjectResults, useStageText } from '../model/projectLabels'
 import ProjectEntry from '../components/ProjectEntry'
 import { ProjectName } from '../components/ProjectName'
+import { SourceStage } from '../components/ProjectSource'
 import { emptyFilters, projectQuery, selectStage, type ProjectFilters } from '../model/projectFilters'
 import { formatDateTime } from '@Shared/utils/businessDate'
 import { isResourceUnavailable } from '@Shared/api/httpError'
@@ -35,11 +36,6 @@ function usePortfolio(grouped: boolean) {
   const { initial, detailLink, remember, page, setPage, onPageLoaded } = useListReturn(defaults, projectsPageSize)
   const [filters, setFilters] = useState(initial.filters)
   const search = usePagedSearch(initial.search, setPage)
-  const groups = useProjectLanes({ enabled: grouped && !search.pending, filters, search: search.query }, initial.grouped)
-  const position = { filters, search: search.query }
-  // Read column offsets at navigation time, not on every render or scroll event.
-  const snapshot = () => grouped ? { ...position, grouped: groups.position() } : position
-  const link = detailLink(position)
   const projectView = grouped ? 'board' : 'list'
   const query = projectQuery(grouped ? null : page, search.query, filters)
   const key = `${projectsBaseUrl}${grouped ? '/board' : ''}${query ? `?${query}` : ''}`
@@ -47,6 +43,13 @@ function usePortfolio(grouped: boolean) {
     keepPreviousData: false, shouldRetryOnError: false, dedupingInterval: 0,
     onSuccess: response => onPageLoaded('items' in response ? response : { total: response.summary.count }),
   })
+  const hasUnknown = !!(request.data && 'statuses' in request.data &&
+    request.data.statuses.some(({ key, metrics }) => key === 'unknown' && metrics.count > 0))
+  const groups = useProjectLanes({ enabled: grouped && !search.pending, filters, search: search.query, hasUnknown }, initial.grouped)
+  const position = { filters, search: search.query }
+  // Read column offsets at navigation time, not on every render or scroll event.
+  const snapshot = () => grouped ? { ...position, grouped: groups.position() } : position
+  const link = detailLink(position)
   const error = groups.unavailable ?? request.error
   const validating = request.isValidating || groups.loading
   const response = !search.pending && !isResourceUnavailable(error) ? request.data : undefined
@@ -155,11 +158,13 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
             </div>
             <div>
               <Text size="sm" lineClamp={2} title={item.customerName}>{item.customerName}</Text>
-              <Text size="xs" c="dimmed">{item.contacts.map(({ name }) => name).join(text('、', ', '))}</Text>
+              <Text size="xs" c="dimmed">{item.contacts.map(({ name }) => name).join(text('、', ', ')) || '—'}</Text>
             </div>
             <div>{item.result !== 'open' ? <Badge variant="light" color={item.result === 'won' ? 'teal' : 'gray'}>{results[item.result]}</Badge>
               : <><Text size="sm" fw={500}>{stageText(getStageName(meta.stages, item.stage, ''))}</Text>
-                <StagePosition stage={item.stage} stagePath={item.stagePath} /></>}</div>
+                <StagePosition stage={item.stage} stagePath={item.stagePath} /></>}
+              <SourceStage project={item} />
+            </div>
             <div data-label={statusLabel}>{item.projectStatus === 'highRisk'
               ? <Badge variant="light" color="red">{statuses[item.projectStatus]}</Badge>
               : statuses[item.projectStatus]}</div>

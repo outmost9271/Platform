@@ -44,7 +44,7 @@ function useFilterFields({ steps, results, meta }: Pick<Props, 'steps' | 'result
     updatedAt: text('最近更新', 'Last updated'), completedDate: text('完结日期', 'Closed'),
   }
   const fields = {
-    ownerId: { label: text('负责销售', 'Sales owner'), data: projectChoices(meta.users, [], '').data },
+    ownerId: { label: text('负责销售', 'Sales owner'), data: projectChoices(meta.filterUsers ?? meta.users, [], '').data },
     stage: { label: text('项目阶段', 'Stage'), data: steps.slice(1).map((label, index) => ({ label, value: String(index + 1) })) },
     projectType: { label: text('项目类型', 'Project type'), data: options(types) },
     projectStatus: { label: text('项目状态 / 风险', 'Status / risk'), data: options(statuses) },

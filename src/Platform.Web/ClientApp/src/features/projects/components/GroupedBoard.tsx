@@ -26,9 +26,10 @@ import {
   type ProjectBoardData,
 } from '../model/projectBoard'
 import type { ProjectFilters } from '../model/projectFilters'
-import { useProjectLabels, useProjectResults } from '../model/projectLabels'
+import { formatOpportunityAmount, useProjectLabels, useProjectResults } from '../model/projectLabels'
 import { projectResultColors } from '../public/customerRecords'
 import { ProjectName } from './ProjectName'
+import { SourceStage } from './ProjectSource'
 import { QuarterForecast } from './QuarterForecast'
 import css from './GroupedBoard.module.css'
 
@@ -89,24 +90,19 @@ function OutcomeOrStage({
   compact?: boolean
 }) {
   const showLowRisk = item.projectStatus === 'sprint' && item.isLowRisk
-  const stageName = steps[item.stage] ?? ''
-  if (item.result !== 'open') {
-    return (
-      <span className={css.stageBadges}>
-        <Badge size="xs" variant="light" color={item.result === 'won' ? 'teal' : 'gray'}>
-          {results[item.result]}
-        </Badge>
-        {showLowRisk && <Badge size="xs" variant="light">{lowRiskLabel}</Badge>}
-      </span>
-    )
-  }
+  const open = item.result === 'open'
   return (
     <div className={css.dealStage}>
       <span className={css.stageBadges}>
-        <Text span size="xs" fw={500}>{stageName}</Text>
+        {open ? <Text span size="xs" fw={500}>{steps[item.stage]}</Text> : (
+          <Badge size="xs" variant="light" color={item.result === 'won' ? 'teal' : 'gray'}>
+            {results[item.result]}
+          </Badge>
+        )}
         {showLowRisk && <Badge size="xs" variant="light">{lowRiskLabel}</Badge>}
       </span>
-      {!compact && <StageMeter stage={item.stage} stagePath={item.stagePath} />}
+      {open && !compact && <StageMeter stage={item.stage} stagePath={item.stagePath} />}
+      <SourceStage project={item} />
     </div>
   )
 }
@@ -398,6 +394,8 @@ function StatusLane({
                     {items.map((item) => {
                       const overdue = item.result === 'open' && item.expectedSigningDate < today
                       const href = `/projects/${encodeURIComponent(item.id)}`
+                      const amount = item.opportunityAmount === null ? '—' : `${wanNumber(item.opportunityAmount, 'fixed2')} ${shortWan}`
+                      const amountTitle = formatOpportunityAmount(item.opportunityAmount)
 
                       if (expanded) {
                         return (
@@ -424,9 +422,7 @@ function StatusLane({
                                 <OutcomeOrStage item={item} steps={steps} results={results} lowRiskLabel={lowRiskLabel} />
                               </div>
                               <Text size="sm" data-label={typeHeading}>{types[item.projectType]}</Text>
-                              <Text size="sm" fw={600} title={formatMoney(item.opportunityAmount)} data-label={text('商机金额', 'Amount')}>
-                                {wanNumber(item.opportunityAmount, 'fixed2')} {shortWan}
-                              </Text>
+                              <Text size="sm" fw={600} title={amountTitle} data-label={text('商机金额', 'Amount')}>{amount}</Text>
                               <Text size="sm" data-label={text('负责销售', 'Owner')}>{item.ownerName}</Text>
                               <Text size="sm" data-label={text('预签时间', 'Signing date')}>
                                 <SigningDate date={item.expectedSigningDate} overdue={overdue} label={overdueLabel} />
@@ -458,9 +454,7 @@ function StatusLane({
                                 <OutcomeOrStage item={item} steps={steps} results={results} lowRiskLabel={lowRiskLabel} />
                               </div>
                               <div className={css.dealEconomics}>
-                                <span className={css.dealAmount} title={formatMoney(item.opportunityAmount)}>
-                                  {wanNumber(item.opportunityAmount, 'fixed2')} {shortWan}
-                                </span>
+                                <span className={css.dealAmount} title={amountTitle}>{amount}</span>
                                 <span className={css.dealSubline}>
                                   <span>{item.ownerName}</span>
                                   <SigningDate date={item.expectedSigningDate} overdue={overdue} label={overdueLabel} />
@@ -478,16 +472,14 @@ function StatusLane({
                               <Text data-record-title size="sm" fw={600} lineClamp={2} title={item.name}>
                                 <ProjectName project={item} />
                               </Text>
-                              <span className={css.dealAmount} title={formatMoney(item.opportunityAmount)}>
-                                {wanNumber(item.opportunityAmount, 'fixed2')} {shortWan}
-                              </span>
+                              <span className={css.dealAmount} title={amountTitle}>{amount}</span>
                             </div>
                             <span className={css.dealMeta} title={item.customerName}>{item.customerName}</span>
                             <div className={css.compactBottom}>
-                              <span className={css.compactTags}>
+                              <div className={css.compactTags}>
                                 <OutcomeOrStage item={item} steps={steps} results={results} lowRiskLabel={lowRiskLabel} compact />
                                 <span>· {item.ownerName}</span>
-                              </span>
+                              </div>
                               <SigningDate date={item.expectedSigningDate} overdue={overdue} label={overdueLabel} />
                             </div>
                           </Link>
@@ -551,7 +543,7 @@ export function GroupedBoard({ data, groups, filters, apply, steps, link }: Prop
         </>
       )}
 
-      <div className={css.lanes} data-expanded={Boolean(activeExpanded) || undefined}>
+      <div className={css.lanes} data-expanded={Boolean(activeExpanded) || undefined} data-review={visibleLanes.length > 3 || undefined}>
         {visibleLanes.map((lane) => {
           const title = text(`${statuses[lane.status]}项目`, `${statuses[lane.status]} projects`)
           const metrics = statusMetrics.get(lane.status) ?? { count: 0, opportunityAmount: 0 }

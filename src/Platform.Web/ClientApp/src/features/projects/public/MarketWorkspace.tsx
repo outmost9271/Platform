@@ -1,9 +1,8 @@
 import { Alert, Button, Group, Stack } from '@mantine/core'
-import { mdiArchiveOutline, mdiClipboardCheckOutline, mdiFolderMultipleOutline, mdiTuneVariant } from '@mdi/js'
+import { mdiClipboardCheckOutline, mdiFolderMultipleOutline, mdiTuneVariant } from '@mdi/js'
 import { useTranslation } from 'react-i18next'
 import type { ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { Role } from '@Api'
 import { WithNavBar } from '@App/layout/WithNavbar'
 import { WorkspacePage } from '@App/layout/WorkspacePage'
 import { usePageTitle } from '@App/navigation/usePageTitle'
@@ -17,7 +16,7 @@ import { useProjectMetadata } from '../hooks/useProjectMetadata'
 import { isProjectBoard } from '../model/projectBoard'
 
 export default function MarketWorkspace({ section, children }: {
-  section: 'projects' | 'approvals' | 'settings' | 'fxiaoke' | 'detail'
+  section: 'projects' | 'approvals' | 'settings' | 'detail'
   children: (meta: ProjectMetadata) => ReactNode
 }) {
   const { t } = useTranslation()
@@ -30,12 +29,10 @@ export default function MarketWorkspace({ section, children }: {
   const data = allowed && !isResourceUnavailable(metadata.error) ? metadata.data : undefined
   const meta = data?.canReadChannels && !session.allows('channels.access') ? { ...data, canReadChannels: false } : data
   const approval = meta?.canApprove
-  const canReadFxiaoke = session.role === Role.Admin && meta?.isAdmin
   const tabs = [
     { tabKey: 'projects', label: text('项目管理', 'Projects'), icon: mdiFolderMultipleOutline },
     ...(approval ? [{ tabKey: 'approvals', label: text('报价审批', 'Approvals'), icon: mdiClipboardCheckOutline }] : []),
     { tabKey: 'settings', label: text('审批设置', 'Approval settings'), icon: mdiTuneVariant },
-    ...(canReadFxiaoke ? [{ tabKey: 'fxiaoke', label: text('纷享项目', 'Fxiaoke projects'), icon: mdiArchiveOutline }] : []),
   ]
   const current = tabs.findIndex((item) => item.tabKey === section)
   const title = t('common.tab.projects')
@@ -56,7 +53,7 @@ export default function MarketWorkspace({ section, children }: {
     </Alert>
     if (session.status === 'pending') return <WorkspacePending />
     if (session.status === 'unavailable') return <ReadError error={session.error} retry={() => void session.mutate()} />
-    if (!allowed || (section === 'fxiaoke' && meta && !canReadFxiaoke)) {
+    if (!allowed) {
       return <Alert color="orange">{text('当前账号没有访问权限，请联系管理员。', 'Ask your administrator for access.')}</Alert>
     }
     if (section === 'approvals' && meta && !meta.canApprove) return <Alert color="orange">
