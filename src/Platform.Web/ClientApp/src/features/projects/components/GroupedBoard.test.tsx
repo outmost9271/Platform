@@ -75,12 +75,14 @@ function renderBoard(expanded: ProjectStatus | null = null, disabledStatus?: Pro
       summaryItem({ id: '3', name: '高风险预警单', projectStatus: 'highRisk', projectType: 'other', expectedSigningDate: '2026-12-05', opportunityAmount: 150000.09 }),
     ], disabledStatus !== 'highRisk'),
     makeLane('committed', [
-      summaryItem({ id: '4', name: '必签大单', projectStatus: 'committed', expectedSigningDate: '2026-12-28', opportunityAmount: 300000 }),
+      summaryItem({ id: '4', name: '必签大单', projectStatus: 'committed', expectedSigningDate: '2026-12-28', opportunityAmount: 300000,
+        sourceId: 'source-4', sourceStage: '商务谈判' }),
     ], disabledStatus !== 'committed'),
   ]
   const groups: ReturnType<typeof useProjectLanes> = {
     lanes, expanded, setExpanded: () => {}, reset: () => {}, unavailable: undefined, loading: false, refresh: () => {},
-    position: () => ({ expanded, sprint: { page: 1, top: 0 }, highRisk: { page: 1, top: 0 }, committed: { page: 1, top: 0 } }),
+    position: () => ({ expanded, sprint: { page: 1, top: 0 }, highRisk: { page: 1, top: 0 },
+      committed: { page: 1, top: 0 }, unknown: { page: 1, top: 0 } }),
   }
   return renderToStaticMarkup(
     <MemoryRouter>
@@ -118,6 +120,8 @@ describe('项目看板布局与字段', () => {
       expect(text).toContain(expected)
     }
     expect(text).toContain('已成交项目客户-2·XM-2赢单低风险')
+    expect(text).toContain('价值认可原阶段：商务谈判')
+    expect(html).not.toContain('待核对项目')
     expect(html).toContain('title="预签已逾期"')
     for (const amount of [1150000.09, 750000.09, 650000.09, 150000.09]) expect(html).toContain(`title="${formatMoney(amount)}"`)
   })

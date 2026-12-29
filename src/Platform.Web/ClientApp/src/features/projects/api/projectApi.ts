@@ -33,9 +33,11 @@ export interface ProjectMetadata {
   canReadChannels: boolean
   stages: StageDefinition[]
   users: Choice[]
+  /** Includes inactive owners for filtering, not for new assignments. */
+  filterUsers?: Choice[]
 }
 
-export type ProjectStatus = 'committed' | 'sprint' | 'highRisk'
+export type ProjectStatus = 'committed' | 'sprint' | 'highRisk' | 'unknown'
 export type ProjectType = 'initialContact' | 'other' | 'under100k' | 'renewal'
 
 interface ProjectAttributes {
@@ -47,6 +49,7 @@ interface ProjectAttributes {
 }
 
 export interface ProjectIdentity extends ProjectAttributes {
+  projectStatus: Exclude<ProjectStatus, 'unknown'>
   name: string
   customerId: string
   contactIds: string[]
@@ -194,7 +197,13 @@ export interface ProjectSummary extends ProjectAttributes {
   /** Editable stages including the closing form, excluding the final read-only state. */
   stagePath: number[]
   result: ProjectResult
-  opportunityAmount: number
+  opportunityAmount: number | null
+  /** Source labels are descriptive only. Local stages and results drive the workflow. */
+  sourceId?: string | null
+  sourceStage?: string | null
+  sourceStatus?: string | null
+  sourceType?: string | null
+  sourceIssue?: string | null
   contacts: Choice[]
   channels: ChannelOption[] | null
   updatedAt: number
@@ -204,6 +213,7 @@ export interface ProjectSummary extends ProjectAttributes {
 }
 
 export interface ProjectDetail extends ProjectSummary {
+  sourceFields?: { label: string; value: string }[]
   customerId: string
   completedDate: string | null
   createdAt: number

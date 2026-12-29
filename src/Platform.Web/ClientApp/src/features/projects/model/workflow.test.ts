@@ -72,6 +72,23 @@ describe('项目建档与阶段边界', () => {
     const draft = initialIdentity({ ...meta, isAdmin: true }, { ...project, ownerId: 'other' })
     expect(draft.ownerId).toBe('other')
   })
+  it('来源项目保留停用负责人，补齐状态、联系人和正数金额后只提交本地资料', () => {
+    const inactive = { id: 'former', name: '原销售' }
+    const draft = initialIdentity({ ...meta, isAdmin: true, filterUsers: [inactive] }, {
+      ...project, sourceId: 'source', sourceStage: '项目中标', ownerId: inactive.id, ownerName: inactive.name,
+      projectStatus: 'unknown', opportunityAmount: null, contacts: [],
+    })
+    expect(draft).toMatchObject({ ownerId: inactive.id, opportunityAmount: '', expectedSigningDate: project.expectedSigningDate })
+    const filled = { ...draft, opportunityAmount: '0.01', contacts: project.contacts }
+    expect(projectInput(filled, true)).toBeNull()
+    const ready = chooseProjectStatus(filled, 'committed')
+    expect(projectInput({ ...ready, contacts: [] }, true)).toBeNull()
+    expect(projectInput({ ...ready, opportunityAmount: '' }, true)).toBeNull()
+    const payload = projectInput(ready, true)
+    expect(payload).toMatchObject({ ownerId: inactive.id, projectStatus: 'committed', opportunityAmount: 0.01 })
+    expect(payload).not.toHaveProperty('sourceId')
+    expect(payload).not.toHaveProperty('sourceStage')
+  })
   it('项目资料可回显和修改，不根据金额推断项目类型', () => {
     const draft = initialIdentity(meta, project)
     expect(draft).toMatchObject({ projectStatus: 'sprint', projectType: 'renewal', expectedSigningDate: '2027-04-01' })
@@ -176,6 +193,18 @@ describe('项目建档与阶段边界', () => {
     expect(stageRollback(current, meta)?.targets).toEqual([first])
     expect(projectSteps({ ...current, stage: 7, result: 'won' }, meta)).toEqual(steps)
     expect(stageRollback({ ...current, stage: 6 }, meta)?.targets).toEqual([first, procurement])
+  })
+  it('没有完结表单的历史终态仅回显已知结果，不用原阶段或预签时间填补本地记录', () => {
+    const current = { ...standard, sourceId: 'source', sourceStage: '项目中标', stage: 6 }
+    expect(stageDraft(current, closing).fields).toMatchObject({ 项目结果: '', 完结日期: '' })
+    for (const [sourceStage, result] of [['已签约', 'won'], ['输单', 'lost'], ['无效', 'invalid']] as const) {
+      const closed = { ...current, stage: 7, result, sourceStage }
+      expect(stageDraft(closed, closing)).toMatchObject({
+        fields: { 项目结果: result, 完结日期: '', 实际签约金额: '', 项目总结: '' }, completedTasks: [],
+      })
+      expect(stageDraft({ ...closed, completedDate: '2026-12-01' }, closing).fields.完结日期).toBe('2026-12-01')
+      expect(stageRollback(closed, meta)).toBeNull()
+    }
   })
   it('项目完结可暂存，只有赢单填写签约金额并确认交付，切换结果不带出金额和勾选', () => {
     const current = { ...standard, stage: 6 }
