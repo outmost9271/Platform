@@ -15,7 +15,7 @@ export type Row = {
   selfScore: number | null
   leaderScore: number | null
 }
-export type Member = Person & { rows: Row[] }
+export type Member = Person & { rows: Row[]; lastSubmittedRows: Row[] | null }
 export type Cycle = {
   version: number
   leaderId: string
@@ -67,6 +67,21 @@ export function permissions(view: View, data: Workspace, memberId?: string) {
 
 export function toInput(row: Row): InputRow {
   return { ...row, weight: String(row.weight ?? ''), selfScore: String(row.selfScore ?? ''), leaderScore: String(row.leaderScore ?? '') }
+}
+
+// Compare raw editor values, not validated rows: even an unfinished number must be recoverable.
+export function restoreTarget(cycle: Cycle, member: Member, inputs: InputRow[], rights: ReturnType<typeof permissions>) {
+  const submitted = member.lastSubmittedRows
+  if (!submitted) return null
+  if (cycle.revisingPlan && rights.plan) return submitted.map(toInput)
+  if (!cycle.resultSubmitted || !rights.result) return null
+
+  const byId = new Map(submitted.map((row) => [row.id, toInput(row)]))
+  return inputs.map((current) => {
+    const previous = byId.get(current.id)
+    return previous ? { ...current, completion: previous.completion, selfScore: previous.selfScore,
+      leaderScore: rights.score ? previous.leaderScore : current.leaderScore } : current
+  })
 }
 
 export function newItem(plan?: Row): InputRow {

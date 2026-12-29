@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isUuid } from '@Shared/utils/uuid'
 import {
-  adoptSelfScores, hasChanges, membersWithResults, newItem, permissions, submissionIssue, toInput, toRows, total,
+  adoptSelfScores, hasChanges, membersWithResults, newItem, permissions, restoreTarget, submissionIssue, toInput, toRows, total,
   type Cycle, type Row, type Workspace,
 } from './model'
 
@@ -9,7 +9,7 @@ const row: Row = {
   id: 'a', title: '销售额', weight: 100, requirement: '新增订单', standard: '按回款计分', source: '财务',
   completion: '已完成', selfScore: 112.35, leaderScore: 112.35,
 }
-const member = { id: 'me', name: '组员甲', position: '销售', rows: [row] }
+const member = { id: 'me', name: '组员甲', position: '销售', rows: [row], lastSubmittedRows: null }
 const cycle: Cycle = {
   version: 2, leaderId: 'leader', planSubmitted: true, resultSubmitted: false, canRevisePlan: false,
   revisingPlan: false, resultChanged: false,
@@ -60,6 +60,32 @@ describe('月度绩效编辑边界', () => {
     expect(hasChanges(next, original)).toBe(true)
     expect(hasChanges([...original].reverse(), original)).toBe(true)
     expect(hasChanges(original.map((input) => ({ ...input })), original)).toBe(false)
+  })
+
+  it('修订时按上次提交的项目及顺序回填，新增、删除和未保存的输入均可恢复', () => {
+    const revising = { ...cycle, planSubmitted: false, revisingPlan: true }
+    const first = { ...row, completion: '', selfScore: null, leaderScore: null, weight: 60 }
+    const second = { ...first, id: 'b', title: '客户回访', weight: 40 }
+    const sheet = { ...member, rows: [second], lastSubmittedRows: [first, second] }
+    const current = [{ ...toInput(second), weight: '1.' }, newItem()]
+    const restored = restoreTarget(revising, sheet, current, permissions('team', { ...data, cycle: revising }, sheet.id))
+    expect(restored).toEqual([toInput(first), toInput(second)])
+    expect(current[0].weight).toBe('1.')
+    expect(sheet.rows).toEqual([second])
+  })
+
+  it('结果未保存也能按项目回填；员工保留现有上级得分，组长可恢复全部三列', () => {
+    const submitted = { ...cycle, resultSubmitted: true }
+    const sheet = { ...member, lastSubmittedRows: [row] }
+    const current = [{ ...toInput(row), completion: '新说明', selfScore: '0.', leaderScore: '0' }]
+    const owner = permissions('team', data, member.id)
+    const leader = permissions('team', { ...data, isLeader: true }, member.id)
+    expect(restoreTarget(submitted, sheet, current, owner)).toEqual([{ ...toInput(row), leaderScore: '0' }])
+    expect(restoreTarget(submitted, sheet, current, leader)).toEqual([toInput(row)])
+    expect(restoreTarget(submitted, sheet, current, permissions('review', data, member.id))).toBeNull()
+    expect(restoreTarget(cycle, sheet, current, owner)).toBeNull()
+    expect(restoreTarget(submitted, member, current, owner)).toBeNull()
+    expect(current[0].completion).toBe('新说明')
   })
 
   it('修订计划按人计数，单独填写说明、自评零分或上级零分也属于需要清空的结果', () => {

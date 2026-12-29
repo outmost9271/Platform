@@ -31,7 +31,7 @@ public sealed class PerformanceTests(WebApplicationTestFactory factory) : IAsync
         public Member For(Actor actor) => Assert.Single(Members, m => m.Id == actor.Id);
         public Row OnlyRow(Actor actor) => Assert.Single(For(actor).Rows);
     }
-    private sealed record Member(Guid Id, Row[] Rows);
+    private sealed record Member(Guid Id, Row[] Rows, [property: JsonRequired] Row[]? LastSubmittedRows);
     private sealed record Row(Guid Id, string Title, decimal? Weight, string Requirement, string Standard, string Source,
         string Completion, decimal? SelfScore, decimal? LeaderScore);
     private static Row Plan(string title, int weight = 100) => new(Guid.NewGuid(), title, weight, "按期完成", "验收通过", "验收单", "", null, null);
@@ -173,6 +173,7 @@ public sealed class PerformanceTests(WebApplicationTestFactory factory) : IAsync
         Assert.False(cycle.CanRevisePlan);
         Assert.False(cycle.RevisingPlan);
         Assert.False(cycle.ResultChanged);
+        Assert.All(cycle.Members, m => Assert.Null(m.LastSubmittedRows));
         Assert.Equal(result, cycle.OnlyRow(leader).LeaderScore.HasValue);
         Assert.Equal(expected, cycle.OnlyRow(employee));
     }
@@ -182,8 +183,10 @@ public sealed class PerformanceTests(WebApplicationTestFactory factory) : IAsync
     {
         var plan = Plan("项目交付");
         var cycle = await Draft(plan);
+        Assert.All(cycle.Members, m => Assert.Null(m.LastSubmittedRows));
         Assert.Null((await Get(reviewer, "review")).Cycle);
         cycle = await Ok(Submit(leader, cycle, "plan"));
+        Assert.All(cycle.Members, m => Assert.Null(m.LastSubmittedRows));
         await AssertReview(plan);
 
         cycle = await ScoreLeader(cycle);
@@ -207,6 +210,7 @@ public sealed class PerformanceTests(WebApplicationTestFactory factory) : IAsync
         cycle = await Ok(Revise(leader, cycle));
         Assert.False(cycle.PlanSubmitted);
         Assert.True(cycle.RevisingPlan);
+        Assert.All(cycle.Members, m => Assert.Equal(m.Rows, m.LastSubmittedRows));
         await AssertReview(plan);
         Assert.Equal(plan, cycle.OnlyRow(employee));
         Assert.All(cycle.Members.SelectMany(m => m.Rows), r =>
@@ -219,6 +223,8 @@ public sealed class PerformanceTests(WebApplicationTestFactory factory) : IAsync
         await Reject(Submit(leader, cycle, "result"));
         var revised = plan with { Title = "项目交付及验收" };
         cycle = await Ok(Save(employee, cycle, employee, revised));
+        Assert.Equal(plan, Assert.Single(cycle.For(employee).LastSubmittedRows!));
+        Assert.Null(cycle.For(leader).LastSubmittedRows);
         await AssertReview(plan);
         cycle = await Ok(Submit(leader, cycle, "plan"));
         Assert.False(cycle.RevisingPlan);
@@ -245,7 +251,11 @@ public sealed class PerformanceTests(WebApplicationTestFactory factory) : IAsync
         cycle = await Ok(Save(employee, cycle, employee, corrected));
         Assert.True(cycle.ResultSubmitted);
         Assert.True(cycle.ResultChanged);
-        Assert.Equal(corrected, (await Get(leader)).Cycle!.OnlyRow(employee));
+        Assert.Equal(scored, Assert.Single(cycle.For(employee).LastSubmittedRows!));
+        Assert.Null(cycle.For(leader).LastSubmittedRows);
+        var leaderSheet = (await Get(leader)).Cycle!.For(employee);
+        Assert.Equal(corrected, Assert.Single(leaderSheet.Rows));
+        Assert.Equal(scored, Assert.Single(leaderSheet.LastSubmittedRows!));
         await Reject(Revise(leader, cycle));
         await Reject(Submit(leader, cycle, "plan"));
         await Reject(Submit(leader, cycle, "result"));
@@ -259,6 +269,7 @@ public sealed class PerformanceTests(WebApplicationTestFactory factory) : IAsync
         await AssertReview(scored, result: true);
         cycle = await Ok(Submit(leader, cycle, "result"));
         Assert.False(cycle.ResultChanged);
+        Assert.Equal(corrected, Assert.Single(cycle.For(employee).LastSubmittedRows!));
         await AssertReview(corrected, result: true);
         await Reject(Revise(leader, cycle));
     }

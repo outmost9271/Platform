@@ -7,6 +7,8 @@ import { MemoryRouter } from 'react-router'
 import { expect, it, vi } from 'vitest'
 import { LanguageProvider } from '@Shared/i18n/I18n'
 import { PerformanceWorkspace } from './PerformanceWorkspace'
+import { PersonalSheet } from './PersonalSheet'
+import { permissions, toInput, type Workspace } from './model'
 
 vi.mock('@App/navigation/usePageTitle', () => ({ usePageTitle: vi.fn() }))
 const read = vi.hoisted(() => vi.fn())
@@ -76,7 +78,8 @@ it.each([
     selfId: 'a', teamGroups: [{ id: 'g', name: '交付组' }], reviewGroups: [], groupId: 'g', isLeader: leader, canEdit: true,
     cycle: {
       planSubmitted: plan, resultSubmitted: result, canRevisePlan, revisingPlan, resultChanged, leaderId: leader ? 'a' : 'b',
-      members: [{ id: 'a', name: '陈林', position: '', rows: [row] }],
+      members: [{ id: 'a', name: '陈林', position: '', rows: [row], lastSubmittedRows: revisingPlan || result
+        ? [{ ...row, completion: resultChanged ? '上次提交的说明' : row.completion }] : null }],
     },
   } })
   const html = render('team')
@@ -91,9 +94,28 @@ it.each([
   expect(html.includes('>修订计划<')).toBe(canRevisePlan)
   expect(html.includes('上级仍可见原计划')).toBe(revisingPlan)
   expect(html).not.toContain('撤回')
-  expect(html).not.toContain('恢复已提交')
+  expect(html.includes('恢复上次提交')).toBe(revisingPlan || resultChanged)
+  if (resultChanged) expect(html).toMatch(/恢复上次提交.*>保存</s)
   if (submit) expect(html).toContain(submit)
   else expect(html).not.toContain('提交全组')
+})
+
+it('结果只在本地编辑、尚未保存时也能从保存按钮旁恢复，包括未输入完整的分值', () => {
+  const row = { id: 'r', title: '交付', weight: 100, requirement: '按期', standard: '验收', source: '验收单',
+    completion: '按期完成', selfScore: 98, leaderScore: 98 }
+  const member = { id: 'a', name: '陈林', position: '', rows: [row], lastSubmittedRows: [row] }
+  const cycle = { version: 3, planSubmitted: true, resultSubmitted: true, canRevisePlan: false,
+    revisingPlan: false, resultChanged: false, leaderId: 'b', members: [member] }
+  const data: Workspace = { selfId: 'a', groupId: 'g', canEdit: true, isLeader: false, requestToken: '', teamGroups: [], reviewGroups: [], cycle }
+  const html = renderToStaticMarkup(<MantineProvider>
+    <PersonalSheet member={member} cycle={cycle} rights={permissions('team', data, member.id)}
+      inputs={[{ ...toInput(row), selfScore: '9.' }]} rows={null} dirty saving={false} locked={false}
+      update={vi.fn()} discard={vi.fn()} save={vi.fn()} />
+  </MantineProvider>)
+  const buttons = html.match(/<button\b.*?<\/button>/gs) ?? []
+  expect(buttons.at(-2)).toContain('恢复上次提交')
+  expect(buttons.at(-2)).not.toContain('disabled')
+  expect(buttons.at(-1)).toContain('>保存<')
 })
 
 it('查阅已提交计划时保留三列只读结果，未提交不显示为零分', () => {
@@ -107,7 +129,9 @@ it('查阅已提交计划时保留三列只读结果，未提交不显示为零�
       }] }],
     },
   } })
-  const table = render('review').match(/<table\b.*?<\/table>/s)?.[0] ?? ''
+  const html = render('review')
+  expect(html).not.toContain('恢复上次提交')
+  const table = html.match(/<table\b.*?<\/table>/s)?.[0] ?? ''
   expect(table).toMatch(/完成情况.*自评得分.*上级得分/s)
   expect(table).not.toMatch(/<(input|textarea)\b/)
   const cells = Array.from(table.matchAll(/<td\b[^>]*>(.*?)<\/td>/gs), ([, cell]) => cell.replace(/<[^>]+>/g, ''))

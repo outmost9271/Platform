@@ -23,8 +23,9 @@ public sealed class PerformanceCycle
     internal PerformanceMember[] ReadPublished() => JsonSerializer.Deserialize<PerformanceMember[]>(PublishedContent!, JsonSerializerOptions.Web)!;
 
     // Plans, membership and row order are immutable after the first result submission.
-    internal bool HasResultChanges(PerformanceMember[] members) => ResultSubmitted && Content != PublishedContent &&
-        !members.SelectMany(m => m.Rows).SequenceEqual(ReadPublished().SelectMany(m => m.Rows));
+    internal bool HasResultChanges(PerformanceMember[] members, PerformanceMember[]? submitted = null) =>
+        ResultSubmitted && Content != PublishedContent &&
+        !members.SelectMany(m => m.Rows).SequenceEqual((submitted ?? ReadPublished()).SelectMany(m => m.Rows));
 
     internal void Store(PerformanceMember[] members)
     {

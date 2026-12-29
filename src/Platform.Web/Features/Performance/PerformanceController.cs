@@ -68,12 +68,19 @@ public sealed class PerformanceController(AppDbContext db, IAntiforgery antiforg
                 canEdit = isLeader || (!review && group.MemberIds.Contains(selfId));
                 var members = review ? data.ReadPublished() : data.Read();
                 if (!review && !canEdit) members = [.. members.Where(m => m.Id == selfId)];
+                var revisingPlan = !review && !data.PlanSubmitted && data.PublishedContent != null;
+                var submitted = canEdit && (revisingPlan || data.ResultSubmitted)
+                    ? (data.Content == data.PublishedContent ? members : data.ReadPublished()) : null;
+                var restoreRows = submitted?.Where(m => isLeader || m.Id == selfId).ToDictionary(m => m.Id, m => m.Rows);
                 cycle = new
                 {
                     version = canEdit ? data.Version : 0, data.LeaderId, planSubmitted = review || data.PlanSubmitted,
                     data.ResultSubmitted, canRevisePlan = isLeader && data.PlanSubmitted && !data.PlanFinal,
-                    revisingPlan = !review && !data.PlanSubmitted && data.PublishedContent != null,
-                    resultChanged = canEdit && data.HasResultChanges(members), members
+                    revisingPlan, resultChanged = canEdit && data.HasResultChanges(members, submitted),
+                    members = members.Select(m => new
+                    {
+                        m.Id, m.Name, m.Position, m.Rows, lastSubmittedRows = restoreRows?.GetValueOrDefault(m.Id)
+                    })
                 };
             }
         }

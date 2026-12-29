@@ -7,7 +7,7 @@ import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
 import { AssessmentItems } from './AssessmentItems'
 import {
-  adoptSelfScores, amountError, itemLimit, newItem, total,
+  adoptSelfScores, amountError, hasChanges, itemLimit, newItem, restoreTarget, total,
   type Cycle, type InputRow, type Member, type permissions, type Row, type UpdateInputs,
 } from './model'
 import classes from './Performance.module.css'
@@ -20,7 +20,7 @@ type Sheet = {
   update: UpdateInputs
 }
 
-type Action = 'copy' | 'adopt'
+type Action = 'copy' | 'adopt' | 'restore'
 
 function InputDialog({ action, sheet, close }: { action: Action; sheet: Sheet; close: () => void }) {
   const { inputs, member, cycle, rights } = sheet
@@ -28,13 +28,14 @@ function InputDialog({ action, sheet, close }: { action: Action; sheet: Sheet; c
   const others = cycle.members.filter(({ id, rows }) => id !== member.id && rows.length)
   const source = others.find(({ id }) => id === sourceId)
   const full = source && source.rows.length + inputs.length > itemLimit
-  const title = action === 'copy' ? '复制其他成员计划' : '采用自评得分'
+  const title = action === 'copy' ? '复制其他成员计划' : action === 'restore' ? '恢复上次提交' : '采用自评得分'
   function apply() {
     if (action === 'copy' && source && !full) {
       const items = source.rows.map(newItem)
       sheet.update((rows) => [...rows, ...items])
     }
     if (action === 'adopt' && rights.score) sheet.update(adoptSelfScores)
+    if (action === 'restore') sheet.update((rows) => restoreTarget(cycle, member, rows, rights) ?? rows)
     close()
   }
   return <DraggableModal opened title={title} onClose={close} size="md">
@@ -45,8 +46,12 @@ function InputDialog({ action, sheet, close }: { action: Action; sheet: Sheet; c
           data={others.map(({ id, name }) => ({ value: id, label: name }))}
           error={full ? `复制后超过 ${itemLimit} 项，请先减少现有项目。` : undefined} />
         <Text size="sm">仅追加计划字段，不复制完成情况及评分，也不会替换已有项目。</Text>
-      </> : <Text size="sm">将已填写的自评得分填入对应的上级得分，覆盖原有评分。未自评的项目保持不变。</Text>}
-      <Text size="sm" c="dimmed">本次操作只回填编辑区，须另点“保存”才会生效。</Text>
+      </> : action === 'restore' ? <Text size="sm">
+        {cycle.revisingPlan
+          ? `将${member.name}的考核项目、顺序和计划内容恢复到上次提交时的状态。本次新增的项目将移除，已删除的项目会恢复。`
+          : `将${member.name}的完成情况、自评得分${rights.score ? '和上级得分' : ''}恢复到上次提交时的内容。${rights.score ? '' : '上级得分保持不变。'}`}
+      </Text> : <Text size="sm">将已填写的自评得分填入对应的上级得分，覆盖原有评分。未自评的项目保持不变。</Text>}
+      <Text size="sm" c="dimmed">本次操作只回填编辑区，不会自动保存或提交。</Text>
       <FormActions cancelLabel="取消" onCancel={close} submitLabel={action === 'copy' ? '追加计划' : '确认回填'}
         submitDisabled={action === 'copy' && (!source || full)} onSubmitClick={apply} />
     </Stack>
@@ -75,6 +80,8 @@ export function PersonalSheet({ rows, dirty, saving, locked, discard, save, ...s
   const [dialog, setDialog] = useState<Action>()
   const scroll = useRef<HTMLDivElement>(null)
   const editable = rights.plan || rights.result
+  const target = restoreTarget(cycle, member, inputs, rights)
+  const canRestore = target !== null && hasChanges(inputs, target)
   const limitReached = inputs.length >= itemLimit
   const canCopy = cycle.members.some((other) => other.id !== member.id && other.rows.length)
   const canAdopt = inputs.some((row) => row.selfScore && row.selfScore !== row.leaderScore) &&
@@ -113,6 +120,8 @@ export function PersonalSheet({ rows, dirty, saving, locked, discard, save, ...s
       {editable && <Group gap="xs">
         {dirty && <Text size="sm" c="dimmed">未保存</Text>}
         {dirty && <Button variant="default" onClick={discard}>放弃修改</Button>}
+        {target && (cycle.revisingPlan || dirty || canRestore) && <Button variant="default" aria-haspopup="dialog"
+          disabled={!canRestore || locked} onClick={() => setDialog('restore')}>恢复上次提交</Button>}
         <Button disabled={!dirty || !rows || locked} loading={saving} onClick={save}>保存</Button>
       </Group>}
     </Group>
