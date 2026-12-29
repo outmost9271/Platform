@@ -10,6 +10,7 @@ using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.DailyReports;
 using Platform.Web.Features.MarketingPlans.Models;
 using Platform.Web.Features.Organization.Models;
+using Platform.Web.Features.Performance;
 using Platform.Web.Features.ProductLines.Models;
 using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Features.ServiceTickets.Models;
@@ -31,6 +32,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
     public DbSet<SalesApprovalConfiguration> SalesApprovalConfigurations { get; set; } = null!;
     public DbSet<MarketingPlan> MarketingPlans { get; set; } = null!;
     public DbSet<DailyReport> DailyReports { get; set; } = null!;
+    public DbSet<PerformanceGroup> PerformanceGroups { get; set; } = null!;
+    public DbSet<PerformanceCycle> PerformanceCycles { get; set; } = null!;
     public DbSet<Department> Departments { get; set; } = null!;
     public DbSet<DepartmentRoleGrant> DepartmentRoleGrants { get; set; } = null!;
     public DbSet<RoleGroup> RoleGroups { get; set; } = null!;
@@ -159,6 +162,23 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
                 table.HasCheckConstraint("CK_MarketingPlans_Goals", MarketingPlanSchema.GoalsCheck);
                 table.HasCheckConstraint("CK_MarketingPlans_Review", MarketingPlanSchema.ReviewCheck);
             });
+        });
+
+        builder.Entity<PerformanceGroup>(entity =>
+        {
+            entity.Property(g => g.Name).HasMaxLength(100);
+            entity.HasIndex(g => g.Name).IsUnique();
+            entity.Property(g => g.Version).IsConcurrencyToken();
+            entity.HasOne<UserInfo>().WithMany().HasForeignKey(g => g.LeaderId).OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(table => table.HasCheckConstraint("CK_PerformanceGroups_Scope", PerformanceSchema.Group));
+        });
+        builder.Entity<PerformanceCycle>(entity =>
+        {
+            entity.HasKey(c => new { c.GroupId, c.Month });
+            entity.Property(c => c.Version).IsConcurrencyToken();
+            entity.HasOne<PerformanceGroup>().WithMany().HasForeignKey(c => c.GroupId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(c => c.MemberIds).HasMethod("gin");
+            entity.ToTable(table => table.HasCheckConstraint("CK_PerformanceCycles_State", PerformanceSchema.Cycle));
         });
 
         builder.Entity<DailyReport>(entity =>

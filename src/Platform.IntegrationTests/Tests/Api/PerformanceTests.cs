@@ -200,6 +200,8 @@ public sealed class PerformanceTests(WebApplicationTestFactory factory) : IAsync
         cycle = await Ok(Submit(leader, cycle, "result"));
         await AssertReview(revised, result: true);
         await Reject(Save(employee, cycle, employee, revised with { Title = "结果提交后改计划" }));
+        await Reject(Submit(leader, cycle, "plan"));
+        await Reject(Roster(leader, cycle));
 
         var corrected = revised with { Completion = "按期交付并验收" };
         cycle = await Ok(Save(employee, cycle, employee, corrected));
@@ -215,20 +217,32 @@ public sealed class PerformanceTests(WebApplicationTestFactory factory) : IAsync
     {
         var first = Plan("交付", 40);
         var second = Plan("验收", 60);
-        var cycle = await Draft(first, second);
-        cycle = await ScoreLeader(await Ok(Submit(leader, cycle, "plan")));
+        var cycle = await Draft(first, second with { Weight = 59.99m });
+        await Reject(Submit(leader, cycle, "plan"));
+        var changed = await Ok(Save(employee, cycle, employee, first, second));
+        await Reject(Submit(leader, cycle, "plan"), HttpStatusCode.Conflict);
+        cycle = await ScoreLeader(await Ok(Submit(leader, changed, "plan")));
         first = first with { Completion = "已交付", SelfScore = 45 };
         second = second with { Completion = "已验收", SelfScore = 50 };
         cycle = await Ok(Save(employee, cycle, employee, first, second));
         cycle = await Ok(Save(leader, cycle, employee, first with { LeaderScore = 44 }, second with { LeaderScore = 51 }));
         await Reject(Submit(leader, cycle, "result"));
 
-        Row[] agreed = [first with { LeaderScore = 45 }, second with { LeaderScore = 50 }];
+        Row[] agreed = [first with { LeaderScore = 45 }, second with { SelfScore = 60.5m, LeaderScore = 60.5m }];
         cycle = await Ok(Save(leader, cycle, employee, agreed));
         await Reject(Submit(employee, cycle, "result"), HttpStatusCode.Forbidden);
         cycle = await Ok(Submit(leader, cycle, "result"));
         Assert.True(cycle.ResultSubmitted);
         Assert.Equal(agreed, (await Get(reviewer, "review")).Cycle!.For(employee).Rows);
+
+        var copy = await Ok(leader.Client.PostAsJsonAsync($"{Url}/{groupId}/2025-04/create", new { copyPrevious = true }, Token));
+        Assert.False(copy.PlanSubmitted);
+        Assert.False(copy.ResultSubmitted);
+        var copied = copy.For(employee);
+        Assert.Null(copied.Published);
+        Assert.Equal(2, copied.Rows.Length);
+        Assert.NotEqual(first.Id, copied.Rows[0].Id);
+        Assert.Equal(first with { Id = copied.Rows[0].Id, Completion = "", SelfScore = null }, copied.Rows[0]);
     }
 
     [Fact]
@@ -238,7 +252,7 @@ public sealed class PerformanceTests(WebApplicationTestFactory factory) : IAsync
         var original = await Draft(row);
         var renamed = row with { Title = "验收" };
         var updated = row with { Requirement = "月底前完成" };
-        await Task.WhenAll(Ok(Save(employee, original, employee, renamed)), Ok(Save(employee, original, employee, updated)));
+        await Task.WhenAll(Ok(Save(employee, original, employee, renamed)), Ok(Save(leader, original, employee, updated)));
         var merged = renamed with { Requirement = updated.Requirement };
         Assert.Equal(merged, (await Get(employee)).Cycle!.OnlyRow(employee));
 
@@ -263,6 +277,7 @@ public sealed class PerformanceTests(WebApplicationTestFactory factory) : IAsync
         }, Token);
         Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
 
+        Assert.Null((await Get(replacement)).Cycle);
         var history = await Get(employee);
         Assert.False(history.CanEdit);
         var own = Assert.Single(history.Cycle!.Members);

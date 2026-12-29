@@ -44,6 +44,7 @@ describe('navigation history', () => {
     ['/reports', '?section=weekly'],
     ['/reports', '?section=service-tickets'],
     ['/marketing', '?tab=weekly-monthly'],
+    ['/performance', '?view=review&month=2026-12'],
   ])('退出管理模式时恢复 %s 的选中标签', (pathname, search) => {
     rememberNavigation(owner, { pathname, search, hash: '' })
     rememberNavigation(owner, { pathname: '/admin/users', search: '', hash: '' })

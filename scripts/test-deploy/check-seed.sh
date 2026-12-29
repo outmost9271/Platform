@@ -270,6 +270,15 @@ seed
     (SELECT count(DISTINCT "Stage") FROM "SalesProjects"), (SELECT count(DISTINCT "Result") FROM "SalesProjects"),
     (SELECT count(*) FROM (SELECT "PrimaryDepartmentId" FROM "AspNetUsers" WHERE "PrimaryDepartmentId" IS NOT NULL
         GROUP BY 1 HAVING count(*) = 4) teams)') == '8|5|5|20|7|4|2' ]]
+# Distinct monthly stages and no results in plan-only publications.
+[[ $(sql 'SELECT count(*) = 6 AND count(DISTINCT "GroupId") = 2
+    AND count(*) FILTER (WHERE NOT "PlanSubmitted") = 1 AND count(*) FILTER (WHERE "ResultSubmitted") = 3
+    AND bool_and(cardinality("MemberIds") = 3) FROM "PerformanceCycles"') == t ]]
+[[ $(sql 'SELECT bool_and(CASE WHEN NOT "PlanSubmitted" THEN m->$$published$$ = $$null$$::jsonb
+    WHEN "ResultSubmitted" THEN m->$$published$$ = m->$$rows$$
+    ELSE NOT EXISTS (SELECT FROM jsonb_array_elements(m->$$published$$) r
+        WHERE r->>$$completion$$ <> $$$$ OR r->>$$selfScore$$ IS NOT NULL OR r->>$$leaderScore$$ IS NOT NULL) END)
+    FROM "PerformanceCycles", jsonb_array_elements("Content"::jsonb) m') == t ]]
 # Suppliers have their own contacts and only the delivery team receives the supplier grant.
 [[ $(sql 'SELECT count(*) = 5 AND count("SupplyScope") = 4 AND count("Address") = 4 AND count("Notes") = 4
     AND bool_and((SELECT count(*) = 2 AND bool_and(c."CreatedAt" >= s."CreatedAt" AND cardinality(c."Phones") > 0)
@@ -482,9 +491,9 @@ seed
 # Check visible material, including localized strings encoded inside JSON documents.
 for table in AspNetUsers Departments RoleGroups AspNetRoles Customers CustomerAliases CustomerContacts CustomerFollowUps Channels ChannelContacts \
     Suppliers SupplierContacts ProductLines ServiceTickets ServiceTicketFollowUps ServiceTicketLifecycleEvents SalesProjects \
-    SalesProjectAnalyses SalesProjectAnalysisArchives SalesApprovalConfigurations MarketingPlans DailyReports; do
+    SalesProjectAnalyses SalesProjectAnalysisArchives SalesApprovalConfigurations MarketingPlans DailyReports PerformanceGroups PerformanceCycles; do
   case $table in
-    SalesProjects|SalesProjectAnalyses|SalesProjectAnalysisArchives|SalesApprovalConfigurations|MarketingPlans) text='to_jsonb(t)::text || "Content"::jsonb::text' ;;
+    SalesProjects|SalesProjectAnalyses|SalesProjectAnalysisArchives|SalesApprovalConfigurations|MarketingPlans|PerformanceCycles) text='to_jsonb(t)::text || "Content"::jsonb::text' ;;
     *) text='to_jsonb(t)::text' ;;
   esac
   [[ $(sql "SELECT count(*) FROM \"$table\" t WHERE ($text) ~* '示例|演示|测试|样例|占位|模拟数据|demo|sample' ") == 0 ]] || {
