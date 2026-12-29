@@ -242,7 +242,7 @@ seed
             AND jsonb_array_length(p.targets->$$breakthroughs$$) BETWEEN 1 AND 100 END) IS TRUE)
     AND (SELECT bool_and((length(item->>$$description$$) BETWEEN 1 AND 1000 AND item->>$$description$$ = btrim(item->>$$description$$)
         AND (kind <> $$opportunityItems$$ OR (length(item->>$$name$$) BETWEEN 1 AND 200 AND item->>$$name$$ = btrim(item->>$$name$$)
-            AND item->$$amount$$ = to_jsonb(ordinal * 50000)))
+            AND item->$$amount$$ = to_jsonb(ordinal * 50000.01)))
         AND (kind = $$projects$$ OR ((c."CreatedAt" AT TIME ZONE $$Asia/Shanghai$$)::date <= last_day
             AND item - $$description$$ - (CASE kind WHEN $$opportunityItems$$ THEN ARRAY[$$name$$, $$amount$$] ELSE ARRAY[$$contacts$$] END)
                 = jsonb_build_object($$customerId$$, c."Id", $$customerName$$, c."FullName")))) IS TRUE)

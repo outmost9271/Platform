@@ -10,7 +10,7 @@ public sealed record MarketingPlanEntryInput([Required] string Kind, [Required] 
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record MarketingOpportunityInput(Guid CustomerId, [Required] string Name, [Required] string Description,
-    [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] long Amount);
+    [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] decimal Amount);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 [JsonNumberHandling(JsonNumberHandling.Strict)]
@@ -58,6 +58,7 @@ public sealed record MarketingPlanInput(
     }
 
     private const decimal MaxAmount = 9_999_999_999.99m;
+    private const string OpportunityAmountError = "商机金额应在 0 至 999999.999999 万元之间，最多六位小数。";
 
     // The workbench also calls SetTargets directly, without MVC model validation.
     internal string? TargetError()
@@ -79,14 +80,13 @@ public sealed record MarketingPlanInput(
             if (OpportunityItems.Any(o => o == null || o.CustomerId == Guid.Empty ||
                     !ValidText(o.Name, 200) || !ValidText(o.Description, 1000)))
                 return "请选择商机客户，填写 1 至 200 字的商机名称和 1 至 1000 字的描述。";
-            if (OpportunityItems.Any(o => o.Amount < 0 || o.Amount > MaxAmount || o.Amount % 10_000 != 0))
-                return "商机金额须为 0 至 999999 之间的整数（万元）。";
-            if (OpportunityItems.Sum(o => o.Amount) > MaxAmount) return "周计划商机总金额不能超过 999999 万元。";
+            if (OpportunityItems.Any(o => !ValidAmount(o.Amount))) return OpportunityAmountError;
+            if (OpportunityItems.Sum(o => o.Amount) > MaxAmount) return "周计划商机总金额不能超过 999999.999999 万元。";
         }
         else
         {
             if (OpportunityItems != null) return "年、季、月计划不填写商机明细。";
-            if (!ValidAmount(OpportunityAmount)) return "商机金额应在 0 至 999999.999999 万元之间，最多六位小数。";
+            if (!ValidAmount(OpportunityAmount)) return OpportunityAmountError;
         }
 
         if (Projects == null || Breakthroughs == null) return "请完整提交项目推进和关键人突破。";
@@ -113,7 +113,7 @@ public sealed record MarketingPlanModel(Guid Id, string Kind, DateOnly Start, Da
     DateTimeOffset? ReviewedAt = null, bool LateEntry = false);
 public sealed record MarketingOpportunity(Guid Id, string Name, decimal Amount, DateOnly Date);
 public sealed record MarketingOpportunityItem(Guid CustomerId, string CustomerName, string Name, string Description,
-    [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] long Amount);
+    [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] decimal Amount);
 public sealed record MarketingProject(Guid Id, string Name, DateOnly? FollowUpDate, int CurrentStage, int TargetStage,
     int[] StagePath, string Description, int? ActualStage, bool Completed);
 public sealed record MarketingContact(Guid Id, string Name);

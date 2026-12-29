@@ -46,7 +46,7 @@ public sealed partial class MarketingPlansTests
                 Only(opportunities, "count", "goal", "amount", "amountGoal");
                 var goal = opportunities.GetProperty("amountGoal").GetDecimal();
                 Assert.InRange(goal, 0m, 9_999_999_999.99m);
-                if (period.Name == "week") Assert.Equal(0m, goal % 10_000);
+                Assert.Equal(decimal.Round(goal, 2), goal);
                 var performance = metrics.GetProperty("performance");
                 Only(performance, "amount", "amountGoal");
                 Assert.Equal(JsonValueKind.Number, performance.GetProperty("amount").ValueKind);
@@ -203,8 +203,8 @@ public sealed partial class MarketingPlansTests
         var client = sales.Client;
         var customer = Customer();
         var start = new DateTimeOffset(2024, 12, 31, 16, 0, 0, TimeSpan.Zero);
-        var january = Project(customer, sales.Id, "元旦", 1, start);
-        var march = Project(customer, sales.Id, "季末", 2, start.AddMonths(3).AddTicks(-10));
+        var january = Project(customer, sales.Id, "元旦", 0.01m, start);
+        var march = Project(customer, sales.Id, "季末", 2.02m, start.AddMonths(3).AddTicks(-10));
         var april = Project(customer, sales.Id, "下季度", 3, start.AddMonths(3));
         await using var services = factory.Services.CreateAsyncScope();
         var db = services.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -219,8 +219,8 @@ public sealed partial class MarketingPlansTests
             });
 
         var personal = (await Overview(client, date: "2025-01-06")).Personal;
-        foreach (var (kind, summary, amount, count) in new[] { ("month", personal.Month, 1m, 1),
-            ("quarter", personal.Quarter, 3m, 2), ("year", personal.Year, 6m, 3) })
+        foreach (var (kind, summary, amount, count) in new[] { ("month", personal.Month, 0.01m, 1),
+            ("quarter", personal.Quarter, 2.03m, 2), ("year", personal.Year, 5.03m, 3) })
         {
             Assert.Equal(new MarketingBoardMetrics(new(0, 0, amount, 123.45m), new(0, 678.90m), new(0, 1),
                 new(0, 0), new(0, 0)), summary.Metrics);

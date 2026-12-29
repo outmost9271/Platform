@@ -337,17 +337,30 @@ describe('市场计划管理', () => {
     expect(plan.opportunityItems).toHaveLength(1)
   })
 
-  it('每项周商机必填非负整数万元，编辑替换原金额，新增按新合计限制', () => {
+  it('周商机与年季月同样允许六位小数万元，编辑替换原金额，新增按分限制合计', () => {
     const items = plan.opportunityItems
     for (const raw of ['', ' ']) expect(opportunityAmountError(raw, items, 1)).toBe('required')
-    for (const raw of ['-1', '+1', '1.0', '.5', '1.', '1e2', '0x10', '1,000']) {
-      expect(opportunityAmountError(raw, items, 1)).toBe('integer')
+    for (const raw of ['-1', '+1', '0.0000001', '1e2', '0x10', '1,000', '1000000']) {
+      expect(opportunityAmountError(raw, items, 1)).toBe('invalid')
     }
-    expect(opportunityAmountError('0', items, 1)).toBeUndefined()
-    expect(opportunityAmountError('999999', items, 0)).toBeUndefined()
-    expect(opportunityAmountError('1000000', items, 0)).toBe('total')
-    expect(opportunityAmountError('999996', items, 1)).toBeUndefined()
+    for (const raw of ['0', '.5', '1.', '0.000001', '999999.999999']) {
+      expect(opportunityAmountError(raw, items, 0)).toBeUndefined()
+    }
+    expect(opportunityAmountError('999996.999999', items, 1)).toBeUndefined()
     expect(opportunityAmountError('999997', items, 1)).toBe('total')
+  })
+
+  it('商机目标与实际都按分累加，不把浮点尾差带入提交、列表或月目标占比', () => {
+    const amounts = [0.1, 0.2, 0.29]
+    const opportunityItems = amounts.map((amount) => ({ ...plan.opportunityItems[0], amount }))
+    const opportunities = amounts.map((amount) => ({ ...plan.opportunities[0], amount }))
+    const draft = { ...initialDraft(plan), opportunityItems }
+    expect(validGoals('week', draft)).toBe(true)
+    expect(sumOpportunityAmounts(opportunityItems)).toBe(0.59)
+    expect(planCommand(period, draft, plan.version)).toMatchObject({ opportunityItems: amounts.map((amount) => ({ amount })) })
+    const current = { ...plan, opportunities }
+    expect(entryFromPlan(current).completedAmount).toBe(0.59)
+    expect(monthlyShare(planTotals(current).opportunities.amount, 1.18).text).toBe('50%')
   })
 
   it('周草稿增改删除只改变目标合计，零金额可提交；明细金额按元校验并防止合计越界', () => {
@@ -363,7 +376,8 @@ describe('市场计划管理', () => {
     expect(sumOpportunityAmounts(removed.opportunityItems)).toBe(0)
     expect(validGoals('week', removed)).toBe(true)
     expect(planCommand(period, removed, plan.version)).toMatchObject({ opportunityItems: [{ amount: 0 }] })
-    for (const amount of [-10_000, 1, 9_999_970_000]) {
+    expect(validGoals('week', changeWork(draft, { ...item, amount: 9_999_969_999.99 }, 1))).toBe(true)
+    for (const amount of [-0.01, 0.001, 9_999_970_000]) {
       expect(validGoals('week', changeWork(draft, { ...item, amount }, 1))).toBe(false)
     }
     expect(sumOpportunityAmounts(plan.opportunities)).toBe(30)

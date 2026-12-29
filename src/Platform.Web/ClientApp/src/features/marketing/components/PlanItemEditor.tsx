@@ -11,7 +11,7 @@ import { FormActions } from '@Shared/ui/FormActions'
 import { wanNumber, wanToYuan } from '@Shared/utils/currency'
 import { useBoardRead } from '../hooks/useBoardRead'
 import {
-  chooseProject, opportunityAmountError, targetStages, workErrors, workLimit,
+  chooseProject, maxPlanAmount, opportunityAmountError, targetStages, workErrors, workLimit,
   type NamedRecord, type Period, type PlanWork, type ProjectItem, type WorkItem,
 } from '../model/plans'
 import { FollowUpTargetSelect, PlanProjectSelect } from './FollowUpTargets'
@@ -60,10 +60,11 @@ export function PlanItemEditor({ userId, period, dimension, index, original, wor
   const blocked = Boolean(customerId && (!available?.length || contacts.invalid)) || ('id' in item && !stages.ready)
   const errors = workErrors(item, work.projects, index)
   const amountError = 'amount' in item && opportunityAmountError(amount, work.opportunityItems, index)
+  const maxWan = wanNumber(maxPlanAmount)
   const amountMessages = {
     required: text('请填写商机金额', 'Enter an opportunity amount'),
-    integer: text('商机金额须为非负整数（万元）', 'Enter a non-negative whole number in units of CNY 10,000'),
-    total: text('商机金额合计不能超过 999999 万元', 'Total opportunity amount cannot exceed 999999 units of CNY 10,000'),
+    invalid: text(`请输入 0 至 ${maxWan} 万元，最多六位小数`, `Enter 0–${maxWan} with up to six decimal places`),
+    total: text(`商机金额合计不能超过 ${maxWan} 万元`, `Total opportunity amount cannot exceed ${maxWan} units of CNY 10,000`),
   }
   const dropdown = { onDropdownOpen: () => setPicker(true), onDropdownClose: () => setPicker(false) }
   const close = () => confirmLeave(onClose)
@@ -129,8 +130,9 @@ export function PlanItemEditor({ userId, period, dimension, index, original, wor
             <TextInput label={text('商机名称', 'Opportunity name')} required maxLength={200} value={item.name}
               onChange={(event) => setItem({ ...item, name: event.currentTarget.value })}
               error={submitted && errors.name && text('请填写商机名称', 'Enter an opportunity name')} />
-            <TextInput label={text('商机金额（万元）', 'Opportunity amount (CNY 10,000)')} required inputMode="numeric"
-              placeholder={text('填写非负整数', 'Enter a non-negative integer')} value={amount} onChange={(event) => setAmount(event.currentTarget.value)}
+            <TextInput label={text('商机金额（万元）', 'Opportunity amount (CNY 10,000)')} required inputMode="decimal"
+              placeholder={text('最多六位小数，可填 0', 'Up to six decimal places, including zero')} value={amount}
+              onChange={(event) => setAmount(event.currentTarget.value)}
               error={submitted && amountError && amountMessages[amountError]} />
           </>}
         </>}
