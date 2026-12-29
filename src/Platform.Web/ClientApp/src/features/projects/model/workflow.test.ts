@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { changeOutcome, chooseCustomer, chooseProjectStatus, initialIdentity, projectChoices, projectInput, projectQuotes, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback, validSignedAmount } from './workflow'
-import { emptyFilters, filterErrors, projectPeriods, projectQuery, selectStage } from './projectFilters'
+import { convertFilterAmounts, emptyFilters, filterErrors, projectPeriods, projectQuery, selectStage } from './projectFilters'
 import type { ProjectDetail, ProjectMetadata, ProjectQuote } from '../api/projectApi'
 
 const first = { number: 1, name: '需求识别', fields: ['问题', '动因', '方法', '价值', '阻碍'], tasks: ['资金来源清楚'] }
@@ -19,12 +19,12 @@ const project: ProjectDetail = {
   channels: [{ id: 'west', fullName: '西岭科技' }, { id: 'east', fullName: '东海信息' }],
   ownerId: 'me', ownerName: '我', opportunityAmount: 123, isImportant: false, isLowRisk: false,
   projectStatus: 'sprint', projectType: 'renewal', expectedSigningDate: '2027-04-01',
-  stagePath: [1, 4, 6], allowedProjectTypes: ['initialContact', 'under100k', 'renewal'],
+  stagePath: [1, 4, 6], allowedProjectTypes: ['initialContact', 'other', 'under100k', 'renewal'],
   createdAt: 0, updatedAt: 0, completedDate: null, stageReady: false, canComplete: false,
   content: { requirement: '', budget: '', stages: {}, quotes: [], followUps: [], events: [], completedBy: null },
 }
 
-const standard: ProjectDetail = { ...project, projectType: 'initialContact', stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: ['initialContact'] }
+const standard: ProjectDetail = { ...project, projectType: 'initialContact', stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: ['initialContact', 'other'] }
 
 const draftQuote: ProjectQuote = {
   id: 'draft', code: 'BJ0002', projectName: '', status: 'draft', note: '', total: 120, costTotal: 80, pricing: { mode: 'discount', gateway: 0, cloud: 0, service: 0, total: 0, rates: { gateway: 0.8, cloud: 1, service: 1 } }, partners: [], companyRoles: [], winningTier: 0,
@@ -89,15 +89,18 @@ describe('项目建档与阶段边界', () => {
     expect(projectInput({ ...draft, expectedSigningDate: null }, true)).toBeNull()
     expect(projectInput({ ...draft, expectedSigningDate: '' }, true)).toBeNull()
   })
-  it('编辑时回显整元，最大值原样提交', () => {
+  it('编辑时回显到分，整数不补零，始终按原金额提交数值', () => {
+    for (const value of [0.01, 1.5, 123, 123.09, 9999999999.99]) {
+      const draft = initialIdentity(meta, { ...project, opportunityAmount: value })
+      expect(draft.opportunityAmount).toBe(String(value))
+      expect(projectInput(draft, true)?.opportunityAmount).toBe(value)
+    }
     const draft = initialIdentity(meta, project)
-    expect(draft.opportunityAmount).toBe('123')
-    expect(projectInput(draft, true)?.opportunityAmount).toBe(123)
-    expect(projectInput({ ...draft, opportunityAmount: ' 9999999999 ' }, true)?.opportunityAmount).toBe(9999999999)
+    expect(projectInput({ ...draft, opportunityAmount: ' 1.00 ' }, true)?.opportunityAmount).toBe(1)
   })
-  it('商机金额必填，拒绝零、负数、非整数、超限及非十进制写法', () => {
+  it('商机金额必填，拒绝零、负数、三位及以上小数、超限及非十进制写法', () => {
     const draft = initialIdentity(meta, project)
-    for (const opportunityAmount of ['', '  ', '0', '000', '-1', '10000000000', '0.01', '1.0', '1.5', '9999999999.000001', '1e2', '0x10', '.', 'NaN']) {
+    for (const opportunityAmount of ['', '  ', '0', '000', '-1', '10000000000', '0.009', '1.000', '1.239', '9999999999.990001', '1e2', '0x10', '.', '1.', '.1', 'NaN']) {
       expect(projectInput({ ...draft, opportunityAmount }, true)).toBeNull()
     }
   })
@@ -191,8 +194,9 @@ describe('项目建档与阶段边界', () => {
     expect(validSignedAmount('12.01')).toBe(true)
     for (const value of ['0', '1e3', '0.005', '-1', '1000000000000.01']) expect(validSignedAmount(value)).toBe(false)
   })
-  it('接触类按服务端返回的标准路径展示，不因金额较低而跳过阶段', () => {
-    const current = { ...standard, stage: 4 }
+  it.each(['initialContact', 'other'] as const)('%s 按标准路径展示，不因金额较低而跳过阶段', projectType => {
+    const current = { ...standard, projectType, stage: 4, opportunityAmount: 0.01 }
+    expect(projectInput(initialIdentity(meta, current), true)?.projectType).toBe(projectType)
     expect(projectSteps(current, meta)).toEqual(meta.stages)
     expect(stageRollback(current, meta)?.targets).toEqual(meta.stages.slice(0, 3))
   })
@@ -262,12 +266,29 @@ describe('项目组合筛选', () => {
       year: { from: '2026-01-01', to: '2026-12-31' } })
     expect(projectPeriods('2028-02-27').month).toEqual({ from: '2028-02-01', to: '2028-02-29' })
   })
+  it('按元或万元输入均按分筛选，切换单位不丢失边界或修正非法输入', () => {
+    const yuan = { ...emptyFilters, projectType: ['other'], minAmount: '0.01', maxAmount: '9999999999.99' }
+    const wan = { ...yuan, amountUnit: 'wan' as const, minAmount: '0.000001', maxAmount: '999999.999999' }
+    expect(filterErrors(yuan, text)).toEqual({})
+    expect(filterErrors(wan, text)).toEqual({})
+    expect({ ...yuan, ...convertFilterAmounts(yuan, 'wan') }).toEqual(wan)
+    expect({ ...wan, ...convertFilterAmounts(wan, 'yuan') }).toEqual(yuan)
+    expect(projectQuery(1, '', wan)).toBe('page=1&projectType=other&minAmount=0.01&maxAmount=9999999999.99')
+    expect(projectQuery(null, '', { ...wan, minAmount: '', maxAmount: '0.012809' })).toBe('projectType=other&maxAmount=128.09')
+    expect(convertFilterAmounts({ ...yuan, minAmount: '1.001' }, 'wan')).toBeNull()
+    for (const value of ['0.0000009', '1.2345670', '1000000']) {
+      const invalid = { ...wan, maxAmount: value }
+      expect(filterErrors(invalid, text).maxAmount).toBeTruthy()
+      expect(convertFilterAmounts(invalid, 'yuan')).toBeNull()
+    }
+  })
   it('日期必须成对且有序，金额可只给一端，阶段与结果不能全不匹配', () => {
     expect(filterErrors({ ...filters, minAmount: '', to: filters.from }, text)).toEqual({})
     expect(filterErrors({ ...filters, from: '' }, text).from).toBeTruthy()
     expect(filterErrors({ ...filters, to: '2026-11-30' }, text).to).toBeTruthy()
     expect(filterErrors({ ...filters, maxAmount: '9' }, text).maxAmount).toBeTruthy()
-    expect(filterErrors({ ...filters, minAmount: '1.2' }, text).minAmount).toBeTruthy()
+    expect(filterErrors({ ...filters, minAmount: '1.2' }, text)).toEqual({})
+    expect(filterErrors({ ...filters, minAmount: '1.230' }, text).minAmount).toBeTruthy()
     expect(filterErrors({ ...filters, maxAmount: '10000000000' }, text).maxAmount).toBeTruthy()
     expect(filterErrors({ ...filters, stage: ['2'], result: ['lost'] }, text).result).toBeTruthy()
   })

@@ -1,4 +1,5 @@
-import { closedStage, projectAmount } from './workflow'
+import { wanNumber } from '@Shared/utils/currency'
+import { closedStage, projectAmount, projectAmountError, type AmountUnit } from './workflow'
 export { dateRanges as projectPeriods } from '@Shared/utils/dateRanges'
 
 export const selectionKeys = ['ownerId', 'stage', 'projectType', 'projectStatus', 'result'] as const
@@ -10,13 +11,14 @@ export type ProjectFilters = Record<Selection, string[]> & {
   dateField: ProjectDate
   from: string
   to: string
+  amountUnit: AmountUnit
   minAmount: string
   maxAmount: string
 }
 
 export const emptyFilters: ProjectFilters = {
   mine: false, starred: false, ownerId: [], stage: [], projectType: [], projectStatus: [], result: [],
-  dateField: 'expectedSigningDate', from: '', to: '', minAmount: '', maxAmount: '',
+  dateField: 'expectedSigningDate', from: '', to: '', amountUnit: 'yuan', minAmount: '', maxAmount: '',
 }
 
 function matchesStage(stages: string[], outcome: string) {
@@ -31,16 +33,31 @@ export function selectStage(filters: ProjectFilters, stage: number): ProjectFilt
   return { ...filters, stage: selected, result: filters.result.filter(outcome => matchesStage(selected, outcome)) }
 }
 
+// Keep one unit for both bounds; never round an invalid draft when switching units.
+export function convertFilterAmounts(filters: ProjectFilters, amountUnit: AmountUnit) {
+  const convert = (raw: string) => {
+    if (!raw) return ''
+    const yuan = projectAmount(raw, filters.amountUnit)
+    if (yuan === null) return null
+    return amountUnit === 'wan' ? wanNumber(yuan) : String(yuan)
+  }
+  const minAmount = convert(filters.minAmount)
+  const maxAmount = convert(filters.maxAmount)
+  return minAmount === null || maxAmount === null ? null : { amountUnit, minAmount, maxAmount }
+}
+
 export function filterErrors(filters: ProjectFilters, text: (zh: string, en: string) => string) {
   const { from, to, minAmount, maxAmount, result, stage } = filters
   const errors: Partial<Record<'from' | 'to' | 'minAmount' | 'maxAmount' | 'result', string>> = {}
   if (from && !to) errors.to = text('请选择结束日期', 'Select an end date.')
   if (to && !from) errors.from = text('请选择开始日期', 'Select a start date.')
   if (from && to && from > to) errors.to = text('结束日期不能早于开始日期', 'End date must not precede start date.')
-  const invalid = text('请输入 1 至 9,999,999,999 的整数', 'Enter an integer from 1 to 9,999,999,999.')
-  if (minAmount && projectAmount(minAmount) === null) errors.minAmount = invalid
-  if (maxAmount && projectAmount(maxAmount) === null) errors.maxAmount = invalid
-  if (!errors.minAmount && !errors.maxAmount && maxAmount && Number(minAmount) > Number(maxAmount)) {
+  const invalid = projectAmountError(text, filters.amountUnit)
+  const min = projectAmount(minAmount, filters.amountUnit)
+  const max = projectAmount(maxAmount, filters.amountUnit)
+  if (minAmount && min === null) errors.minAmount = invalid
+  if (maxAmount && max === null) errors.maxAmount = invalid
+  if (min !== null && max !== null && min > max) {
     errors.maxAmount = text('最高金额不能低于最低金额', 'Maximum must not be less than minimum.')
   }
   if (result.length && !result.some(outcome => matchesStage(stage, outcome))) {
@@ -64,7 +81,9 @@ export function projectQuery(page: number | null, search: string, filters: Proje
     params.set('from', filters.from)
     params.set('to', filters.to)
   }
-  if (filters.minAmount) params.set('minAmount', filters.minAmount)
-  if (filters.maxAmount) params.set('maxAmount', filters.maxAmount)
+  const amounts = convertFilterAmounts(filters, 'yuan')
+  if (!amounts) throw new RangeError('Invalid project amount filter')
+  if (amounts.minAmount) params.set('minAmount', amounts.minAmount)
+  if (amounts.maxAmount) params.set('maxAmount', amounts.maxAmount)
   return params.toString()
 }

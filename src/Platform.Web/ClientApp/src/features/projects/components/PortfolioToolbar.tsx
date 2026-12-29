@@ -11,7 +11,7 @@ import { getBusinessToday } from '@Shared/utils/businessDate'
 import { DateRangeDialog, DateRangeTrigger } from '@Shared/ui/DateRangeField'
 import type { ProjectMetadata } from '../api/projectApi'
 import {
-  emptyFilters, filterErrors, projectPeriods, selectionKeys, type ProjectDate, type ProjectFilters, type Selection,
+  convertFilterAmounts, emptyFilters, filterErrors, projectPeriods, selectionKeys, type ProjectDate, type ProjectFilters, type Selection,
 } from '../model/projectFilters'
 import { useProjectLabels } from '../model/projectLabels'
 import { projectChoices } from '../model/workflow'
@@ -91,14 +91,23 @@ function FilterDialog({ filters, fields, dates, userId, apply, close }: ReturnTy
       <Stack gap="md">
         <SimpleGrid cols={2} spacing="md">
           {selectionKeys.map(multi)}
-          <Input.Wrapper label={text('商机金额（元）', 'Opportunity amount (CNY)')}>
-            <SimpleGrid cols={2} spacing="xs">
-              {(['minAmount', 'maxAmount'] as const).map(key => {
-                const label = key === 'minAmount' ? text('最低金额', 'Minimum') : text('最高金额', 'Maximum')
-                return <TextInput key={key} aria-label={label} placeholder={label} inputMode="numeric" value={draft[key]}
-                  error={errors[key]} onChange={event => update({ [key]: event.currentTarget.value })} />
-              })}
-            </SimpleGrid>
+          <Input.Wrapper label={text('商机金额', 'Opportunity amount')}>
+            <Group gap="xs" wrap="nowrap" align="flex-start">
+              <SegmentedControl aria-label={text('商机金额单位', 'Opportunity amount unit')} value={draft.amountUnit}
+                data={[{ value: 'yuan', label: text('元', 'CNY') }, { value: 'wan', label: text('万元', '10k CNY') }]}
+                onChange={unit => {
+                  const amounts = convertFilterAmounts(draft, unit === 'wan' ? 'wan' : 'yuan')
+                  if (amounts) update(amounts)
+                  else setAttempted(true)
+                }} />
+              <SimpleGrid cols={2} spacing="xs" flex="1" miw={0}>
+                {(['minAmount', 'maxAmount'] as const).map(key => {
+                  const label = key === 'minAmount' ? text('最低金额', 'Minimum') : text('最高金额', 'Maximum')
+                  return <TextInput key={key} aria-label={label} placeholder={label} inputMode="decimal" value={draft[key]}
+                    error={errors[key]} onChange={event => update({ [key]: event.currentTarget.value })} />
+                })}
+              </SimpleGrid>
+            </Group>
           </Input.Wrapper>
         </SimpleGrid>
         <SimpleGrid cols={2} spacing="md">
@@ -133,10 +142,12 @@ export function PortfolioToolbar(props: Props) {
   }
   if (filters.from) active.push({ label: dates[filters.dateField], value: `${filters.from} – ${filters.to}`, clear: { from: '', to: '' } })
   if (filters.minAmount || filters.maxAmount) {
-    const amount = (value: string) => Number(value).toLocaleString('zh-CN')
+    const wan = filters.amountUnit === 'wan'
+    const amount = (value: string) => Number(value).toLocaleString('zh-CN', { maximumFractionDigits: wan ? 6 : 2 })
     const min = filters.minAmount && amount(filters.minAmount)
     const max = filters.maxAmount && amount(filters.maxAmount)
-    active.push({ label: text('商机金额（元）', 'Amount (CNY)'), value: min && max ? `${min} – ${max}` : min ? `≥ ${min}` : `≤ ${max}`,
+    active.push({ label: wan ? text('商机金额（万元）', 'Amount (10k CNY)') : text('商机金额（元）', 'Amount (CNY)'),
+      value: min && max ? `${min} – ${max}` : min ? `≥ ${min}` : `≤ ${max}`,
       clear: { minAmount: '', maxAmount: '' } })
   }
   const month = projectPeriods(getBusinessToday()).month

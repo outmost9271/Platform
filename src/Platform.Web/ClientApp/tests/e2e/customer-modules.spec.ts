@@ -166,11 +166,11 @@ test('customer-project-stages', { tag: '@客户概览按项目完结与已完结
   const stages = ['需求识别', '价值认可', '推动立项', '引导采购', '制定投标策略', '项目完结']
   const counts = [0, 0, 0, 0, 0, 1, 1]
   const projects = {
-    total: 2, amount: 200,
+    total: 2, amount: 200.18,
     stages: [...stages, '已完结'].map((name, i) => ({ name, stage: i + 1, count: counts[i] })),
     results: ['open', 'won', 'lost', 'invalid'].map((result) => {
       const count = Number(result === 'open' || result === 'invalid')
-      return { result, count, amount: count * 100 }
+      return { result, count, amount: count * 100.09 }
     }),
   }
   await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId: 'owner', role: 'Admin' } }))
@@ -187,16 +187,19 @@ test('customer-project-stages', { tag: '@客户概览按项目完结与已完结
     expect(query.get('customerId')).toBe(id)
     const stage = Number(query.get('stage'))
     const item = { stage, id: `p${stage}`, name: `商机${stage}`, code: `XM${stage}`, ownerName: '销售',
-      opportunityAmount: 100, result: stage === 6 ? 'open' : 'invalid' }
+      opportunityAmount: 100.09, result: stage === 6 ? 'open' : 'invalid' }
     return route.fulfill({ json: { items: [item], total: 1, page: 1, stageCounts: counts } })
   })
   await page.goto(`/customers?customer=${id}`)
+  await expect(page.getByRole('button', { name: '查看商机金额明细' })).toContainText('200.18')
+  await expect(page.getByRole('region', { name: '项目概况' })).toContainText('100.09')
   for (const [stage, label, result] of [['6', '项目完结', '进行中'], ['7', '已完结', '失效']]) {
     await page.getByRole('region', { name: '项目概况' }).getByRole('button', { name: new RegExp(`^${label}`) }).click()
     await expect(page).toHaveURL((url) => url.searchParams.get('stage') === stage)
     await expect(page.getByRole('group', { name: '来自客户概览' })).toContainText(label)
     const row = page.getByRole('list', { name: '关联项目' }).getByRole('link')
     await expect(row).toContainText(`商机${stage}`)
+    await expect(row).toContainText('100.09')
     await expect(row).toContainText(label)
     await expect(row).toContainText(result)
     await page.getByRole('button', { name: '返回概览' }).click()

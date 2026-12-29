@@ -39,8 +39,8 @@ public sealed partial class SalesProjectsTests
         await SaveBoardRows(old, won,
             Win(start, BoardQuote(700), BoardQuote(800)), Win(start, BoardQuote(900), BoardQuote(1, "pending")),
             Win(next, BoardQuote(44.42m, cost: 44.44m)), Win(start.AddDays(-1), BoardQuote(500)), Win(after, BoardQuote(600)),
-            BoardRow(input with { OpportunityAmount = 100, IsImportant = true }, "open", BoardQuote(95.11m, cost: 100.10m)),
-            BoardRow(input with { OpportunityAmount = 25 }, "open"),
+            BoardRow(input with { OpportunityAmount = 100.09m, IsImportant = true }, "open", BoardQuote(95.11m, cost: 100.10m)),
+            BoardRow(input with { OpportunityAmount = 25.02m }, "open"),
             BoardRow(input with { OpportunityAmount = 200, ProjectStatus = "sprint", IsLowRisk = true,
                 ExpectedSigningDate = next.AddDays(-1) }, "open", BoardQuote(210.12m, cost: 180.10m)),
             BoardRow(input with { OpportunityAmount = 300, ProjectStatus = "sprint", IsImportant = true }, "open", BoardQuote(300)),
@@ -60,9 +60,9 @@ public sealed partial class SalesProjectsTests
         static object Metric(decimal amount, int count) => new { amount, count };
         AssertJson(forecast.GetProperty("current"), new {
             start, performanceGoal = (decimal?)null, grossProfitGoal = (decimal?)null,
-            completed = Metric(100.02m, 2), predicted = Metric(425.02m, 5), important = Metric(400, 2), grossProfit = Metric(25.03m, 4),
-            committed = Metric(125, 2), lowRisk = Metric(200, 1), otherSprint = Metric(300, 1), highRisk = Metric(400, 1),
-            pipeline = Metric(1025, 5), gap = (decimal?)null
+            completed = Metric(100.02m, 2), predicted = Metric(425.13m, 5), important = Metric(400.09m, 2), grossProfit = Metric(25.03m, 4),
+            committed = Metric(125.11m, 2), lowRisk = Metric(200, 1), otherSprint = Metric(300, 1), highRisk = Metric(400, 1),
+            pipeline = Metric(1025.11m, 5), gap = (decimal?)null
         });
         AssertJson(forecast.GetProperty("next"), new {
             start = next, performanceGoal = (decimal?)null, grossProfitGoal = (decimal?)null,
@@ -94,12 +94,12 @@ public sealed partial class SalesProjectsTests
         var excluded = Row(from);
         excluded.Name = "其他项目";
         var last = Row(until.AddSeconds(-1), "lost");
-        last.OpportunityAmount = 33;
+        last.OpportunityAmount = 33.01m;
         await SaveBoardRows([.. Enumerable.Range(0, 20).Select(_ => Row(from)), last,
             Row(from.AddSeconds(-1)), Row(until), Row(from, "invalid"), excluded]);
         var board = await Read(client, $"/api/sales-projects/board?search={input.Name}&result=open&result=lost&page=2");
         Assert.Equal(23, board.GetProperty("summary").GetProperty("count").GetInt32());
-        AssertJson(board.GetProperty("forecast").GetProperty(metric), new { amount = 233, count = 21 });
+        AssertJson(board.GetProperty("forecast").GetProperty(metric), new { amount = 233.01m, count = 21 });
     }
 
     [Fact]

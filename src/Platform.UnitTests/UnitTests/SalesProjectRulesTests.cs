@@ -479,6 +479,15 @@ public sealed class SalesProjectRulesTests
     }
 
     [Fact]
+    public void OpportunityAmountsPreserveFenAndRejectExtraPlacesBeforeRounding()
+    {
+        foreach (var amount in new[] { 0.01m, 1m, 1.5m, 123.09m, 9_999_999_999.99m })
+            Assert.True(SalesProjectRules.ValidOpportunityAmount(amount));
+        foreach (var amount in new[] { -1m, 0m, 0.009m, 1.230m, 1.239m, 10_000_000_000m })
+            Assert.False(SalesProjectRules.ValidOpportunityAmount(amount));
+    }
+
+    [Fact]
     public void BasicEditsReplaceProjectFlagsIndependently()
     {
         var input = new SalesProjectInput("项目", Guid.NewGuid(), [Guid.NewGuid()], Guid.NewGuid(), 1,
@@ -517,6 +526,7 @@ public sealed class SalesProjectRulesTests
     [InlineData("under100k", true)]
     [InlineData("renewal", true)]
     [InlineData("initialContact", false)]
+    [InlineData("other", false)]
     public void ProjectPathFollowsItsType(string projectType, bool expected)
     {
         var project = new SalesProject { ProjectType = projectType, ContactIds = [Guid.NewGuid()], ContactNames = ["张工"] };

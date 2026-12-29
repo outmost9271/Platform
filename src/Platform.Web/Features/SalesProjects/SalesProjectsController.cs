@@ -213,7 +213,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     private async Task<IActionResult?> ApplyBasic(SalesProject p, ProjectContent content, SalesProjectInput input, UserInfo actor, CancellationToken token)
     {
         if (!SalesProjectRules.ValidOpportunityAmount(input.OpportunityAmount))
-            return BadRequest(Error("商机金额必须是大于 0 的整数，最高 9,999,999,999 元"));
+            return BadRequest(Error(SalesProjectRules.OpportunityAmountError));
         if (!SalesProjectRules.ValidProjectStatus(input.ProjectStatus)) return BadRequest(Error("请选择有效的项目状态"));
         if (input.IsLowRisk && input.ProjectStatus != "sprint") return BadRequest(Error("仅冲刺项目可标记为低风险"));
         if (!SalesProjectRules.AllowedProjectTypes(p, content).Contains(input.ProjectType))

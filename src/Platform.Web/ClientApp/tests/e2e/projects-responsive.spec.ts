@@ -25,9 +25,9 @@ async function setup(page: Page, reviewer = false) {
   const steps = [{ label: '初审', userId: 'reviewer' }, { label: '复核', userId: 'sales' }]
   const project: ProjectDetail = {
     ...base, id, code: 'XM001', name: projectName, stage: 4, result: 'open', createdAt: timestamp, updatedAt: timestamp,
-    opportunityAmount: 9999999999, projectStatus: 'highRisk', isImportant: false, isLowRisk: false,
+    opportunityAmount: 9999999999.99, projectStatus: 'highRisk', isImportant: false, isLowRisk: false,
     projectType: 'initialContact', expectedSigningDate: date,
-    stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: ['initialContact'],
+    stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: ['initialContact', 'other'],
     contacts: [{ id: 'contact', name: '联系人' }], channels: [],
     completedDate: null, version: 1, stageReady: false, canComplete: false,
     content: {
@@ -154,7 +154,7 @@ test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批�
   expect(Math.abs(entry.y + entry.height / 2 - name.y - line / 2)).toBeLessThan(1)
   await expect(page.getByRole('tablist')).toHaveAccessibleName('项目详情')
   await expect(page.getByRole('button', { name: '进入下一阶段' })).toBeDisabled()
-  const amount = page.getByLabel('项目基本信息').locator('dd').filter({ hasText: /9,999,999,999\.00/ })
+  const amount = page.getByLabel('项目基本信息').locator('dd').filter({ hasText: /9,999,999,999\.99/ })
   await expect(amount).toBeVisible()
   expect(await amount.evaluate((el) => el.scrollHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight)))).toBe(true)
   await fits(page)
