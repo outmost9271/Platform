@@ -1629,8 +1629,9 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
             WHERE table_schema = current_schema() AND table_name = 'SalesProjects' AND is_nullable = 'NO'
             """).ToArrayAsync(Token);
         foreach (var column in new[] { "ContactIds", "ContactNames", "ChannelIds", "ChannelNames",
-            "OpportunityAmount", "ProjectStatus", "ProjectType", "ExpectedSigningDate" })
+            "ProjectStatus", "ProjectType", "ExpectedSigningDate" })
             Assert.Contains(column, required);
+        Assert.DoesNotContain("OpportunityAmount", required);
         Assert.False(await db.Database.SqlQueryRaw<bool>("""
             SELECT EXISTS (SELECT FROM information_schema.columns WHERE table_schema = current_schema()
                 AND table_name = 'SalesProjects' AND column_name = 'IsSimplified') AS "Value"
@@ -1647,6 +1648,10 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         emptyContacts.ContactIds = [];
         emptyContacts.ContactNames = [];
         await CheckConstraint(emptyContacts, "CK_SalesProjects_Contacts");
+        var noAmount = ProjectRow(input);
+        noAmount.OpportunityAmount = null;
+        await CheckConstraint(noAmount, "CK_SalesProjects_OpportunityAmount");
+        await CheckConstraint(ProjectRow(input with { ProjectStatus = "unknown" }), "CK_SalesProjects_ProjectStatus");
         (Guid[] Ids, string[] Names)[] invalidSnapshots = [
             ([Guid.NewGuid()], []), ([], ["名称"]), ([Guid.NewGuid(), Guid.NewGuid()], ["名称"]),
             ([Guid.Empty], ["名称"]), ([Guid.NewGuid()], [""]), ([Guid.NewGuid()], [null!])
