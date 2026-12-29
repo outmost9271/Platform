@@ -1,7 +1,7 @@
-import { Button, Group, Stack, Text, Title } from '@mantine/core'
+import { Button, Group, Stack, Text } from '@mantine/core'
 import { mdiContentCopy, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { AppSelect } from '@Shared/ui/AppSelect'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
@@ -78,8 +78,8 @@ function Totals({ rows, stage, count }: { rows: Row[] | null; stage: Stage; coun
   </Group>
 }
 
-export function PersonalSheet({ rows, dirty, saving, locked, discard, save, ...sheet }: Sheet & {
-  rows: Row[] | null; dirty: boolean; saving: boolean; locked: boolean; discard: () => void; save: () => void
+export function PersonalSheet({ children, rows, dirty, saving, locked, discard, save, ...sheet }: Sheet & {
+  children: ReactNode; rows: Row[] | null; dirty: boolean; saving: boolean; locked: boolean; discard: () => void; save: () => void
 }) {
   const { member, cycle, rights, inputs, stage, update } = sheet
   const [dialog, setDialog] = useState<Action>()
@@ -97,13 +97,13 @@ export function PersonalSheet({ rows, dirty, saving, locked, discard, save, ...s
     if (limitReached) return
     const item = newItem()
     update((current) => [...current, item])
-    requestAnimationFrame(() => scroll.current?.lastElementChild?.querySelector('textarea')?.focus())
+    requestAnimationFrame(() => scroll.current?.querySelector<HTMLTextAreaElement>('tbody tr:last-child textarea')?.focus())
   }
 
   return <section className={classes.sheet} aria-label={`${member.name}的绩效表`}>
     <Group justify="space-between" gap="xs" mih={36}>
       <Group gap="xs" miw={0}>
-        <Title order={2} fz="var(--app-section-title-size)">{member.name}</Title>
+        {children}
         {member.position && <Text size="sm" c="dimmed">{member.position}</Text>}
         {!editable && <Text size="sm" c="dimmed">只读</Text>}
       </Group>
@@ -123,7 +123,7 @@ export function PersonalSheet({ rows, dirty, saving, locked, discard, save, ...s
     {(protectedItems || (plan && editable && limitReached)) && <Text size="xs" c="dimmed">
       {protectedItems && '已填上级得分的项目仅组长可删除。'}{limitReached && `已达 ${itemLimit} 项上限。`}
     </Text>}
-    <div className={classes.scroll} key={stage} ref={scroll}>
+    <div className={classes.scroll} key={stage} ref={scroll} data-empty={!inputs.length || undefined}>
       <AssessmentItems rows={inputs} stage={stage} editable={editable} canScore={rights.score} update={update} />
     </div>
     <Group justify="space-between" gap="xs" className={classes.footer}>

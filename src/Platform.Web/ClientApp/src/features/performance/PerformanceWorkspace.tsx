@@ -14,7 +14,7 @@ import { RefreshButton } from '@Shared/ui/RefreshButton'
 import { getBusinessToday } from '@Shared/utils/businessDate'
 import { readPhase } from '@Shared/utils/readPhase'
 import { GroupDialog, type GroupAction } from './GroupDialog'
-import { MemberSummary } from './MemberSummary'
+import { MemberSelect } from './MemberSelect'
 import { PersonalSheet } from './PersonalSheet'
 import {
   hasChanges, permissions, toInput, toRows, type Cycle, type InputRow, type Member, type Stage, type UpdateInputs,
@@ -96,10 +96,11 @@ function MonthlyWorkspace({ month, view, data, state }: {
           data={groups.map(({ id, name }) => ({ value: id, label: name }))} value={groupId}
           onChange={(id) => { if (id && id !== groupId) setParams(performanceQuery(month, view, id)) }} />
           : groups.length === 1 && <Text fw={600} className={classes.groupName}>{groups[0].name}</Text>}
+        {cycle && member && <MemberSelect cycle={cycle} activeId={member.id} selfId={selfId} editedRows={rows}
+          showScores={showScores} select={(id) => abandon(() => setActiveId(id))} />}
         <RefreshButton label="刷新绩效表" loading={pending} onClick={refresh} />
-        {cycle && (view === 'team' || showScores) && <SegmentedControl aria-label="绩效内容" value={stage}
-          data={[{ value: 'plan', label: '计划' }, { value: 'result', label: '结果', disabled: !showScores }]}
-          onChange={(value) => setSection(value === 'result' ? 'result' : 'plan')} />}
+        {rights.roster && <Button variant="default" h="var(--app-toolbar-field-size)" disabled={locked} aria-haspopup="dialog"
+          onClick={() => abandon(() => setDialog('roster'))}>调整参与人</Button>}
       </WorkspaceToolbar>
       {!!error && <ReadError error={error} retry={refresh} loading={pending} />}
       {!dialog && failure && <Alert role="alert" color={locked ? 'orange' : 'red'}>
@@ -110,14 +111,13 @@ function MonthlyWorkspace({ month, view, data, state }: {
             description={view === 'team' && !rights.create ? '组长创建后可在这里查看。' : undefined}
             action={rights.create && <Button disabled={locked} aria-haspopup="dialog" onClick={() => setDialog('create')}>创建绩效表</Button>} />
           : !member ? <Empty appearance="panel" title="暂无可查看的成员" />
-            : <div className={classes.columns}>
-                <MemberSummary cycle={cycle} activeId={member.id} selfId={selfId} editedRows={rows} showScores={showScores}
-                  select={(id) => { if (id !== member.id) abandon(() => setActiveId(id)) }}
-                  editRoster={rights.roster && !locked ? () => abandon(() => setDialog('roster')) : undefined} />
-                <PersonalSheet key={member.id} member={member} inputs={inputs} rows={rows} stage={stage} cycle={cycle}
-                  rights={rights} dirty={dirty} locked={locked} saving={saving && !dialog} save={() => void save()} discard={() => abandon()}
-                  update={update} />
-              </div>}
+            : <PersonalSheet key={member.id} member={member} inputs={inputs} rows={rows} stage={stage} cycle={cycle}
+                rights={rights} dirty={dirty} locked={locked} saving={saving && !dialog} save={() => void save()}
+                discard={() => abandon()} update={update}>
+                {(view === 'team' || showScores) && <SegmentedControl aria-label="绩效内容" value={stage}
+                  data={[{ value: 'plan', label: '计划' }, { value: 'result', label: '结果', disabled: !showScores }]}
+                  onChange={(value) => setSection(value === 'result' ? 'result' : 'plan')} />}
+              </PersonalSheet>}
     </div>
     {dialog && <GroupDialog action={dialog} data={data} state={state} month={month} stage={stage}
       close={() => { setDialog(undefined); clearFailure() }} />}
