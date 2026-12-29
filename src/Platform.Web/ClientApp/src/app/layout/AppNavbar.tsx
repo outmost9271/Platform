@@ -1,6 +1,7 @@
 import { AppShell, Avatar, Center, Menu, Stack, Tooltip, UnstyledButton, useMantineColorScheme } from '@mantine/core'
 import {
   mdiAccountCircleOutline,
+  mdiAccountSwitchOutline,
   mdiCached,
   mdiCheck,
   mdiCogOutline,
@@ -22,6 +23,7 @@ import { adminGroups, getAdminGroup } from '@App/navigation/adminNavigation'
 import { getGroupDestination, getModeDestination, rememberNavigation } from '@App/navigation/navigationHistory'
 import { defaultDestination, type NavbarItem, usePublicNavigation } from '@App/navigation/publicNavigation'
 import { clearLocalCache } from '@App/session/Cache'
+import { aTrustView } from '@App/session/atrust'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { LanguageMap, SupportedLanguages, useLanguage } from '@Shared/i18n/I18n'
 import { useConfig } from '@Hooks/useConfig'
@@ -209,6 +211,11 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal, openPreferences
                   >
                     {t('common.tab.account.profile')}
                   </Menu.Item>
+                  {aTrustView && user.aTrustLogin && user.canSwitchATrust && (
+                    <Menu.Item component="a" href="/sso/atrust/start" leftSection={<Icon path={mdiAccountSwitchOutline} size={1} aria-hidden />}>
+                      {t('account.atrust.switch')}
+                    </Menu.Item>
+                  )}
                   {session.allows('projects.access') && <Menu.Item onClick={openPreferences} leftSection={<Icon path={mdiCogOutline} size={1} aria-hidden />}>
                     {text('个人配置', 'Preferences')}
                   </Menu.Item>}
@@ -226,7 +233,7 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal, openPreferences
                 </Menu.Item>
               ) : user ? (
                 <Menu.Item mt="xs" color="red" onClick={() => void logout()} leftSection={<Icon path={mdiLogout} size={1} />}>
-                  {t('common.tab.account.logout')}
+                  {t(aTrustView ? 'account.atrust.logout' : 'common.tab.account.logout')}
                 </Menu.Item>
               ) : (
                 <Menu.Item

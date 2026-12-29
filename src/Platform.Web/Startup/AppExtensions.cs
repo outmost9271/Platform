@@ -2,6 +2,7 @@ using System.Net;
 using System.Reflection;
 using Platform.Web.Features.Account.Models;
 using Platform.Web.Features.Admin;
+using Platform.Web.Features.ATrust;
 using Platform.Web.Infrastructure.Logging;
 using Scalar.AspNetCore;
 using Serilog;
@@ -74,15 +75,16 @@ internal static class AppExtensions
         internal void UseMiddlewares()
         {
             app.UseTestClientAllowlist(Environment.GetEnvironmentVariable("PLATFORM_TEST_CLIENTS"));
+            app.UseATrustBoundary();
             app.UseRequestLocalization();
 
-            app.UseResponseCaching();
+            app.UseWhen(ctx => !ctx.FromATrust(), local => local.UseResponseCaching());
             app.UseResponseCompression();
 
             app.UseCustomFavicon();
             app.UseStaticFiles(DefaultStaticFileOptions);
 
-            app.UseForwardedHeaders();
+            app.UseWhen(ctx => !ctx.FromATrust(), local => local.UseForwardedHeaders());
 
             if (app.Environment.IsDevelopment())
             {
@@ -107,6 +109,7 @@ internal static class AppExtensions
                 app.UseRateLimiter();
 
             app.UseAuthentication();
+            app.UseATrustIdentity();
             app.UseAuthorization();
 
             if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("RequestLogging"))

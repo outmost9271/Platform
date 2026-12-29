@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Platform.Web.Features.Account.Models;
+using Platform.Web.Features.ATrust;
 using Platform.Web.Features.Channels.Models;
 using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.DailyReports;
@@ -58,6 +59,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
     public DbSet<LocalFile> Files { get; set; } = null!;
     public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;
     public DbSet<ApiToken> ApiTokens { get; set; } = null!;
+    internal DbSet<ATrustBinding> ATrustBindings => Set<ATrustBinding>();
 
     // Npgsql's timestamptz mapping reports a DateTime comparer; pin ours so EF 11's
     // compiled model does not wrap the wrong one.
@@ -220,6 +222,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
                 .WithMany()
                 .HasForeignKey(e => e.PrimaryDepartmentId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<ATrustBinding>(entity =>
+        {
+            entity.ToTable("ATrustBindings", table => table.HasCheckConstraint("CK_ATrustBindings_Identity", """
+                "DirectoryName" <> '' AND "DirectoryName" !~ '^ | $|[\u0001-\u001f\u007f-\u009f]' AND
+                "LoginName" <> '' AND "LoginName" !~ '^ | $|[\u0001-\u001f\u007f-\u009f]'
+                """));
+            entity.Property(b => b.DirectoryName).HasMaxLength(ATrustBinding.MaxNameLength).UseCollation("C");
+            entity.Property(b => b.LoginName).HasMaxLength(ATrustBinding.MaxNameLength).UseCollation("C");
+            entity.Property(b => b.UserId).IsConcurrencyToken();
+            entity.Property(b => b.Revision).IsConcurrencyToken();
+            entity.HasOne<UserInfo>().WithMany().HasForeignKey(b => b.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(b => new { b.UserId, b.DirectoryName, b.LoginName }).IsUnique();
+            entity.HasIndex(b => new { b.DirectoryName, b.LoginName });
         });
 
         builder.Entity<Department>(entity =>

@@ -11,12 +11,13 @@ import { Notifications } from '@mantine/notifications'
 import { FC, lazy, Suspense } from 'react'
 import { ErrorBoundary } from 'react-error-boundary'
 import { useTranslation } from 'react-i18next'
-import { Navigate, useLocation, useRoutes } from 'react-router'
+import { Navigate, useLocation, useMatch, useRoutes } from 'react-router'
 import routes from '~react-pages'
 import { useModalDrag } from '@Shared/ui/DraggableModal'
 import { ErrorFallback } from '@App/layout/ErrorFallback'
 import { PageShell } from '@App/layout/PageShell'
 import { defaultDestination } from '@App/navigation/publicNavigation'
+import { aTrustView } from '@App/session/atrust'
 import { useDelayedFlag } from '@Shared/ui/PendingRegion'
 import { useLanguage } from '@Shared/i18n/I18n'
 import { useCustomTheme } from '@App/theme/ThemeOverride'
@@ -24,6 +25,7 @@ import { useBanner } from '@Hooks/useConfig'
 import { appCssVariables } from '@Shared/theme/ThemeDefinition'
 import './shared/styles/App.css'
 
+const ATrustLogin = lazy(() => import('@Features/account/public/ATrustLogin'))
 const TicketReports = lazy(() => import('./pages/Reports'))
 const appRoutes = [
   { path: '/', element: <Navigate to={defaultDestination.link} replace /> },
@@ -44,8 +46,13 @@ function RoutePending({ standalone }: { standalone: boolean }) {
 
 const AppRoutes: FC = () => {
   const { pathname, search } = useLocation()
-  const page = useRoutes(appRoutes)
-  const standalone = standaloneAccountRoute.test(pathname)
+  const route = useRoutes(appRoutes)
+  // Match decoded paths just like the file router, including direct links and SPA history entries.
+  const account = useMatch('/account/:page')
+  const standalone = aTrustView
+    ? aTrustView === 'anonymous' || (!!account && account.params.page?.toLowerCase() !== 'profile')
+    : standaloneAccountRoute.test(pathname)
+  const page = aTrustView && standalone ? <ATrustLogin key={pathname} /> : route
   const { t } = useTranslation()
   const modalProps = useModalDrag()
   // Keep provider-created confirmations inside the same activity as the page and its portals.

@@ -12,7 +12,12 @@
   color: var(--mantine-color-text);
 }
 
-.content > :global(.mantine-Button-root) {
+.content > form {
+  inline-size: 100%;
+}
+
+.content > :global(.mantine-Button-root),
+.content > form > :global(.mantine-Button-root) {
   min-block-size: 2.5rem;
   block-size: auto;
   padding-block: 0.5rem;

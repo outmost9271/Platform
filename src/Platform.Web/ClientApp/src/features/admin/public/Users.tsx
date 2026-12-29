@@ -33,6 +33,7 @@ import { ListFooter } from '@Shared/ui/ListFooter'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { Empty } from '@Shared/ui/Empty'
 import { withAdminPage } from '../components/AdminPage'
+import { ATrustBindingsModal } from '../components/ATrustBindingsModal'
 import { WithAdminTab } from '../components/WithAdminTab'
 import { useAdminEditor } from '../hooks/useAdminEditor'
 import { adminAccessDenied, useAdminReadOptions } from '../hooks/useAdminReadOptions'
@@ -63,6 +64,7 @@ const Users: FC = () => {
   const creator = useAdminEditor<void>()
   const userEditor = useAdminEditor<UserInfoModel>()
   const [selectedUserId, setSelectedUserId] = useState<string>()
+  const [bindingsUserId, setBindingsUserId] = useState<string>()
   const { modals } = useModals()
   const [resetResult, setResetResult] = useState<{ name: string; password: string }>()
   const resetName = useExitSnapshot(!!resetResult, resetResult?.name)
@@ -169,6 +171,9 @@ const Users: FC = () => {
   const selected = selectedUserId && !search.pending ? users?.find(({ user }) => user.id === selectedUserId) : undefined
   if (selectedUserId && !selected) setSelectedUserId(undefined)
   const protectedUser = selected?.user.id === currentUser?.userId || selected?.user.isBuiltInAdministrator
+  const bindingTarget = canFetch && currentUser?.canManageATrustBindings === true && !protectedUser && selected?.user.role === Role.User
+    ? selected.user.id : undefined
+  if (bindingsUserId && bindingsUserId !== bindingTarget) setBindingsUserId(undefined)
 
   const refreshAll = () => Promise.allSettled([reloadUsers(), reloadDepartments()])
   const refreshManually = async () => {
@@ -426,6 +431,7 @@ const Users: FC = () => {
         <RecordDialog
           title={selected.identity}
           onClose={() => setSelectedUserId(undefined)}
+          replaced={!!bindingsUserId}
           paused={!!userEditor.modal?.props.opened || !!resetResult || modals.length > 0}
           busy={pendingUsers.has(selected.user.id ?? '')}
           fields={[
@@ -448,8 +454,17 @@ const Users: FC = () => {
             <ConfirmRowAction action="delete" label={t('common.modal.delete')} disabled={protectedUser}
               message={t('admin.content.users.delete', { name: selected.identity })}
               onConfirm={() => onDelete(selected.user, selected.identity)} />
+            {bindingTarget && (
+              <Button variant="default" aria-haspopup="dialog" data-autofocus onClick={() => setBindingsUserId(bindingTarget)}>
+                {t('admin.atrust.title')}
+              </Button>
+            )}
           </>}
         />
+      )}
+      {selected && bindingsUserId && bindingsUserId === bindingTarget && (
+        <ATrustBindingsModal key={bindingsUserId} userId={bindingsUserId} name={selected.identity}
+          onClose={() => setBindingsUserId(undefined)} />
       )}
       <DraggableModal
         appearance="compact"

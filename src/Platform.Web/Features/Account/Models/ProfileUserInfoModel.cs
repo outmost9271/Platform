@@ -52,6 +52,11 @@ public class ProfileUserInfoModel
 
     public bool IsBuiltInAdministrator { get; set; }
 
+    public bool CanManageATrustBindings { get; set; }
+    public bool ATrustLogin { get; set; }
+    public bool CanSwitchATrust { get; set; }
+    public string? ATrustExpiresAt { get; set; }
+
     internal static ProfileUserInfoModel FromUserInfo(UserInfo user) =>
         new()
         {

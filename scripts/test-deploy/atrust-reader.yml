@@ -1,0 +1,22 @@
+# Optional overlay, only after approval of a dedicated read-only grant source.
+# The verifier has no published ports and receives neither database nor login credentials.
+services:
+  reader:
+    image: ${LAB_IMAGE:?Set LAB_IMAGE}
+    command: ["--sync-grants"]
+    pull_policy: never
+    networks: [reader]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./grants:/run/atrust-grants
+    secrets: [grant-reader.json]
+    restart: unless-stopped
+    logging:
+      options: {max-size: "2m", max-file: "2"}
+networks:
+  reader: {}
+secrets:
+  grant-reader.json: {file: ./secrets/grant-reader.json}

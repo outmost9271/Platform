@@ -7,6 +7,7 @@ using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using Microsoft.Net.Http.Headers;
+using Platform.Web.Features.ATrust;
 using Platform.Web.Infrastructure.Cache;
 using Platform.Web.Infrastructure.Configuration;
 using Platform.Web.Infrastructure.Storage;
@@ -217,6 +218,8 @@ public static class HandlerExtension
         context.Response.Headers.ContentSecurityPolicy = GetContentSecurityPolicy(nonce);
         context.Response.Headers.CacheControl = NoCacheHeaderValue;
         builder.Replace("%nonce%", nonce);
+        if (context.Features.Get<ATrustRequest>() is { } portal)
+            builder.Replace("<head>", $"<head><meta name=\"atrust-session\" content=\"{HtmlEncoder.Default.Encode(portal.Version)}\">");
 
         return Results.Text(builder.ToString(), MediaTypeNames.Text.Html);
     }
