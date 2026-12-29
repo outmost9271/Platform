@@ -22,7 +22,7 @@
   "confirmOrganization": "Sync the organization?",
   "confirmOrganizationMessage": "This will read the source again and check only the configured organization subtree, regardless of the current filters. New accounts will be disabled standard accounts. No passwords or permissions will be copied. Transfers require manual review and will not be applied automatically.",
   "confirmProjects": "Sync projects?",
-  "confirmProjectsMessage": "This will read the source again and archive projects as read-only records at their original stages. Missing customer–channel links will be added only for exact source matches. No local approvals or sales credit will be generated. Current filters do not limit the sync.",
+  "confirmProjectsMessage": "This will sync into project management, preserving source stages, local follow-ups and quotes. Missing customer–channel links will be added only for exact source matches. No local approvals or sales credit will be generated. Current filters do not limit the sync.",
   "confirm": "Run directory sync?",
   "confirmMessage": "This will read the source again and write partner and contact records. The current filters do not limit the sync. Results may differ from the preview.",
   "notConfigured": "No source configured. Scheduled sync is off.",

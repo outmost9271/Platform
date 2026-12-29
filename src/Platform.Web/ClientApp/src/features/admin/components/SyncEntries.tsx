@@ -116,7 +116,7 @@ function EntryDialog({ item, onClose, onTrace }: { item: Entry; onClose: () => v
   const { t, time, runScope } = useSyncLabels()
   const { t: label } = useTranslation()
   const fieldLabel = (field: string) => {
-    if (item.rules === 'projects-v1' && field === 'Name') return t('name')
+    if (item.kind === 'project' && field === 'Name') return t('name')
     return fieldLabels[field] ? label(fieldLabels[field]) : field
   }
   const show = (field: string, value: string | null) => {

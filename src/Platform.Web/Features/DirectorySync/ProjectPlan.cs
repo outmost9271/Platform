@@ -3,11 +3,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Platform.Web.Features.Customers.Models;
+using Platform.Web.Features.SalesProjects.Models;
 
 namespace Platform.Web.Features.DirectorySync;
 
-// Scope is revalidated after the network read, inside the same transaction as the archive,
-// the relationship additions and the ledger. No quote, workflow, or local sales command runs.
+// Recheck scope after reading the remote pages. Native records, source baselines,
+// relationship additions and the ledger all commit in the same transaction.
 internal sealed class ProjectPlan(AppDbContext db, SyncHistory history, FxSnapshot source, SyncRun run, ProjectRoster roster)
 {
     private const string Projects = "NewOpportunityObj";
@@ -20,12 +21,14 @@ internal sealed class ProjectPlan(AppDbContext db, SyncHistory history, FxSnapsh
     private Dictionary<(string Kind, string Id), Guid> _targets = [];
     private Dictionary<Guid, string> _customers = [], _channels = [];
     private Dictionary<Guid, CustomerContact> _contacts = [];
+    private Dictionary<Guid, SalesProject> _projects = [];
 
     internal async Task<List<SyncEntry>> BuildAsync(CancellationToken ct)
     {
         var owners = await roster.ResolveAsync(db, ct);
         if (owners.Count != roster.Count || run.OwnerSet != roster.Fingerprint) throw new SyncGuardException("负责人名单未核实或已发生变化");
         var prior = await db.Set<ImportedProject>().Where(p => p.Tenant == source.Tenant).ToDictionaryAsync(x => x.SourceId, ct);
+        _projects = await db.SalesProjects.Where(p => p.SourceId != null).ToDictionaryAsync(p => p.Id, ct);
         var inScope = await db.Set<SyncRun>().Where(r => r.OwnerSet == run.OwnerSet && r.Mode == "apply" && r.Rules == SyncRun.Projects)
             .Select(r => r.Id).ToHashSetAsync(ct);
         _previous = prior.Values.Where(x => x.CustomerId != null && x.ChannelId != null)
@@ -58,27 +61,62 @@ internal sealed class ProjectPlan(AppDbContext db, SyncHistory history, FxSnapsh
             };
             var ids = contacts[sourceId].Select(c => ProjectValues.Read(c, "contact_id")).OfType<string>()
                 .Distinct().Order(StringComparer.Ordinal).ToArray();
-            var names = ResolveDirectory(values, item, ids);
+            var names = ResolveDirectory(values, item, ids, out var contactIds);
             var detail = values.Describe(item, owner, names, ids);
             item.Issue = string.Join('；', values.Issues.Distinct());
-            var before = old == null ? [] : AuditFields(old, history.Read<ProjectDetail>(old.Detail));
+            var existing = _projects.GetValueOrDefault(item.Id);
+            var before = old?.NativeBaseline == null ? [] : AuditFields(old, history.Read<ProjectDetail>(old.Detail));
             var after = AuditFields(item, detail);
             var changes = after.Keys.Union(before.Keys).Where(k => before.GetValueOrDefault(k) != after.GetValueOrDefault(k))
                 .Select(k => new FieldChange(k, before.GetValueOrDefault(k), after.GetValueOrDefault(k))).ToArray();
-            var action = old == null ? "created" : changes.Length != 0 ? "updated" : "unchanged";
-            _entries.Add(new SyncEntry
+            var action = existing == null ? "created" : changes.Length != 0 ? "updated" : "unchanged";
+            var entry = new SyncEntry
             {
-                Kind = "project", SourceId = sourceId, Name = name, RunId = run.Id, TargetId = old?.Id ?? (_apply ? item.Id : null),
+                Kind = "project", SourceId = sourceId, Name = name, RunId = run.Id, TargetId = existing?.Id,
                 SourceModifiedAt = item.SourceModifiedAt, Reason = item.Issue, Issue = item.Issue.Length != 0, Action = action,
                 SourceDigest = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { row, ids }))),
                 Changes = changes.Length == 0 ? null : history.Protect(changes)
-            });
-            if (!_apply) continue;
-            if (action == "unchanged")
+            };
+            _entries.Add(entry);
+            var baseline = NativeProject.Map(item, detail, contactIds);
+            var created = ProjectValues.Timestamp(values.Text("create_time"));
+            if (baseline == null || created == null ||
+                existing == null && old?.NativeBaseline != null ||
+                existing != null && (old?.NativeBaseline == null || existing.SourceId != sourceId))
             {
-                if (!inScope.Contains(old!.RunId)) old.RunId = run.Id;
+                entry.Action = "conflict";
+                entry.Issue = true;
+                entry.Reason = baseline == null || created == null
+                    ? "未建档：需核实项目名称、客户、建档或预签时间。" + item.Issue
+                    : "本地项目或同步基准已丢失、编号不一致，不覆盖或重建。";
                 continue;
             }
+            if (action == "unchanged" && existing!.SourceIssue == item.Issue)
+            {
+                if (_apply && !inScope.Contains(old!.RunId)) old.RunId = run.Id;
+                continue;
+            }
+            if (existing == null)
+            {
+                var project = NativeProject.Create(item, detail, baseline, created.Value, run.Id);
+                if (_apply) { db.Add(project); entry.TargetId = project.Id; }
+            }
+            else
+            {
+                var draft = (SalesProject)db.Entry(existing).CurrentValues.ToObject();
+                var conflict = NativeProject.Merge(draft, history.Read<NativeBaseline>(old!.NativeBaseline!), baseline, item, detail, run.Id);
+                if (conflict != null)
+                {
+                    entry.Action = "conflict";
+                    entry.Issue = true;
+                    entry.Reason = conflict;
+                    continue;
+                }
+                entry.Action = "updated";
+                if (_apply) db.Entry(existing).CurrentValues.SetValues(draft);
+            }
+            if (!_apply) continue;
+            item.NativeBaseline = history.Protect(baseline);
             item.Detail = history.Protect(detail);
             if (old == null) db.Add(item);
             else db.Entry(old).CurrentValues.SetValues(item);
@@ -109,7 +147,7 @@ internal sealed class ProjectPlan(AppDbContext db, SyncHistory history, FxSnapsh
         _contacts = await db.CustomerContacts.AsNoTracking().Where(c => related.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
     }
 
-    private string[] ResolveDirectory(ProjectValues values, ImportedProject item, string[] ids)
+    private string[] ResolveDirectory(ProjectValues values, ImportedProject item, string[] ids, out Guid[] contactIds)
     {
         var customerRef = values.Text("account_id");
         var channelRef = values.Text("cooperation_channel__c");
@@ -126,15 +164,16 @@ internal sealed class ProjectPlan(AppDbContext db, SyncHistory history, FxSnapsh
             }
             else values.Issues.Add("合作渠道未匹配");
         }
-        var names = new List<string>();
+        var resolved = new Dictionary<Guid, string>();
         foreach (var id in ids)
         {
             if (_targets.TryGetValue(("customerContact", id), out var target) && _contacts.TryGetValue(target, out var c)
-                && c.CustomerId == item.CustomerId) names.Add(c.Name);
+                && c.CustomerId == item.CustomerId) resolved.TryAdd(target, c.Name);
             else values.Issues.Add("项目联系人未映射或不属于该客户");
         }
         if (ids.Length == 0) values.Issues.Add("未找到有效项目联系人，未代选");
-        return names.ToArray();
+        contactIds = resolved.Keys.ToArray();
+        return resolved.Values.ToArray();
     }
 
     private void EnsureRelation(ImportedProject project, Guid customer, Guid channel, ProjectValues values)
@@ -163,6 +202,12 @@ internal sealed class ProjectPlan(AppDbContext db, SyncHistory history, FxSnapsh
         entry.Changes = history.Protect(new[] { new FieldChange("来源可见状态", "活跃", "非活跃，保留历史") });
         if (!_apply) return;
         old.Active = false;
+        if (_projects.TryGetValue(old.Id, out var local))
+        {
+            local.SourceIssue = reason;
+            local.Version++;
+            local.UpdatedAt = DateTimeOffset.UtcNow;
+        }
         old.Issue = reason;
         old.RunId = run.Id;
         old.UpdatedAt = DateTimeOffset.UtcNow;

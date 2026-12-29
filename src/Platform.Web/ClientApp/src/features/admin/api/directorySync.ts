@@ -6,6 +6,7 @@ export const kindsByRules = {
   'directory-v1': ['customer', 'channel', 'supplier', 'customerContact', 'channelContact'],
   'organization-v1': ['department', 'employee'],
   'projects-v1': ['project', 'projectChannel'],
+  'projects-v2': ['project', 'projectChannel'],
 } as const
 export const kinds = Object.values(kindsByRules).flat()
 export const actions = ['created', 'updated', 'merged', 'skipped', 'unchanged', 'conflict', 'missing'] as const

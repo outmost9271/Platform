@@ -99,6 +99,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.Property(p => p.IsImportant).HasDefaultValue(false);
             entity.Property(p => p.IsLowRisk).HasDefaultValue(false);
             entity.HasIndex(p => p.Code).IsUnique();
+            entity.HasIndex(p => p.SourceId).IsUnique().HasFilter("\"SourceId\" IS NOT NULL");
             entity.HasIndex(p => new { p.OwnerId, p.UpdatedAt });
             entity.HasIndex(p => new { p.OwnerId, p.CreatedAt });
             entity.HasIndex(p => new { p.OwnerId, p.CompletedDate }).HasFilter("\"Result\" = 'won'");
@@ -106,7 +107,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.HasOne<UserInfo>().WithMany().HasForeignKey(p => p.OwnerId).OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(table =>
             {
-                table.HasCheckConstraint("CK_SalesProjects_State", "(\"Stage\" BETWEEN 1 AND 6 AND \"Result\" = 'open' AND \"CompletedDate\" IS NULL) OR (\"Stage\" = 7 AND \"Result\" IN ('won','lost','invalid') AND \"CompletedDate\" IS NOT NULL)");
+                table.HasCheckConstraint("CK_SalesProjects_State", SalesProjectSchema.StateCheck);
+                table.HasCheckConstraint("CK_SalesProjects_SourceId", "\"SourceId\" IS NULL OR length(btrim(\"SourceId\")) > 0");
                 table.HasCheckConstraint("CK_SalesProjects_Contacts", SalesProjectSchema.ContactsCheck);
                 table.HasCheckConstraint("CK_SalesProjects_Channels", SalesProjectSchema.ChannelsCheck);
                 table.HasCheckConstraint("CK_SalesProjects_OpportunityAmount", SalesProjectSchema.OpportunityAmountCheck);

@@ -11,6 +11,7 @@ const scopeByRules: Record<Run['rules'], SyncScope> = {
   'directory-v1': 'directory',
   'organization-v1': 'organization',
   'projects-v1': 'projects',
+  'projects-v2': 'projects',
 }
 
 export function useSyncLabels() {

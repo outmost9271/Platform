@@ -72,49 +72,6 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
     private async Task<Dictionary<string, ProjectOwner>> ProjectOwners(CancellationToken ct) =>
         Worker.Projects is { } scope ? await scope.ResolveAsync(db, ct) : [];
 
-    [HttpGet("projects")]
-    public async Task<IActionResult> Projects(CancellationToken token, [Range(1, 1000000)] int page = 1,
-        [StringLength(200)] string? search = null, Guid? ownerId = null, [StringLength(200)] string? stage = null,
-        bool issuesOnly = false)
-    {
-        var owners = await ProjectOwners(token);
-        if (Worker.Projects is not { } roster || owners.Count != roster.Count)
-            return Ok(new { configured = false, total = 0, pageSize = PageSize, items = Array.Empty<object>(),
-                owners = Array.Empty<object>(), stages = Array.Empty<string>() });
-        var ownerSet = roster.Fingerprint;
-        var authorized = db.Set<SyncRun>().Where(r => r.Rules == SyncRun.Projects && r.Mode == "apply" && r.OwnerSet == ownerSet)
-            .Select(r => r.Id);
-        var all = db.Set<ImportedProject>().AsNoTracking().Where(x => authorized.Contains(x.RunId));
-        var stages = await all.Where(x => x.Stage != null).Select(x => x.Stage).Distinct().OrderBy(x => x).ToArrayAsync(token);
-        var q = all;
-        if (ownerId != null) q = q.Where(x => x.OwnerId == ownerId);
-        if (stage?.Trim() is { Length: > 0 } original) q = q.Where(x => x.Stage == original);
-        if (issuesOnly) q = q.Where(x => x.Issue != "");
-        if (search?.Trim() is { Length: > 0 } term)
-        {
-            var like = $"%{term.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
-            q = q.Where(x => EF.Functions.ILike(x.Name, like, "\\") || EF.Functions.ILike(x.SourceId, like, "\\") ||
-                (x.CustomerName != null && EF.Functions.ILike(x.CustomerName, like, "\\")) ||
-                (x.ChannelName != null && EF.Functions.ILike(x.ChannelName, like, "\\")));
-        }
-        var total = await q.CountAsync(token);
-        var rows = await q.OrderByDescending(x => x.Active).ThenByDescending(x => x.SourceModifiedAt).ThenBy(x => x.Id)
-            .Skip((page - 1) * PageSize).Take(PageSize).ToListAsync(token);
-        var history = HttpContext.RequestServices.GetRequiredService<SyncHistory>();
-        return Ok(new
-        {
-            configured = true, total, pageSize = PageSize, owners = owners.Values.OrderBy(x => x.Name), stages,
-            items = rows.Select(x =>
-            {
-                var d = history.Read<ProjectDetail>(x.Detail);
-                return new { x.Id, x.SourceId, x.Name, x.OwnerId, d.OwnerName, x.CustomerId, x.CustomerName,
-                    x.ChannelId, x.ChannelName, d.Contacts, d.SourceType, d.ProjectType, d.ProjectStatus, x.Stage,
-                    d.ExpectedSigningDate, x.OpportunityAmount, x.Issue, x.Active, updatedAt = x.UpdatedAt.ToString("O"),
-                    sourceModifiedAt = x.SourceModifiedAt?.ToString("O"), fields = d.Fields.Select(f => new { label = f.Key, value = f.Value }) };
-            })
-        });
-    }
-
     [HttpGet("entries")]
     public async Task<IActionResult> Entries(CancellationToken token, Guid? runId = null,
         [StringLength(32)] string? kind = null, [StringLength(32)] string? action = null,

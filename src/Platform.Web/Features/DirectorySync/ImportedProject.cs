@@ -5,8 +5,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Platform.Web.Features.DirectorySync;
 
-// This is a read-only CRM archive. It is deliberately not a SalesProject: neither a
-// CRM stage nor a signed contract implies completion of our approvals or revenue.
+// Internal source baseline for three-way reconciliation, not a second project list.
+// Once linked, Id is the SalesProject primary key and never changes.
 internal sealed class ImportedProject
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -26,6 +26,7 @@ internal sealed class ImportedProject
     public DateTimeOffset UpdatedAt { get; set; }
     public DateTimeOffset? SourceModifiedAt { get; set; }
     public string Detail { get; set; } = "";
+    public string? NativeBaseline { get; set; }
     public Guid RunId { get; set; }
 
     internal static void Configure(ModelBuilder model)

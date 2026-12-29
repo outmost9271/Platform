@@ -1226,7 +1226,7 @@ test('directory-sync-projects', { tag: '@项目同步只允许已核实的负责
       mode = body.mode
       return route.fulfill({ status: 202, json: { id: `projects-${mode}` } })
     }
-    const batch = { rules: 'projects-v1', mode, startedAt }
+    const batch = { rules: 'projects-v2', mode, startedAt }
     const id = `projects-${mode}`
     if (pathname.endsWith('/entries')) {
       query = searchParams
@@ -1284,7 +1284,7 @@ test('directory-sync-projects', { tag: '@项目同步只允许已核实的负责
   await apply.click()
   await expect(dialog).toContainText('仅限14位指定负责人')
   for (const { name } of owners) await expect(dialog).toContainText(name)
-  await expect(dialog).toContainText(/只读项目存档.*保留原阶段.*按确切来源补齐客户与渠道的关联.*不生成本地审批或业绩/)
+  await expect(dialog).toContainText(/现有项目管理.*保留原阶段.*按确切来源补齐客户与渠道的关联.*不生成本地审批或业绩/)
   await expect(dialog.getByRole('combobox')).toHaveCount(0)
   expect(writes).toHaveLength(1)
   await dialog.getByRole('button', { name: '执行项目同步' }).click()

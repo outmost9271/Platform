@@ -20,7 +20,8 @@ internal sealed class SyncRun
     public string Counts { get; set; } = "[]";
     internal const string Directory = "directory-v1";
     internal const string Organization = "organization-v1";
-    internal const string Projects = "projects-v1";
+    // Archive-only previews do not authorize writes into native project management.
+    internal const string Projects = "projects-v2";
     public string? OwnerSet { get; set; }
     public string Rules { get; set; } = Directory;
 }
