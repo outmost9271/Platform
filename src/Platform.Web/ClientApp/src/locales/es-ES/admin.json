@@ -154,6 +154,8 @@
     }
   },
   "permissions": {
+    "modules": { "performance": "Gestión del desempeño" },
+    "names": { "performance_access": "Acceso a la gestión del desempeño" },
     "description": "Todos los permisos predefinidos se muestran aquí solo para consulta.",
     "search": "Buscar por nombre, código o módulo",
     "name": "Nombre del permiso",
@@ -165,7 +167,27 @@
     "no_results": "No hay permisos que coincidan",
     "fetch_failed": "No se pudo cargar el catálogo de permisos"
   },
+  "performanceGroups": {
+    "add": "Nuevo grupo de desempeño",
+    "edit": "Editar grupo de desempeño",
+    "name": "Nombre del grupo",
+    "leader": "Responsable del grupo",
+    "members": "Otros miembros",
+    "reviewers": "Revisores designados",
+    "search": "Buscar por grupo, nombre o usuario",
+    "empty": "Aún no hay grupos de desempeño",
+    "members_hint": "El responsable siempre participa. Se admiten hasta 99 miembros más. Cada persona solo puede tener una función en el grupo.",
+    "reviewers_hint": "Seleccione al menos un revisor, por ejemplo de RR. HH. Los revisores actuales pueden ver la última versión enviada por el grupo para cada mes.",
+    "access": "Guardar el grupo no concede acceso. Otorgue por separado el permiso de gestión del desempeño (performance.access) a las cuentas estándar.",
+    "unavailable": "Cuenta no disponible",
+    "duplicate": "Ya existe un grupo con este nombre. Elija otro.",
+    "changed": "El grupo ha cambiado. Ciérrelo y vuelva a abrirlo para editarlo.",
+    "invalid": "Revise el nombre del grupo y quite o sustituya las cuentas no disponibles.",
+    "unknown": "No se pudo confirmar el guardado. Cierre la ventana y actualice la lista para comprobarlo.",
+    "saved": "Grupo de desempeño guardado"
+  },
   "tab": {
+    "performance_groups": "Grupos de desempeño",
     "permissions": "Permisos",
     "logs": "Registros",
     "settings": "Configuración",

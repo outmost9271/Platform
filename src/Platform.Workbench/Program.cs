@@ -45,7 +45,7 @@ internal static partial class Workbench
         await db.Database.ExecuteSqlRawAsync("""
             LOCK TABLE "AspNetUsers", "Departments", "RoleGroups", "AspNetRoles", "SalesApprovalConfigurations",
                 "Customers", "Channels", "Suppliers", "ProductLines", "SalesProjects", "ServiceTickets",
-                "MarketingPlans", "DailyReports" IN SHARE ROW EXCLUSIVE MODE NOWAIT
+                "MarketingPlans", "DailyReports", "PerformanceGroups", "PerformanceCycles" IN SHARE ROW EXCLUSIVE MODE NOWAIT
             """);
         if (await db.RoleGroups.AnyAsync(g => g.Id == MarketRolesId))
         {
@@ -62,7 +62,7 @@ internal static partial class Workbench
             await db.Customers.AnyAsync() || await db.Channels.AnyAsync() || await db.Suppliers.AnyAsync() ||
             await db.ProductLines.AnyAsync() ||
             await db.SalesProjects.AnyAsync() || await db.ServiceTickets.AnyAsync() || await db.MarketingPlans.AnyAsync() ||
-            await db.DailyReports.AnyAsync() ||
+            await db.DailyReports.AnyAsync() || await db.PerformanceGroups.AnyAsync() || await db.PerformanceCycles.AnyAsync() ||
             configurations is not [{ Id: 1, Version: 1 } config] || config.Content != new SalesApprovalConfiguration().Content)
         {
             Console.Error.WriteLine("仅允许导入已初始化的空白工作台。检测到已有业务数据或非初始配置，未写入。");
@@ -82,6 +82,7 @@ internal static partial class Workbench
         await db.SaveChangesAsync();
         await AddPlans(db, people, projects, clients, today, random);
         await AddDailyReports(db, people, today);
+        AddPerformance(db, people, today);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         Console.WriteLine($"已导入：含管理员共 {people.Length} 人，{clients.Length} 家客户，{channels.Length} 家渠道，" +
@@ -91,7 +92,8 @@ internal static partial class Workbench
             $"{projects.Length} 个项目，{db.SalesProjectAnalyses.Local.Count} 份项目分析，{db.SalesProjectAnalysisArchives.Local.Count} 份分析存档，" +
             $"{projects.Sum(p => p.Read().FollowUps.Count)} 条项目跟进，" +
             $"{db.ServiceTickets.Local.Count} 张工单，{db.ServiceTicketFollowUps.Local.Count} 条工单跟进，" +
-            $"{db.MarketingPlans.Local.Count} 份计划，{db.DailyReports.Local.Count} 份日报。");
+            $"{db.MarketingPlans.Local.Count} 份计划，{db.DailyReports.Local.Count} 份日报，" +
+            $"{db.PerformanceGroups.Local.Count} 个绩效组，{db.PerformanceCycles.Local.Count} 份月度考核。");
         return 0;
     }
 }

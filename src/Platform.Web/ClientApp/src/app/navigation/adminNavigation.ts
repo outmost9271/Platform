@@ -2,6 +2,7 @@ import {
   mdiAccountCogOutline,
   mdiAccountGroupOutline,
   mdiAccountKeyOutline,
+  mdiAccountStarOutline,
   mdiCogOutline,
   mdiFileDocumentOutline,
   mdiShieldKeyOutline,
@@ -29,6 +30,7 @@ export const adminGroups: [AdminNavGroup, ...AdminNavGroup[]] = [
       { icon: mdiAccountCogOutline, label: 'admin.tab.users', link: '/admin/users' },
       { icon: mdiAccountKeyOutline, label: 'admin.tab.roles', link: '/admin/roles' },
       { icon: mdiShieldKeyOutline, label: 'admin.tab.permissions', link: '/admin/permissions' },
+      { icon: mdiAccountStarOutline, label: 'admin.tab.performance_groups', link: '/admin/performance-groups' },
     ],
   },
   {

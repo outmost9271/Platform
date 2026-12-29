@@ -458,6 +458,10 @@ public class AdminController(
         if (await context.MarketingPlans.AnyAsync(p => p.UserId == userid, token))
             return Conflict(new RequestResponse("用户有市场计划，需保留计划和完结记录，请改为停用账号。", StatusCodes.Status409Conflict));
 
+        if (await context.PerformanceGroups.AnyAsync(g => g.LeaderId == userid || g.MemberIds.Contains(userid) || g.ReviewerIds.Contains(userid), token) ||
+            await context.PerformanceCycles.AnyAsync(c => c.MemberIds.Contains(userid), token))
+            return Conflict(new RequestResponse("用户已关联绩效组或月度考核，请改为停用账号。", StatusCodes.Status409Conflict));
+
         var ledDepartments = await context.Departments.Where(d => d.LeaderId == userid).ToArrayAsync(token);
         foreach (var department in ledDepartments)
         {

@@ -1,0 +1,72 @@
+.workspace {
+  block-size: max(24rem, var(--app-workspace-body-height));
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 18rem;
+}
+
+.scroll {
+  min-block-size: 8rem;
+  overflow: auto;
+  scroll-padding-block: 3.5rem var(--mantine-spacing-md);
+  scrollbar-width: thin;
+
+  &[data-empty] { flex: 1; }
+}
+
+table.ledger {
+  & > thead { z-index: 2; }
+  & > thead > tr > th:not(:first-child) { padding-inline: 15px; }
+  & > tbody > tr > td { vertical-align: top; }
+  & > tbody > tr:focus-within { background-color: var(--app-list-hover); }
+  & td[data-field='title'] { font-weight: 600; }
+  & td[data-field='title'] textarea { font-weight: 600; }
+  & :is(textarea, input) {
+    padding-inline-start: 8px;
+    font-variant-numeric: tabular-nums;
+    scroll-margin-block: var(--mantine-spacing-sm);
+  }
+  & textarea { padding-inline-end: 8px; line-height: 1.5; }
+  & input { text-align: right; }
+  /* Filled cells read as one continuous line; empty, hovered and focused fields keep the standard input surface. */
+  & :is(textarea, input):not(:placeholder-shown, :focus, :hover, [data-error]) { --app-field-background: transparent; }
+}
+
+.value {
+  padding: 7px 9px;
+  white-space: pre-wrap;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.lineMenu {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: var(--app-form-field-size);
+  border-radius: var(--app-field-radius);
+  font-size: var(--mantine-font-size-sm);
+  &:is(:hover, :focus-visible, [aria-expanded='true']) {
+    background-color: var(--app-control-hover);
+    color: var(--mantine-color-text);
+  }
+}
+
+.footer {
+  flex: none;
+  min-block-size: 36px;
+  padding-inline-start: var(--mantine-spacing-sm);
+}

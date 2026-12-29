@@ -1,5 +1,5 @@
 import {
-  mdiAccountNetworkOutline, mdiBullhornOutline, mdiFileChartOutline, mdiFolderOutline, mdiHandshakeOutline, mdiOfficeBuildingOutline,
+  mdiAccountNetworkOutline, mdiBullhornOutline, mdiClipboardCheckOutline, mdiFileChartOutline, mdiFolderOutline, mdiHandshakeOutline, mdiOfficeBuildingOutline,
   mdiTruckOutline,
 } from '@mdi/js'
 import { useLocation } from 'react-router'
@@ -32,6 +32,7 @@ const publicItems: NavbarItem[] = [
   { icon: mdiBullhornOutline, label: 'common.tab.marketing', link: '/marketing' },
   { icon: mdiFolderOutline, label: 'common.tab.projects', link: '/projects', permission: 'projects.access' },
   defaultDestination,
+  { icon: mdiClipboardCheckOutline, label: 'common.tab.performance', link: '/performance', permission: 'performance.access' },
   partnerDestination,
 ]
 

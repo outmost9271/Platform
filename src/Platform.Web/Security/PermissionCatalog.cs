@@ -5,11 +5,12 @@ namespace Platform.Web.Security;
 public static class PermissionCatalog
 {
     public const string ChannelsAccess = "channels.access";
+    public const string PerformanceAccess = "performance.access";
     public const string ProjectsAccess = "projects.access";
     public const string ProjectsApprove = "projects.approve";
     public const string SuppliersAccess = "suppliers.access";
     internal const string ClaimType = "platform.permission";
-    public static IReadOnlyList<string> Codes { get; } = Array.AsReadOnly(new[] { ChannelsAccess, ProjectsAccess, ProjectsApprove, SuppliersAccess });
+    public static IReadOnlyList<string> Codes { get; } = Array.AsReadOnly(new[] { ChannelsAccess, PerformanceAccess, ProjectsAccess, ProjectsApprove, SuppliersAccess });
 
     public static bool Contains(string code) => Codes.Contains(code, StringComparer.Ordinal);
 

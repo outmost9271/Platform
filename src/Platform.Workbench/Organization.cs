@@ -71,6 +71,7 @@ internal static partial class Workbench
         }
         foreach (var roleId in new[] {
             AssignableRole(business, "项目销售", PermissionCatalog.ProjectsAccess),
+            AssignableRole(business, "绩效管理", PermissionCatalog.PerformanceAccess),
             AssignableRole(business, "渠道协作", PermissionCatalog.ChannelsAccess) })
             foreach (var team in new[] { sales, partners })
                 db.DepartmentRoleGrants.Add(new DepartmentRoleGrant { DepartmentId = team.Id, RoleId = roleId });
