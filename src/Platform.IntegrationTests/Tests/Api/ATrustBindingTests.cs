@@ -1,0 +1,200 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Platform.IntegrationTests.Base;
+using Platform.Web.Features.Account.Models;
+using Platform.Web.Infrastructure.Database;
+using Platform.Web.Shared;
+using Xunit;
+
+namespace Platform.IntegrationTests.Tests.Api;
+
+[Collection(nameof(IntegrationTestCollection))]
+public sealed class ATrustBindingTests : IDisposable
+{
+    private const string Switch = "ATrust:ManageBindings";
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+    private readonly WebApplicationTestFactory _factory;
+    private readonly IConfiguration _configuration;
+    private readonly string? _original;
+
+    public ATrustBindingTests(WebApplicationTestFactory factory)
+    {
+        _factory = factory;
+        _configuration = factory.Services.GetRequiredService<IConfiguration>();
+        _original = _configuration[Switch];
+        _configuration[Switch] = "true";
+    }
+
+    public void Dispose() => _configuration[Switch] = _original;
+
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    private sealed record Binding(Guid Id, string DirectoryName, string LoginName, bool Enabled, Guid Revision);
+
+    private static string Url(Guid userId) => $"/api/admin/users/{userId}/atrust-bindings";
+
+    private static async Task AddCsrf(HttpClient client)
+    {
+        var csrf = await client.GetFromJsonAsync<PasskeyAntiforgeryModel>("/api/passkey/token", Token);
+        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", csrf!.Token);
+    }
+
+    private static async Task Expect(HttpStatusCode status, Task<HttpResponseMessage> request)
+    {
+        using var response = await request;
+        Assert.Equal(status, response.StatusCode);
+    }
+
+    private static async Task<Binding> Saved(Task<HttpResponseMessage> request)
+    {
+        using var response = await request;
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<Binding>(Token))!;
+    }
+
+    private static UserInfo PendingUser() => new()
+    {
+        UserName = TestDataSeeder.RandomName(), Role = Role.User, IsDisabled = true,
+        EmailConfirmed = false, SecurityStamp = Guid.NewGuid().ToString()
+    };
+
+    [Fact]
+    public async Task ManagementRequiresExplicitOptInAdminAndAntiforgeryAndRejectsAdminTargets()
+    {
+        var (admin, actor, _) = await IntegrationTestClient.CreateAdminClientAsync(_factory);
+        var (client, user, _) = await IntegrationTestClient.CreateUserClientAsync(_factory, Role.User);
+        using var guest = _factory.CreateClient();
+        var url = Url(user.Id);
+        var input = new { directoryName = "Staff", loginName = "Alice" };
+        var id = Guid.NewGuid();
+        _configuration[Switch] = null;
+        await Expect(HttpStatusCode.NotFound, guest.GetAsync(url, Token));
+        _configuration[Switch] = "invalid";
+        await Expect(HttpStatusCode.NotFound, admin.GetAsync(url, Token));
+        _configuration[Switch] = "false";
+        await Expect(HttpStatusCode.NotFound, admin.GetAsync(url, Token));
+        await Expect(HttpStatusCode.NotFound, admin.PostAsJsonAsync(url, input, Token));
+        await Expect(HttpStatusCode.NotFound, admin.PutAsync($"{url}/{id}", null, Token));
+        await Expect(HttpStatusCode.NotFound, admin.DeleteAsync($"{url}/{id}", Token));
+
+        _configuration[Switch] = "true";
+        await Expect(HttpStatusCode.Unauthorized, guest.GetAsync(url, Token));
+        await Expect(HttpStatusCode.Forbidden, client.GetAsync(url, Token));
+        await AddCsrf(client);
+        await Expect(HttpStatusCode.Forbidden, client.PostAsJsonAsync(url, input, Token));
+        await Expect(HttpStatusCode.BadRequest, admin.PostAsJsonAsync(url, input, Token));
+        await AddCsrf(admin);
+        await Expect(HttpStatusCode.BadRequest, admin.GetAsync(Url(actor.Id), Token));
+        await Expect(HttpStatusCode.BadRequest, admin.PostAsJsonAsync(Url(actor.Id), input, Token));
+        await Expect(HttpStatusCode.BadRequest, admin.PutAsJsonAsync($"{Url(actor.Id)}/{id}",
+            new { enabled = true, revision = Guid.NewGuid() }, Token));
+        await Expect(HttpStatusCode.BadRequest, admin.DeleteAsync($"{Url(actor.Id)}/{id}?revision={Guid.NewGuid()}", Token));
+        await Expect(HttpStatusCode.NotFound, admin.PostAsJsonAsync(Url(Guid.NewGuid()), input, Token));
+        await Expect(HttpStatusCode.BadRequest, admin.PostAsJsonAsync(url,
+            new { input.directoryName, input.loginName, userId = actor.Id }, Token));
+        Assert.Empty((await admin.GetFromJsonAsync<Binding[]>(url, Token))!);
+    }
+
+    [Fact]
+    public async Task ExactDirectoryAndLoginPairsAreUniquePerUserWithoutActivatingPendingAccounts()
+    {
+        var (admin, _, _) = await IntegrationTestClient.CreateAdminClientAsync(_factory);
+        await AddCsrf(admin);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var user = PendingUser();
+        var other = PendingUser();
+        db.Users.AddRange(user, other);
+        await db.SaveChangesAsync(Token);
+        var url = Url(user.Id);
+        Task<HttpResponseMessage> Add(string? directoryName, string? loginName) =>
+            admin.PostAsJsonAsync(url, new { directoryName, loginName }, Token);
+        foreach (var invalid in new[] { null, "  ", "\tstaff", "a\0b", "end\n", "a\u0085b", new string('名', 129) })
+        {
+            await Expect(HttpStatusCode.BadRequest, Add(invalid, "Alice"));
+            await Expect(HttpStatusCode.BadRequest, Add("East/Staff", invalid));
+        }
+
+        var first = await Saved(Add(" East/Staff ", "　Alice "));
+        Assert.True(first.Enabled);
+        Assert.NotEqual(Guid.Empty, first.Id);
+        Assert.NotEqual(Guid.Empty, first.Revision);
+        Assert.Equal("East/Staff", first.DirectoryName);
+        Assert.Equal("Alice", first.LoginName);
+        await Expect(HttpStatusCode.Conflict, Add("East/Staff", "Alice"));
+        var sameLeaf = await Saved(Add("West/Staff", "Alice"));
+        var caseDirectory = await Saved(Add("east/Staff", "Alice"));
+        var caseLogin = await Saved(Add("East/Staff", "alice"));
+        var limit = new string('名', 128);
+        var longest = await Saved(Add($" {limit}", $"{limit} "));
+        var shared = await Saved(admin.PostAsJsonAsync(Url(other.Id), new { first.DirectoryName, first.LoginName }, Token));
+        Assert.NotEqual(first.Id, shared.Id);
+        Assert.Equal(new[] { first, caseLogin, sameLeaf, caseDirectory, longest },
+            await admin.GetFromJsonAsync<Binding[]>(url, Token));
+        var stored = await db.Users.AsNoTracking().SingleAsync(u => u.Id == user.Id, Token);
+        Assert.True(stored.IsDisabled);
+        Assert.False(stored.EmailConfirmed);
+        Assert.Null(stored.PasswordHash);
+        Assert.Equal(Role.User, stored.Role);
+        Assert.Equal(user.SecurityStamp, stored.SecurityStamp);
+        Assert.False(await db.UserRoles.AnyAsync(r => r.UserId == user.Id, Token));
+
+        await Expect(HttpStatusCode.OK, admin.DeleteAsync($"/api/admin/users/{user.Id}", Token));
+        await Expect(HttpStatusCode.NotFound, admin.GetAsync(url, Token));
+        Assert.False(await db.Database.SqlQuery<Guid>($"""
+            SELECT "Id" AS "Value" FROM "ATrustBindings" WHERE "UserId" = {user.Id}
+            """).AnyAsync(Token));
+        Assert.Equal(shared, Assert.Single((await admin.GetFromJsonAsync<Binding[]>(Url(other.Id), Token))!));
+    }
+
+    [Fact]
+    public async Task ChangesEnforceOwnershipAndRevisionAndNeverReviveAnOldBinding()
+    {
+        var (admin, _, _) = await IntegrationTestClient.CreateAdminClientAsync(_factory);
+        await AddCsrf(admin);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var user = PendingUser();
+        var other = PendingUser();
+        db.Users.AddRange(user, other);
+        await db.SaveChangesAsync(Token);
+        var url = Url(user.Id);
+        var input = new { directoryName = "Staff", loginName = "Alice" };
+        var original = await Saved(admin.PostAsJsonAsync(url, input, Token));
+        var item = $"{url}/{original.Id}";
+        var wrong = $"{Url(other.Id)}/{original.Id}";
+        var disable = new { enabled = false, original.Revision };
+        await Expect(HttpStatusCode.NotFound, admin.PutAsJsonAsync(wrong, disable, Token));
+        await Expect(HttpStatusCode.NotFound, admin.DeleteAsync($"{wrong}?revision={original.Revision}", Token));
+        await Expect(HttpStatusCode.BadRequest, admin.PutAsJsonAsync(item, new { original.Revision }, Token));
+        await Expect(HttpStatusCode.BadRequest, admin.PutAsJsonAsync(item, new { enabled = false }, Token));
+        await Expect(HttpStatusCode.BadRequest, admin.DeleteAsync(item, Token));
+        await Expect(HttpStatusCode.BadRequest, admin.DeleteAsync($"{item}?revision={Guid.Empty}", Token));
+        await Expect(HttpStatusCode.Conflict, admin.PutAsJsonAsync(item, new { enabled = true, original.Revision }, Token));
+
+        var writes = await Task.WhenAll(admin.PutAsJsonAsync(item, disable, Token), admin.PutAsJsonAsync(item, disable, Token));
+        using var winner = Assert.Single(writes, r => r.StatusCode == HttpStatusCode.OK);
+        using var conflict = Assert.Single(writes, r => r.StatusCode == HttpStatusCode.Conflict);
+        var disabled = (await winner.Content.ReadFromJsonAsync<Binding>(Token))!;
+        Assert.False(disabled.Enabled);
+        Assert.NotEqual(original.Revision, disabled.Revision);
+        Assert.Equal(disabled, Assert.Single((await admin.GetFromJsonAsync<Binding[]>(url, Token))!));
+        await Expect(HttpStatusCode.Conflict, admin.PostAsJsonAsync(url, input, Token));
+        await Expect(HttpStatusCode.Conflict, admin.PutAsJsonAsync(item, new { enabled = true, original.Revision }, Token));
+        var enabled = await Saved(admin.PutAsJsonAsync(item, new { enabled = true, disabled.Revision }, Token));
+        Assert.True(enabled.Enabled);
+        Assert.Equal(original.Id, enabled.Id);
+        Assert.NotEqual(original.Revision, enabled.Revision);
+        Assert.NotEqual(disabled.Revision, enabled.Revision);
+        await Expect(HttpStatusCode.Conflict, admin.DeleteAsync($"{item}?revision={original.Revision}", Token));
+        await Expect(HttpStatusCode.NoContent, admin.DeleteAsync($"{item}?revision={enabled.Revision}", Token));
+        var replacement = await Saved(admin.PostAsJsonAsync(url, input, Token));
+        Assert.NotEqual(original.Id, replacement.Id);
+        Assert.NotEqual(enabled.Revision, replacement.Revision);
+        await Expect(HttpStatusCode.NotFound, admin.DeleteAsync($"{item}?revision={enabled.Revision}", Token));
+        Assert.Equal(replacement, Assert.Single((await admin.GetFromJsonAsync<Binding[]>(url, Token))!));
+    }
+}
