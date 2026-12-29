@@ -18,6 +18,7 @@ import { useDirectorySync, useSyncPage } from '../hooks/useDirectorySync'
 import adminTable from '../AdminListTable.module.css'
 
 const views = ['latest', 'history', 'across'] as const
+const confirmations = { directory: 'confirm', organization: 'confirmOrganization', projects: 'confirmProjects' } as const
 const statusColors = { running: 'blue', succeeded: 'teal', warning: 'orange', failed: 'red' }
 
 function DirectorySync() {
@@ -35,7 +36,7 @@ function DirectorySync() {
 
 function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
   const { t } = useSyncLabels()
-  const { t: common } = useTranslation()
+  const { t: common, i18n } = useTranslation()
   const [view, setView] = useState<typeof views[number]>('latest')
   const [historyPage, setHistoryPage] = useState(1)
   const [selectedId, setSelectedId] = useState<string>()
@@ -47,19 +48,29 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
     setSelectedId(undefined)
     setTrace(lookup)
   }
-  const { latest, revision, historyRevision, submitting, running, waiting, failure, canStart, start, refresh } = useDirectorySync(onDenied, () => {
+  const {
+    latest, revision, historyRevision, submitting, running, waiting, failure, scopes, canStart, start, refresh,
+  } = useDirectorySync(onDenied, () => {
     setHistoryPage(1)
     changeView('latest')
   })
   const { data } = latest
-  const organizationEnabled = data?.organizationEnabled === true
-  const organization = scope === 'organization'
-  // Never turn a pending organization confirmation into a directory write.
-  if (organization && !organizationEnabled) {
+  // Never turn a pending confirmation for a removed scope into a directory write.
+  if (!scopes.includes(scope)) {
     setScope('directory')
     setConfirming(false)
   }
-  const applyLabel = t(organizationEnabled ? `${scope}Apply` : 'apply')
+  const multipleScopes = scopes.length > 1
+  const applyLabel = t(multipleScopes ? `${scope}Apply` : 'apply')
+  const confirmKey = confirmations[scope]
+  const projectsEnabled = scopes.includes('projects')
+  const ownerNotice = scope === 'projects' && projectsEnabled && data && (
+    <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
+      {t('projectOwners', {
+        names: new Intl.ListFormat(i18n.resolvedLanguage).format(data.projectOwners.map(({ name }) => name.trim())),
+      })}
+    </Text>
+  )
   const historyUrl = view === 'history' && historyPage > 1 ? `${syncUrl}?page=${historyPage}` : null
   const older = useSyncPage<RunPage>(historyUrl, historyRevision, onDenied)
   const history = historyUrl ? older : latest
@@ -73,11 +84,11 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
 
   return <>
     <WorkspaceToolbar actions={<>
-      {organizationEnabled && <SegmentedControl aria-label={t('submitScope')} h="var(--app-toolbar-field-size)"
+      {multipleScopes && <SegmentedControl aria-label={t('submitScope')} h="var(--app-toolbar-field-size)"
         value={scope} disabled={!!submitting || running || confirming} onChange={(value) => setScope(value as SyncScope)}
-        data={[{ value: 'directory', label: t('directory') }, { value: 'organization', label: t('organization') }]} />}
+        data={scopes.map((value) => ({ value, label: t(value) }))} />}
       <Button variant="light" h="var(--app-toolbar-field-size)" disabled={!canStart} loading={submitting === 'preview'}
-        onClick={() => void start('preview', scope)}>{t(organizationEnabled ? `${scope}Preview` : 'preview')}</Button>
+        onClick={() => void start('preview', scope)}>{t(multipleScopes ? `${scope}Preview` : 'preview')}</Button>
       <Button h="var(--app-toolbar-field-size)" disabled={!canStart} loading={submitting === 'apply'}
         onClick={() => setConfirming(true)}>{applyLabel}</Button>
     </>}>
@@ -91,6 +102,8 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
         {waiting ? t('accepted') : t('running')}
       </Badge>}
     </WorkspaceToolbar>
+    {data && !projectsEnabled && <Text size="sm" c="dimmed">{t('projectsNotConfigured')}</Text>}
+    {ownerNotice}
     {failure && <Alert color="red" role="alert">{failure}</Alert>}
     <SyncRead query={latest} />
     {historyUrl && <SyncRead query={older} />}
@@ -100,12 +113,13 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
     {run && <RunSummary run={run} />}
     {data && (view === 'across' || run) && <SyncEntries key={run?.id ?? 'across'} run={run}
       revision={live ? revision : historyRevision} initial={trace} onDenied={onDenied} onTrace={(lookup) => changeView('across', lookup)} />}
-    <DraggableModal opened={confirming} appearance="compact" title={t(organization ? 'confirmOrganization' : 'confirm')}
-      onClose={() => setConfirming(false)}>
+    <DraggableModal opened={confirming} appearance="compact" title={t(confirmKey)} onClose={() => setConfirming(false)}>
       <Stack>
-        <Text size="sm">{t(organization ? 'confirmOrganizationMessage' : 'confirmMessage')}</Text>
+        {ownerNotice}
+        <Text size="sm">{t(`${confirmKey}Message`)}</Text>
         <FormActions cancelLabel={common('common.modal.cancel')} onCancel={() => setConfirming(false)}
           submitLabel={applyLabel} submitDisabled={!canStart} onSubmitClick={() => {
+            if (!confirming) return
             setConfirming(false)
             void start('apply', scope)
           }} />

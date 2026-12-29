@@ -115,6 +115,10 @@ const fieldLabels: Record<string, string> = {
 function EntryDialog({ item, onClose, onTrace }: { item: Entry; onClose: () => void; onTrace: () => void }) {
   const { t, time, runScope } = useSyncLabels()
   const { t: label } = useTranslation()
+  const fieldLabel = (field: string) => {
+    if (item.rules === 'projects-v1' && field === 'Name') return t('name')
+    return fieldLabels[field] ? label(fieldLabels[field]) : field
+  }
   const show = (field: string, value: string | null) => {
     if (!value) return '—'
     if (field === 'ChannelType') return label(`channels.types.${value}`, { defaultValue: value })
@@ -131,14 +135,14 @@ function EntryDialog({ item, onClose, onTrace }: { item: Entry; onClose: () => v
     ]}
     actions={<Button variant="light" onClick={onTrace}>{t('trace')}</Button>}>
     {item.reason && <Text size="sm" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{t('reason')} · {item.reason}</Text>}
-    {item.changes.length > 0 && <BusinessTable layout="fixed" style={{ whiteSpace: 'pre-wrap' }}>
+    {item.changes.length > 0 && <BusinessTable aria-label={t('sourceChanges')} layout="fixed" style={{ whiteSpace: 'pre-wrap' }}>
       <Table.Thead><Table.Tr>
         <Table.Th scope="col" w="24%">{t('field')}</Table.Th>
         <Table.Th scope="col">{t('before')}</Table.Th>
         <Table.Th scope="col">{t('after')}</Table.Th>
       </Table.Tr></Table.Thead>
       <Table.Tbody>{item.changes.map(({ field, before, after }, index) => <Table.Tr key={`${field}-${index}`}>
-        <Table.Td>{fieldLabels[field] ? label(fieldLabels[field]) : field}</Table.Td>
+        <Table.Td>{fieldLabel(field)}</Table.Td>
         <Table.Td>{show(field, before)}</Table.Td><Table.Td>{show(field, after)}</Table.Td>
       </Table.Tr>)}</Table.Tbody>
     </BusinessTable>}

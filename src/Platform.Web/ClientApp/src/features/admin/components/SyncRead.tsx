@@ -5,7 +5,13 @@ import { useLanguage } from '@Shared/i18n/I18n'
 import { WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { readPhase } from '@Shared/utils/readPhase'
-import type { Run } from '../api/directorySync'
+import type { Run, SyncScope } from '../api/directorySync'
+
+const scopeByRules: Record<Run['rules'], SyncScope> = {
+  'directory-v1': 'directory',
+  'organization-v1': 'organization',
+  'projects-v1': 'projects',
+}
 
 export function useSyncLabels() {
   const { t } = useTranslation(undefined, { keyPrefix: 'directorySync' })
@@ -16,7 +22,7 @@ export function useSyncLabels() {
     if (value === 'scheduled' || value === 'timer') return t('scheduled')
     return value
   }
-  const runScope = (rules: Run['rules']) => t(rules === 'organization-v1' ? 'organization' : 'directory')
+  const runScope = (rules: Run['rules']) => t(scopeByRules[rules])
   return { t, time, trigger, runScope }
 }
 

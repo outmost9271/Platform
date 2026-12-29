@@ -31,6 +31,18 @@ export function useSyncPage<T>(url: string | null, revision: number, onDenied: (
   return query
 }
 
+function availableScopes(data?: RunPage) {
+  const scopes: SyncScope[] = ['directory']
+  if (data?.organizationEnabled === true) scopes.push('organization')
+  const owners = data?.projectOwners
+  if (data?.configured && data.projectsEnabled === true && owners?.length === 7
+    && owners.every(({ id, name }) => id.trim() && name.trim())
+    && new Set(owners.map(({ id }) => id.trim())).size === owners.length) {
+    scopes.push('projects')
+  }
+  return scopes
+}
+
 export function useDirectorySync(onDenied: () => void, onAccepted: () => void) {
   const { t } = useTranslation(undefined, { keyPrefix: 'directorySync' })
   const [revision, setRevision] = useState(0)
@@ -63,10 +75,11 @@ export function useDirectorySync(onDenied: () => void, onAccepted: () => void) {
     setHistoryRevision((value) => value + 1)
     void mutate()
   }
+  const scopes = availableScopes(data)
   const canStart = !!data?.configured && !!data.requestToken && !latest.error && !failure?.uncertain
     && !running && !isValidating && !submitting
   async function start(mode: SyncMode, scope: SyncScope) {
-    if (!canStart || locked.current || !data || (scope === 'organization' && !data.organizationEnabled)) return
+    if (!canStart || locked.current || !data || !scopes.includes(scope)) return
     locked.current = true
     setSubmitting(mode)
     setFailure(undefined)
@@ -90,5 +103,5 @@ export function useDirectorySync(onDenied: () => void, onAccepted: () => void) {
     void mutate()
   }
 
-  return { latest, revision, historyRevision, submitting, waiting, running, failure: failure?.message, canStart, start, refresh }
+  return { latest, revision, historyRevision, submitting, waiting, running, failure: failure?.message, scopes, canStart, start, refresh }
 }

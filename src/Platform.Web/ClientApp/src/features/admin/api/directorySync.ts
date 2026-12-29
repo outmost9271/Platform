@@ -5,13 +5,14 @@ export const syncUrl = '/api/admin/directory-sync'
 export const kindsByRules = {
   'directory-v1': ['customer', 'channel', 'supplier', 'customerContact', 'channelContact'],
   'organization-v1': ['department', 'employee'],
+  'projects-v1': ['project', 'projectChannel'],
 } as const
 export const kinds = Object.values(kindsByRules).flat()
 export const actions = ['created', 'updated', 'merged', 'skipped', 'unchanged', 'conflict', 'missing'] as const
 export const metrics = ['read', 'created', 'updated', 'merged', 'skipped', 'unchanged', 'conflict', 'missing', 'issues'] as const
 
 export type SyncMode = 'preview' | 'apply'
-export type SyncScope = 'directory' | 'organization'
+export type SyncScope = 'directory' | 'organization' | 'projects'
 export type SyncPage<T> = PagedResponse<T> & { pageSize: number }
 
 export interface Run {
@@ -29,6 +30,8 @@ export interface Run {
 export interface RunPage extends SyncPage<Run> {
   configured: boolean
   organizationEnabled: boolean
+  projectsEnabled: boolean
+  projectOwners: { id: string; name: string }[]
   intervalHours: number
   requestToken: string
 }
@@ -56,7 +59,7 @@ export function entriesUrl(page: number, filters: { runId?: string; kind: string
 }
 
 export async function startSync(mode: SyncMode, token: string, scope: SyncScope = 'directory') {
-  const body = scope === 'organization' ? { mode, scope } : { mode }
+  const body = scope === 'directory' ? { mode } : { mode, scope }
   const { data } = await axios.post<{ id: string }>(syncUrl, body, moduleMutationOptions(token))
   return data.id
 }
