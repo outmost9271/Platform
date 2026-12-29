@@ -66,7 +66,7 @@ internal static partial class Workbench
                 ? customers.Take(picks.Next(1, 4)).Zip(Portfolio.OrderBy(_ => picks.Next()), (client, topic) => (client, topic))
                     .Select((pair, index) => new MarketingOpportunityInput(pair.client.Customer.Id, pair.topic.Title,
                         $"{pair.topic.Need}约{pair.client.Contact.Name}核实影响范围，评估以下方案：{pair.topic.Scope}",
-                        (index + 1) * 50_000))
+                        (index + 1) * 50_000.01m))
                 : null;
 
             // 优先本人项目，兼顾本期已跟进、待跟进和准备完结的项目。

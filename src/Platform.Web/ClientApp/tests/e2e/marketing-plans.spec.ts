@@ -267,12 +267,12 @@ test('category-drafts', { tag: '@周计划跨类别编辑与离开保护，关�
     if (key === '商机') {
       await item.getByLabel('商机名称').fill('机房扩容')
       const amount = item.getByLabel('商机金额（万元）')
-      for (const invalid of ['', '-1', '1.5']) {
+      for (const invalid of ['', '-1', '1.0000001', '1000000']) {
         await amount.fill(invalid)
         await item.getByRole('button', { name: '确定' }).click()
         await expect(amount).toHaveAttribute('aria-invalid', 'true')
       }
-      await amount.fill('12')
+      await amount.fill('12.000001')
     } else {
       const people = item.getByRole('combobox', { name: /^联系人/ })
       for (const person of ['王工', '赵工']) {
@@ -288,10 +288,10 @@ test('category-drafts', { tag: '@周计划跨类别编辑与离开保护，关�
     await expect(add).toBeFocused()
   }
   await tab(page, '商机工作').click()
-  await expect(form.getByLabel('商机金额目标合计')).toHaveValue('12 万元')
+  await expect(form.getByLabel('商机金额目标合计')).toHaveValue('12.000001 万元')
   await expect(profit).toHaveValue('34567')
   expect(await saveEditor(page)).toEqual({ kind: 'week', date: start, version: 0, performanceGoal: 165000, grossProfitGoal: 34567,
-    opportunityItems: [{ customerId, name: '机房扩容', amount: 120000, description: '商机安排' }], projects: [],
+    opportunityItems: [{ customerId, name: '机房扩容', amount: 120000.01, description: '商机安排' }], projects: [],
     breakthroughs: [{ customerId, contactIds, description: '关键人突破安排' }] })
   await back(page).click()
   const row = planRow(page, 'week', start)
@@ -308,6 +308,7 @@ test('category-drafts', { tag: '@周计划跨类别编辑与离开保护，关�
   }
   await expect(review(page)).toContainText('全部成功跟进 · 2019-03-02')
   await tab(page, '商机工作').click()
+  await expect(review(page)).toContainText('12.000001 万元')
   await review(page).getByText('不在跟进', { exact: true }).click()
   await review(page).getByLabel('原因说明').fill('客户取消')
   await save(page).click()
@@ -316,6 +317,7 @@ test('category-drafts', { tag: '@周计划跨类别编辑与离开保护，关�
   await expect(row).toContainText('已复盘')
   await row.getByRole('link', { name: '计划制定' }).click()
   await expect(editor(page).getByLabel('业绩目标（万元）')).toHaveValue('16.5')
+  await expect(editor(page).getByLabel('商机金额目标合计')).toHaveValue('12.000001 万元')
   await expect(profit).toHaveValue('34567')
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
 })

@@ -142,14 +142,25 @@ describe('单周期计划看板', () => {
     }
   })
 
-  it('万元和百分比固定两位小数，按未舍入金额计算，超额只截断进度条', () => {
+  it('个人、成员与团队商机保留到分，金额和达成率使用同一份数据', () => {
+    const week = { ...weekly, metrics: { ...weekly.metrics,
+      opportunities: { ...weekly.metrics.opportunities, amount: 0.01, amountGoal: 0.02 },
+    } }
+    const mine = individual('week', { ...person, week })
+    expect(mine).toContain('已完成 0.000001 万元，目标 0.000002 万元，达成率 50.00%')
+    const group = visible(team('week', [person, { ...peer, week }]))
+    expect(group).toContain('0.000001 / 0.000002 万元')
+    expect(group).toContain('8.000001 / 16.000002 万元达成率 50.00%')
+  })
+
+  it('商机金额按需扩展小数位，业绩和百分比仍固定两位，超额只截断进度条', () => {
     const month: PlanState = { status: 'filled', metrics: { ...filled.metrics,
       opportunities: { count: 3, goal: 5, amount: 159740, amountGoal: 100000 }, performance: { amount: 100, amountGoal: 10000 },
     } }
     const html = individual('month', { ...person, month })
     expect(progress(html, '月度目标商机金额 · 达成率')).toContain('aria-valuenow="100"')
     expect(progress(html, '月度目标商机金额 · 达成率')).toContain('aria-valuetext="159.74%"')
-    expect(visible(html)).toContain('15.97 / 10.00 万元达成率 159.74%')
+    expect(visible(html)).toContain('15.974 / 10.00 万元达成率 159.74%')
     expect(visible(html)).toContain('0.01 / 1.00 万元达成率 1.00%')
     expect(visible(html)).toContain('1,234.56 / 2,000 元达成率 61.73%')
   })

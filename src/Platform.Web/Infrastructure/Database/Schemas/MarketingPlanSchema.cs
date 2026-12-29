@@ -45,7 +45,8 @@ internal static class MarketingPlanSchema
                 AND "OpportunityCount" = jsonb_array_length("Content"::jsonb -> 'opportunityItems')
                 AND ("Kind" <> 'week' OR jsonb_path_match(
                     jsonb_path_query_array("Content"::jsonb,
-                        '$.opportunityItems[*] ? (@.amount.type() == "number" && @.amount.string() like_regex "^(0|[1-9][0-9]{0,5}0000)$").amount')
+                        '$.opportunityItems[*] ? (@.amount.type() == "number" && @.amount >= 0
+                            && @.amount <= 9999999999.99 && @.amount % 0.01 == 0).amount')
                         || to_jsonb(array_fill(0, ARRAY[{{MaxItems}}])),
                     'strict $.size() == $count + {{MaxItems}} && {{WeeklySum}} == $total',
                     jsonb_build_object('count', "OpportunityCount", 'total', "OpportunityAmount")) IS TRUE)

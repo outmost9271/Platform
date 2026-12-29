@@ -22,7 +22,7 @@ const pageSize = 20
 
 function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimension: DetailKind; title: string }) {
   const text = useBilingualText()
-  const { boardMoney, grossProfitMoney } = usePlanLabels()
+  const { boardMoney } = usePlanLabels()
   const amounts = isAmountKind(dimension)
   const project = amounts || dimension === 'projects'
   const execution = dimension === 'execution'
@@ -59,7 +59,7 @@ function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimens
         <Table.Td data-label={member}>{item.userName}</Table.Td>
         <Table.Td data-label={date}>{item.date ?? '—'}</Table.Td>
         {'amount' in item ? <Table.Td data-label={money} ta="right" c={item.amount < 0 ? 'var(--mantine-color-error)' : undefined}>
-          {item.type === 'grossProfit' ? grossProfitMoney(item.amount) : boardMoney(item.amount)}
+          {boardMoney[item.type](item.amount)}
         </Table.Td>
           : <Table.Td data-label={status}>
             <Badge variant="light" color={item.completed ? 'teal' : 'gray'}>
@@ -83,7 +83,8 @@ function Records({ data, title }: { data: DetailResponse; title: string }) {
     const fields = item.type === 'breakthroughs' ? [item.name, item.userName] : [item.name, item.code, item.customerName, item.userName]
     return fields.some((value) => value?.toLowerCase().includes(term))
   })
-  const amounts = isAmountKind(data.dimension)
+  const { dimension } = data
+  const amounts = isAmountKind(dimension)
   // Keep the server order within each status, and surface open work even across page boundaries.
   if (!amounts && filter === 'all') items.sort((a, b) => Number(a.completed) - Number(b.completed))
   const current = Math.min(page, Math.max(1, Math.ceil(items.length / pageSize)))
@@ -91,9 +92,10 @@ function Records({ data, title }: { data: DetailResponse; title: string }) {
   const notes = useBoardTaskNotes()
   const searchLabel = breakthroughs ? text('搜索客户或成员', 'Search customer or member')
     : text('搜索项目、编号、客户或成员', 'Search project, code, customer or member')
-  const { boardMoney, grossProfitMoney } = usePlanLabels()
-  const format = data.dimension === 'grossProfit' ? grossProfitMoney : boardMoney
-  const amount = amounts ? format(items.reduce((sum, item) => sum + ('amount' in item ? Math.round(item.amount * 100) : 0), 0) / 100) : null
+  const { boardMoney } = usePlanLabels()
+  const amount = amounts
+    ? boardMoney[dimension](items.reduce((sum, item) => sum + ('amount' in item ? Math.round(item.amount * 100) : 0), 0) / 100)
+    : null
   const completed = amounts ? 0 : items.filter((item) => item.completed).length
   const total = !amounts ? text(`已完成 ${completed} / ${items.length} 项`, `Completed ${completed} / ${items.length}`)
     : data.dimension === 'grossProfit' ? text(`赢单 ${items.length} 个 · 毛利合计 ${amount}`, `${items.length} wins · Gross profit ${amount}`)
