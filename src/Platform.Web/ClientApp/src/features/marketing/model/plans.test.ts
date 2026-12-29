@@ -260,6 +260,14 @@ describe('市场计划管理', () => {
     expect(planTotals({ ...plan, performanceGoal: 0, completedPerformance: 500 })).toEqual(totals)
   })
 
+  it('来源商机缺少金额时仍计入数量，目录和计划只合计已知金额', () => {
+    const missing = { id: 'source', name: '来源项目', amount: null, date: period.start }
+    const current = { ...plan, opportunities: [...plan.opportunities, missing] }
+    expect(planTotals(current).opportunities).toEqual({ count: 3, goal: 1, amount: 30, amountGoal: 30_000 })
+    expect(entryFromPlan(current).completedAmount).toBe(30)
+    expect(missing.amount).toBeNull()
+  })
+
   it('业绩目标允许显式为零，实际金额可超出单项目上限，月目标为零时不计算占比', () => {
     for (const amount of ['', '1.0000001', '-1', '1e2', '1000000', ' ', '.']) expect(validPlanAmount(amount)).toBe(false)
     for (const amount of ['0', '0.000001', '.5', '1.', '999999.999999']) expect(validPlanAmount(amount)).toBe(true)

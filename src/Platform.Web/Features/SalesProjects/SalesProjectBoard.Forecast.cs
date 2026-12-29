@@ -36,12 +36,6 @@ internal static partial class SalesProjectBoard
         return await goals.ToDictionaryAsync(g => g.Start, g => new Goals(g.Performance, g.GrossProfit), token);
     }
 
-    private readonly record struct AmountCount(decimal Amount, int Count)
-    {
-        public static AmountCount operator +(AmountCount total, decimal amount) => new(total.Amount + amount, total.Count + 1);
-        public static AmountCount operator +(AmountCount a, AmountCount b) => new(a.Amount + b.Amount, a.Count + b.Count);
-    }
-
     private sealed class Quarter(MarketingPeriod period, Goals? goals)
     {
         private readonly DateOnly end = period.End;
@@ -74,6 +68,8 @@ internal static partial class SalesProjectBoard
 
         public void AddOpen(Row row)
         {
+            // Unclassified projects count as new opportunities, not as forecast pipeline.
+            if (row.Status == "unknown") return;
             if (row.IsImportant) Important += row.Amount;
             switch (row.Status)
             {

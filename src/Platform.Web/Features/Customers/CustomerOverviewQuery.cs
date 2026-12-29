@@ -28,7 +28,7 @@ internal sealed class CustomerOverviewQuery(AppDbContext db, Guid customerId, Cu
             .GroupBy(p => new { p.Stage, p.Result })
             .Select(g => new
             {
-                g.Key.Stage, g.Key.Result, Count = g.Count(), Amount = g.Sum(p => p.OpportunityAmount)
+                g.Key.Stage, g.Key.Result, Count = g.Count(), Amount = g.Sum(p => p.OpportunityAmount) ?? 0m
             }).ToArrayAsync(token);
 
         string[] results = ["open", .. SalesProjectRules.CompletionResults];

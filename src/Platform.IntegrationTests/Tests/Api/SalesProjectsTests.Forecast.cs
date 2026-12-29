@@ -74,6 +74,50 @@ public sealed partial class SalesProjectsTests
         AssertJson(forecast.GetProperty("nextSigning"), Metric(1460, 4));
     }
 
+    [Fact]
+    public async Task BoardAndCustomerCountImportedProjectsWithoutInventingAmountsRiskOrApprovedSales()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        var input = (await Input(sales)) with { ExpectedSigningDate = BeijingToday, ProjectStatus = "unknown" };
+        var unclassified = BoardRow(input with { OpportunityAmount = 60.02m, IsImportant = true }, "open");
+        unclassified.SourceId = Guid.NewGuid().ToString("N");
+        unclassified.SourceStage = "中标";
+        var signed = BoardRow(input with { OpportunityAmount = 120.01m }, "won");
+        signed.SourceId = Guid.NewGuid().ToString("N");
+        signed.SourceStage = "已签约";
+        signed.CompletedDate = null;
+        var missing = BoardRow(input with { ProjectStatus = "highRisk" }, "open");
+        missing.SourceId = Guid.NewGuid().ToString("N");
+        missing.OpportunityAmount = null;
+        var manual = BoardRow(input with { ProjectStatus = "committed", OpportunityAmount = 12.03m }, "open");
+        await SaveBoardRows(unclassified, signed, missing, manual);
+
+        var board = await Read(client, $"/api/sales-projects/board?customerId={input.CustomerId}");
+        var summary = board.GetProperty("summary");
+        Assert.Equal(4, summary.GetProperty("count").GetInt32());
+        Assert.Equal(192.06m, summary.GetProperty("opportunityAmount").GetDecimal());
+        Assert.Equal(2, BoardMetrics(board, "statuses", "unknown").GetProperty("count").GetInt32());
+        Assert.Equal(1, summary.GetProperty("won").GetInt32());
+        Assert.Equal(0, summary.GetProperty("approvedCount").GetInt32());
+        Assert.Equal(0, summary.GetProperty("contractCount").GetInt32());
+        var forecast = board.GetProperty("forecast");
+        AssertJson(forecast.GetProperty("weekNew"), new { amount = 192.06m, count = 4 });
+        var current = forecast.GetProperty("current");
+        AssertJson(current.GetProperty("pipeline"), new { amount = 12.03m, count = 2 });
+        AssertJson(current.GetProperty("predicted"), new { amount = 12.03m, count = 1 });
+        foreach (var metric in new[] { "important", "completed", "grossProfit" })
+            AssertJson(current.GetProperty(metric), new { amount = 0, count = 0 });
+
+        var overview = (await Read(client, $"/api/customers/{input.CustomerId}/overview")).GetProperty("projects");
+        Assert.Equal(4, overview.GetProperty("total").GetInt32());
+        Assert.Equal(192.06m, overview.GetProperty("amount").GetDecimal());
+        var list = await Read(client, $"/api/sales-projects?customerId={input.CustomerId}");
+        var item = Assert.Single(list.GetProperty("items").EnumerateArray(), p => p.GetProperty("id").GetGuid() == missing.Id);
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("opportunityAmount").ValueKind);
+        var detail = await Detail(sales, item.GetProperty("id").GetGuid());
+        Assert.Equal(JsonValueKind.Null, detail.GetProperty("opportunityAmount").ValueKind);
+    }
+
     [Theory]
     [InlineData("weekNew")]
     [InlineData("monthNew")]

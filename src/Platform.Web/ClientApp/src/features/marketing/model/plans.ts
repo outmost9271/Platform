@@ -32,7 +32,7 @@ export type PlanEntry = PlanBase & { completedAmount: number | null }
 export type PlanListResponse = { requestToken: string; items: PlanEntry[] }
 export type Plan = PlanBase & {
   lateEntry?: boolean
-  opportunities: { id: string; name: string; amount: number; date: string }[]
+  opportunities: { id: string; name: string; amount: number | null; date: string }[]
   opportunityItems: OpportunityItem[]
   projects: (ProjectItem & { followUpDate: string | null; actualStage: number | null; completed: boolean })[]
   breakthroughs: (BreakthroughItem & { followUpDate: string | null })[]
@@ -86,9 +86,9 @@ export const validGrossProfitGoal = (raw: string) => /^[1-9]\d{0,9}$/.test(raw)
 
 // Sum and replace rows in integer cents so an exact total at the limit is still valid.
 const cents = (amount: number) => Math.round(amount * 100)
-const sumOpportunityCents = (items: readonly { amount: number }[]) =>
-  items.reduce((total, item) => total + cents(item.amount), 0)
-export const sumOpportunityAmounts = (items: readonly { amount: number }[]) => sumOpportunityCents(items) / 100
+const sumOpportunityCents = (items: readonly { amount: number | null }[]) =>
+  items.reduce((total, { amount }) => amount == null ? total : total + cents(amount), 0)
+export const sumOpportunityAmounts = (items: readonly { amount: number | null }[]) => sumOpportunityCents(items) / 100
 
 export function opportunityAmountError(raw: string, items: OpportunityItem[], index: number) {
   if (!raw.trim()) return 'required'

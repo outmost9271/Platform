@@ -111,7 +111,7 @@ public sealed record MarketingPlanModel(Guid Id, string Kind, DateOnly Start, Da
     decimal? CompletedPerformance, decimal? CompletedGrossProfit, MarketingOpportunity[] Opportunities,
     MarketingOpportunityItem[] OpportunityItems, MarketingProject[] Projects, MarketingBreakthrough[] Breakthroughs,
     DateTimeOffset? ReviewedAt = null, bool LateEntry = false);
-public sealed record MarketingOpportunity(Guid Id, string Name, decimal Amount, DateOnly Date);
+public sealed record MarketingOpportunity(Guid Id, string Name, decimal? Amount, DateOnly Date);
 public sealed record MarketingOpportunityItem(Guid CustomerId, string CustomerName, string Name, string Description,
     [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] decimal Amount);
 public sealed record MarketingProject(Guid Id, string Name, DateOnly? FollowUpDate, int CurrentStage, int TargetStage,
