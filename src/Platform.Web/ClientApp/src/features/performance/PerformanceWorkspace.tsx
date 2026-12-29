@@ -16,7 +16,7 @@ import { readPhase } from '@Shared/utils/readPhase'
 import { GroupDialog, type GroupAction } from './GroupDialog'
 import { PersonalSheet } from './PersonalSheet'
 import {
-  hasChanges, nextSubmission, permissions, toInput, toRows, type Cycle, type InputRow, type Member, type UpdateInputs,
+  hasChanges, permissions, toInput, toRows, type Cycle, type InputRow, type Member, type UpdateInputs,
   type View, type Workspace,
 } from './model'
 import { performanceQuery } from './performanceApi'
@@ -25,10 +25,8 @@ import classes from './Performance.module.css'
 
 function status(cycle: Cycle, view: View) {
   if (view === 'review') return cycle.resultSubmitted ? '已提交结果 · 只读' : '已提交计划 · 只读'
-  if (!cycle.planSubmitted) return '提交计划后可填写结果'
-  if (cycle.planChanged) return '计划有修改，需先重新提交计划'
-  if (!cycle.resultSubmitted) return '计划已提交 · 结果未提交'
-  return cycle.resultChanged ? '计划已锁定 · 结果待重新提交' : '计划已锁定 · 结果已提交'
+  if (!cycle.planSubmitted) return '制定计划 · 提交后可填写结果'
+  return cycle.resultSubmitted ? '已完成' : '填写结果 · 计划已锁定'
 }
 
 function MonthlyWorkspace({ month, view, data, state }: {
@@ -57,7 +55,7 @@ function MonthlyWorkspace({ month, view, data, state }: {
   const { confirmLeave } = useWorkspaceGuard(dirty, busy)
   const today = getBusinessToday().slice(0, 7)
   const refresh = () => confirmLeave(state.refresh)
-  const submission = rights.submit && cycle && !dirty ? nextSubmission(cycle) : null
+  const manage = rights.manage && !dirty
 
   function abandon(next?: () => void) {
     confirmLeave(() => {
@@ -75,9 +73,16 @@ function MonthlyWorkspace({ month, view, data, state }: {
   return <>
     <div className={classes.workspace} aria-busy={busy} inert={busy || !!dialog || undefined}>
       <WorkspaceToolbar actions={cycle && <>
-        <Text size="sm" c="dimmed">{dirty && rights.submit ? '请先保存当前修改' : status(cycle, view)}</Text>
-        {submission && <Button h="var(--app-toolbar-field-size)" aria-haspopup="dialog"
-          disabled={locked} onClick={() => setDialog(submission)}>{submission.label}</Button>}
+        <Text size="sm" c="dimmed">{dirty && rights.manage ? '请先保存或放弃当前修改' : status(cycle, view)}</Text>
+        {manage && cycle.canWithdrawPlan && <Button h="var(--app-toolbar-field-size)" variant="default" aria-haspopup="dialog"
+          disabled={locked} onClick={() => setDialog({ type: 'withdraw', stage: 'plan' })}>撤回计划</Button>}
+        {manage && (cycle.resultSubmitted
+          ? <Button h="var(--app-toolbar-field-size)" variant="default" aria-haspopup="dialog"
+              disabled={locked} onClick={() => setDialog({ type: 'withdraw', stage: 'result' })}>撤回结果</Button>
+          : <Button h="var(--app-toolbar-field-size)" aria-haspopup="dialog" disabled={locked}
+              onClick={() => setDialog({ type: 'submit', stage: cycle.planSubmitted ? 'result' : 'plan' })}>
+              {cycle.planSubmitted ? '提交全组结果' : '提交全组计划'}
+            </Button>)}
       </>}>
         <MonthField appearance="toolbar" aria-label="选择绩效月份" w={186} allowDeselect={false} value={`${month}-01`}
           getMonthControlProps={(day) => ({ 'aria-current': day.slice(0, 7) === today ? 'date' as const : undefined })}

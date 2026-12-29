@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isUuid } from '@Shared/utils/uuid'
 import {
-  adoptSelfScores, canRemove, hasChanges, newItem, nextSubmission, permissions, restoreInputs, submissionIssue, toInput, toRows, total,
+  adoptSelfScores, hasChanges, membersWithResults, newItem, permissions, submissionIssue, toInput, toRows, total,
   type Cycle, type Row, type Workspace,
 } from './model'
 
@@ -9,9 +9,9 @@ const row: Row = {
   id: 'a', title: '销售额', weight: 100, requirement: '新增订单', standard: '按回款计分', source: '财务',
   completion: '已完成', selfScore: 112.35, leaderScore: 112.35,
 }
-const member = { id: 'me', name: '组员甲', position: '销售', rows: [row], published: [row] }
+const member = { id: 'me', name: '组员甲', position: '销售', rows: [row] }
 const cycle: Cycle = {
-  version: 2, leaderId: 'leader', planSubmitted: true, resultSubmitted: false, planChanged: false, resultChanged: false,
+  version: 2, leaderId: 'leader', planSubmitted: true, resultSubmitted: false, canWithdrawPlan: false,
   members: [member],
 }
 const data: Workspace = {
@@ -21,11 +21,11 @@ const data: Workspace = {
 
 describe('月度绩效编辑边界', () => {
   it('查阅、离组历史及其他人的表只读；不能依据历史组长身份放行', () => {
-    const readonly = { create: false, submit: false, plan: false, result: false, score: false }
+    const readonly = { create: false, manage: false, plan: false, result: false, score: false }
     expect(permissions('review', { ...data, isLeader: true }, 'me')).toEqual(readonly)
     expect(permissions('team', { ...data, selfId: 'leader', canEdit: false }, 'leader')).toEqual(readonly)
     expect(permissions('team', data, 'other')).toEqual(readonly)
-    expect(permissions('team', data, 'me')).toMatchObject({ plan: true, result: true, score: false, submit: false })
+    expect(permissions('team', data, 'me')).toMatchObject({ plan: false, result: true, score: false, manage: false })
   })
 
   it('创建、计划与结果分阶段锁定；组长可以给自己评分', () => {
@@ -33,9 +33,9 @@ describe('月度绩效编辑边界', () => {
     expect(permissions('team', { ...leader, cycle: null, canEdit: false }).create).toBe(true)
     expect(permissions('team', { ...leader, cycle: { ...cycle, planSubmitted: false } }, 'me'))
       .toMatchObject({ plan: true, result: false, score: false })
-    expect(permissions('team', leader, 'leader')).toMatchObject({ plan: true, result: true, score: true, submit: true })
+    expect(permissions('team', leader, 'leader')).toMatchObject({ plan: false, result: true, score: true, manage: true })
     expect(permissions('team', { ...leader, cycle: { ...cycle, resultSubmitted: true } }, 'me'))
-      .toMatchObject({ plan: false, result: true, score: true })
+      .toMatchObject({ plan: false, result: false, score: false, manage: true })
   })
 
   it('复制仅带计划，生成独立标识；空白草稿、零分与未填分开处理', () => {
@@ -61,41 +61,35 @@ describe('月度绩效编辑边界', () => {
     expect(hasChanges(original.map((input) => ({ ...input })), original)).toBe(false)
   })
 
-  it('恢复按行标识匹配，保留另一阶段及无权修改的评分，且不改原始输入', () => {
-    const current = { ...toInput(row), title: '新名称', completion: '新说明', selfScore: '0', leaderScore: '0' }
-    const extra = { ...current, id: 'new' }
-    expect(canRemove(extra, false)).toBe(false)
-    expect(restoreInputs([current, extra], [row], 'plan', false)).toBeNull()
-    expect(restoreInputs([extra, current], [row], 'plan', true)).toEqual([{ ...current, title: row.title }])
-    expect(restoreInputs([current], [row], 'result', false)).toEqual([{ ...toInput(row), title: '新名称', leaderScore: '0' }])
-    expect(restoreInputs([current], [row], 'result', true)).toEqual([{ ...toInput(row), title: '新名称' }])
-    expect(current).toMatchObject({ completion: '新说明', leaderScore: '0' })
+  it('撤回计划按人计数，单独填写说明、自评零分或上级零分也属于需要清空的结果', () => {
+    const blank = { ...row, completion: '', selfScore: null, leaderScore: null }
+    expect(membersWithResults({ ...cycle, members: [
+      { ...member, rows: [blank] }, { ...member, id: 'b', rows: [row, { ...blank, id: 'b', selfScore: 0 }] },
+      { ...member, id: 'c', rows: [{ ...blank, completion: '已完成' }] },
+      { ...member, id: 'd', rows: [{ ...blank, selfScore: 0 }] }, { ...member, id: 'e', rows: [{ ...blank, leaderScore: 0 }] },
+    ] })).toBe(4)
   })
 })
 
 describe('全组提交条件', () => {
-  it('计划变更时优先覆盖计划，结果已提交后只有结果变更可再次提交', () => {
-    expect(nextSubmission({ ...cycle, planSubmitted: false })).toMatchObject({ stage: 'plan', overwrite: false })
-    expect(nextSubmission({ ...cycle, planChanged: true })).toMatchObject({ stage: 'plan', overwrite: true })
-    expect(nextSubmission(cycle)).toMatchObject({ stage: 'result', overwrite: false })
-    const submitted = { ...cycle, resultSubmitted: true }
-    expect(nextSubmission(submitted)).toBeNull()
-    expect(nextSubmission({ ...submitted, resultChanged: true })).toMatchObject({ stage: 'result', overwrite: true })
+  it('不能跳过计划或直接覆盖已提交阶段', () => {
+    expect(submissionIssue({ ...cycle, planSubmitted: false }, 'result')).toBeTruthy()
+    expect(submissionIssue(cycle, 'plan')).toBeTruthy()
+    expect(submissionIssue({ ...cycle, resultSubmitted: true }, 'result')).toBeTruthy()
   })
 
-  it('逐人按百分之一合计，空计划、零权重和未重提计划不能通过', () => {
-    const check = (weights: number[]) => submissionIssue({ ...cycle, members: [member, {
+  it('逐人按百分之一合计，空计划、零权重和缺失的必填项不能通过', () => {
+    const check = (weights: number[]) => submissionIssue({ ...cycle, planSubmitted: false, members: [member, {
       ...member, name: '组员乙', rows: weights.map((weight, index) => ({ ...row, id: String(index), weight })),
     }] }, 'plan')
     expect(check([33.33, 33.33, 33.34])).toBeUndefined()
     expect(check([99.99])).toContain('组员乙')
     expect(check([100, 0])).toContain('组员乙')
     expect(check([])).toContain('组员乙')
-    const blank = { ...cycle, members: [{ ...member, rows: [{ ...row, source: '  ' }] }] }
+    const blank = { ...cycle, planSubmitted: false, members: [{ ...member, rows: [{ ...row, source: '  ' }] }] }
     expect(submissionIssue(blank, 'plan')).toContain('数据来源')
     const unfinished = { ...cycle, members: [{ ...member, rows: [{ ...row, completion: '  ' }] }] }
     expect(submissionIssue(unfinished, 'result')).toContain('完成情况')
-    expect(submissionIssue({ ...cycle, planChanged: true }, 'result')).toBeTruthy()
     expect(submissionIssue({ ...cycle, resultSubmitted: true }, 'plan')).toBeTruthy()
   })
 

@@ -15,7 +15,7 @@ export const readPerformance = (query: string) => loadModule<Workspace>(`${endpo
 export type Command =
   | { type: 'create'; copyPrevious: boolean }
   | { type: 'save'; member: Member; rows: Row[] }
-  | { type: 'submit'; stage: Stage }
+  | { type: 'submit' | 'withdraw'; stage: Stage }
 
 export async function writePerformance(month: string, data: Workspace, command: Command) {
   if (!data.groupId) throw new Error('未选择绩效组')
@@ -36,5 +36,9 @@ export async function writePerformance(month: string, data: Workspace, command: 
     }
     case 'submit':
       return (await axios.post<Workspace>(`${path}/submit`, { version, stage: command.stage }, options)).data
+    case 'withdraw':
+      return (await axios.post<Workspace>(`${path}/withdraw`, {
+        version, stage: command.stage, clearResults: command.stage === 'plan',
+      }, options)).data
   }
 }

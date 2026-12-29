@@ -24,11 +24,13 @@ internal static partial class Workbench
                 var cycle = new PerformanceCycle { GroupId = group.Id, LeaderId = group.LeaderId, Month = month.AddMonths(-offset) };
                 var members = team.Select(i => Sheet(people[i], i)).ToArray();
                 if (members.Any(m => !PerformanceRow.Valid(m.Rows))) throw new InvalidOperationException("考核项目无效。");
-                if (drafting && offset == 0)
-                    cycle.Store([.. members.Select(m => m with { Rows = m.Rows.Select(r => r.Plan()).ToArray() })]);
-                else
+                var plans = members.Select(m => m.WithoutResults()).ToArray();
+                cycle.Store(plans);
+                if (!drafting || offset != 0)
                 {
-                    if (cycle.Submit(members, false) is { } planError) throw new InvalidOperationException(planError);
+                    if (cycle.Submit(plans, false) is { } planError) throw new InvalidOperationException(planError);
+                    cycle.Store(members);
+                    cycle.Version++;
                     if ((offset == 2 || !drafting && offset == 1) && cycle.Submit(members, true) is { } resultError)
                         throw new InvalidOperationException(resultError);
                 }
@@ -49,7 +51,7 @@ internal static partial class Workbench
                     "所有已处理工单均完成回访。", 20, 20),
                 new(Guid.CreateVersion7(), "经验沉淀", 20, "完成两篇故障复盘并组织内部分享。", "每篇复盘 7.5 分，内部分享 5 分。", "部门知识库",
                     "已完成一篇复盘和内部分享。", 12.5m, 12.5m)
-            ], null);
+            ]);
         }
     }
 }

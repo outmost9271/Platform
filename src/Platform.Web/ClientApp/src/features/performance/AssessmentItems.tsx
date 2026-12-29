@@ -5,7 +5,7 @@ import { memo, useRef } from 'react'
 import { BusinessTable } from '@Shared/ui/BusinessTable'
 import { useActionConfirmation } from '@Shared/ui/ConfirmRowAction'
 import { Empty } from '@Shared/ui/Empty'
-import { amountError, canRemove, textLimit, titleLimit, type InputRow, type UpdateInputs } from './model'
+import { amountError, textLimit, titleLimit, type InputRow, type UpdateInputs } from './model'
 import classes from './Performance.module.css'
 
 const criteria = [
@@ -16,11 +16,10 @@ const scores = [['selfScore', '自评得分'], ['leaderScore', '上级得分']] 
 type Controls = { editPlan: boolean; editResult: boolean; canScore: boolean; update: UpdateInputs }
 type ItemProps = Controls & { row: InputRow; index: number; count: number }
 
-function LineMenu({ row, index, count, update, canScore }: ItemProps) {
+function LineMenu({ row, index, count, update }: ItemProps) {
   const confirm = useActionConfirmation()
   const button = useRef<HTMLButtonElement>(null)
   const number = index + 1
-  const removable = canRemove(row, canScore)
   function move(to: number) {
     update((rows) => {
       const next = rows.slice()
@@ -38,10 +37,10 @@ function LineMenu({ row, index, count, update, canScore }: ItemProps) {
     <Menu.Dropdown>
       <Menu.Item leftSection={<Icon path={mdiArrowUp} size={0.78} />} disabled={index === 0} onClick={() => move(index - 1)}>上移</Menu.Item>
       <Menu.Item leftSection={<Icon path={mdiArrowDown} size={0.78} />} disabled={number === count} onClick={() => move(index + 1)}>下移</Menu.Item>
-      <Menu.Item color="red" leftSection={<Icon path={mdiDeleteOutline} size={0.78} />} disabled={!removable}
-        onClick={() => confirm({ action: 'delete', title: `删除第 ${number} 项`, message: '一并删除本项的完成情况和评分，保存后生效。',
+      <Menu.Item color="red" leftSection={<Icon path={mdiDeleteOutline} size={0.78} />}
+        onClick={() => confirm({ action: 'delete', title: `删除第 ${number} 项`, message: '确认移除此考核项目？保存后生效。',
           onConfirm: () => update((rows) => rows.filter((item) => item.id !== row.id)) })}>
-        {removable ? '删除' : '已有上级得分，仅组长可删除'}
+        删除
       </Menu.Item>
     </Menu.Dropdown>
   </Menu>

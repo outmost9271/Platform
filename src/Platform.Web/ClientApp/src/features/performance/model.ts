@@ -15,14 +15,13 @@ export type Row = {
   selfScore: number | null
   leaderScore: number | null
 }
-export type Member = Person & { rows: Row[]; published: Row[] | null }
+export type Member = Person & { rows: Row[] }
 export type Cycle = {
   version: number
   leaderId: string
   planSubmitted: boolean
   resultSubmitted: boolean
-  planChanged: boolean
-  resultChanged: boolean
+  canWithdrawPlan: boolean
   members: Member[]
 }
 export type Workspace = {
@@ -54,12 +53,13 @@ export function permissions(view: View, data: Workspace, memberId?: string) {
   const team = view === 'team' && !!data.groupId
   const leader = team && canEdit && isLeader
   const personal = team && canEdit && (leader || selfId === memberId)
+  const fillingResults = !!cycle?.planSubmitted && !cycle.resultSubmitted
   return {
     create: team && isLeader && !cycle,
-    submit: leader && !!cycle,
-    plan: personal && !!cycle && !cycle.resultSubmitted,
-    result: personal && !!cycle?.planSubmitted,
-    score: leader && !!cycle?.planSubmitted,
+    manage: leader && !!cycle,
+    plan: personal && !!cycle && !cycle.planSubmitted,
+    result: personal && fillingResults,
+    score: leader && fillingResults,
   }
 }
 
@@ -107,20 +107,15 @@ function incompleteResult(row: Row) {
   return !row.completion.trim() || row.selfScore === null || row.selfScore !== row.leaderScore
 }
 
-export type Submission = { stage: Stage; label: string; overwrite: boolean }
-
-// Only saved group-wide changes decide what the leader can publish next.
-export function nextSubmission(cycle: Cycle): Submission | null {
-  if (cycle.resultSubmitted) return cycle.resultChanged
-    ? { stage: 'result', label: '重新提交全组结果', overwrite: true } : null
-  if (!cycle.planSubmitted) return { stage: 'plan', label: '提交全组计划', overwrite: false }
-  if (cycle.planChanged) return { stage: 'plan', label: '重新提交全组计划', overwrite: true }
-  return { stage: 'result', label: '提交全组结果', overwrite: false }
+export function membersWithResults(cycle: Cycle) {
+  return cycle.members.filter((member) => member.rows.some((row) =>
+    row.completion !== '' || row.selfScore !== null || row.leaderScore !== null)).length
 }
 
 export function submissionIssue(cycle: Cycle, stage: Stage) {
-  if (stage === 'plan' && cycle.resultSubmitted) return '结果已提交，计划已锁定。'
-  if (stage === 'result' && (!cycle.planSubmitted || cycle.planChanged)) return '请先提交全组最新计划。'
+  if (cycle.resultSubmitted) return '结果已提交，请先撤回结果。'
+  if (stage === 'plan' && cycle.planSubmitted) return '计划已提交，不能直接覆盖。'
+  if (stage === 'result' && !cycle.planSubmitted) return '请先提交全组计划。'
   if (!cycle.members.length) return '当前绩效表没有考核成员。'
   for (const member of cycle.members) {
     const { rows, name } = member
@@ -140,23 +135,4 @@ export function submissionIssue(cycle: Cycle, stage: Stage) {
 
 export function adoptSelfScores(rows: InputRow[]) {
   return rows.map((row) => row.selfScore === '' ? row : { ...row, leaderScore: row.selfScore })
-}
-
-export const canRemove = (row: InputRow, canScore: boolean) => canScore || row.leaderScore === ''
-
-// A plan restore may change order and membership, never the results of retained items.
-// Returning null blocks removal of a newly scored item even via bulk restore.
-export function restoreInputs(inputs: InputRow[], published: Row[], stage: Stage, canScore: boolean): InputRow[] | null {
-  const snapshot = new Map(published.map((row) => [row.id, toInput(row)]))
-  if (stage === 'result') return inputs.map((row) => {
-    const saved = snapshot.get(row.id)
-    return saved ? { ...row, completion: saved.completion, selfScore: saved.selfScore,
-      leaderScore: canScore ? saved.leaderScore : row.leaderScore } : row
-  })
-  if (inputs.some((row) => !snapshot.has(row.id) && !canRemove(row, canScore))) return null
-  const current = new Map(inputs.map((row) => [row.id, row]))
-  return Array.from(snapshot.values(), (plan) => {
-    const row = current.get(plan.id)
-    return { ...plan, completion: row?.completion ?? '', selfScore: row?.selfScore ?? '', leaderScore: row?.leaderScore ?? '' }
-  })
 }

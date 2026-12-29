@@ -22,10 +22,19 @@ CREATE TABLE "PerformanceCycles" (
     "LeaderId" uuid NOT NULL,
     "MemberIds" uuid[] NOT NULL,
     "Version" integer NOT NULL,
+    "StageVersion" integer NOT NULL,
+    "PlanFinal" boolean NOT NULL,
     "PlanSubmitted" boolean NOT NULL,
     "ResultSubmitted" boolean NOT NULL,
     "Content" text NOT NULL,
     PRIMARY KEY ("GroupId", "Month"),
+    CONSTRAINT "CK_PerformanceCycles_Workflow" CHECK (
+        "StageVersion" BETWEEN 1 AND "Version" AND ("StageVersion" > 1 OR NOT "PlanSubmitted")
+        AND (NOT "ResultSubmitted" OR "PlanFinal") AND (NOT "PlanFinal" OR "PlanSubmitted")
+        AND NOT jsonb_path_exists("Content"::jsonb, '$[*].published')
+        AND ("PlanSubmitted" OR NOT jsonb_path_exists("Content"::jsonb,
+            '$[*].rows[*] ? (@.completion != "" || @.selfScore != null || @.leaderScore != null)'))
+    ),
     CONSTRAINT "CK_PerformanceCycles_State" CHECK (
         "Version" > 0 AND isfinite("Month") AND extract(day FROM "Month") = 1
         AND (NOT "ResultSubmitted" OR "PlanSubmitted") AND "LeaderId" = ANY("MemberIds")

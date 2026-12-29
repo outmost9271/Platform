@@ -62,22 +62,17 @@ public sealed class PerformanceController(AppDbContext db, IAntiforgery antiforg
         {
             var data = await db.PerformanceCycles.AsNoTracking().SingleOrDefaultAsync(c => c.GroupId == group.Id &&
                 c.Month == date && (!review || c.PlanSubmitted) && (review || isLeader || c.MemberIds.Contains(selfId)), token);
-            if (isLeader && (data == null || !data.PlanSubmitted)) candidates = await Candidates(group, token);
+            if (isLeader && (data == null || data.StageVersion == 1)) candidates = await Candidates(group, token);
             if (data != null)
             {
                 canEdit = isLeader || (!review && group.MemberIds.Contains(selfId));
                 var members = data.Read();
-                if (review)
-                {
-                    // Never return a draft, pending status, internal version or earlier snapshot to a reviewer.
-                    members = [.. members.Select(m => m with { Rows = m.Published!, Published = null })];
-                }
-                else if (!canEdit) members = [.. members.Where(m => m.Id == selfId)];
+                if (review && !data.ResultSubmitted) members = [.. members.Select(m => m.WithoutResults())];
+                if (!review && !canEdit) members = [.. members.Where(m => m.Id == selfId)];
                 cycle = new
                 {
                     version = canEdit ? data.Version : 0, data.LeaderId, data.PlanSubmitted, data.ResultSubmitted,
-                    planChanged = !review && members.Any(m => m.PlanChanged),
-                    resultChanged = !review && data.ResultSubmitted && members.Any(m => m.ResultChanged), members
+                    canWithdrawPlan = isLeader && data.PlanSubmitted && !data.PlanFinal, members
                 };
             }
         }
@@ -103,6 +98,10 @@ public sealed class PerformanceController(AppDbContext db, IAntiforgery antiforg
 
     [HttpPost("{groupId:guid}/{month}/submit")]
     public Task<IActionResult> Submit(Guid groupId, string month, SubmitPerformance input, CancellationToken token) =>
+        Change(groupId, month, token, input);
+
+    [HttpPost("{groupId:guid}/{month}/withdraw")]
+    public Task<IActionResult> Withdraw(Guid groupId, string month, WithdrawPerformance input, CancellationToken token) =>
         Change(groupId, month, token, input);
 
     private async Task<IActionResult> Change(Guid groupId, string month, CancellationToken token, object input, Guid? userId = null)
@@ -141,18 +140,22 @@ public sealed class PerformanceController(AppDbContext db, IAntiforgery antiforg
             {
                 case SaveRoster roster:
                     if (roster.Version != cycle.Version) return Stale();
-                    if (cycle.PlanSubmitted) return Invalid("计划已提交，不能调整当月名单。");
+                    if (cycle.StageVersion != 1) return Invalid("首次提交计划后不能调整当月名单。");
                     var people = await Candidates(group, token);
                     var ids = roster.MemberIds;
                     if (ids == null || !ids.Contains(selfId) || ids.Distinct().Count() != ids.Length ||
                         ids.Except(people.Select(p => p.Id)).Any()) return Invalid("请选择组内成员，并保留组长。");
                     cycle.LeaderId = selfId;
                     cycle.Store([.. people.Where(p => ids.Contains(p.Id)).Select(p => members.FirstOrDefault(m => m.Id == p.Id) ?? p.Start(null))]);
+                    cycle.Version++;
                     break;
                 case SavePerformance save:
                     var index = Array.FindIndex(members, m => m.Id == userId);
                     if (index < 0) return Denied();
-                    if (save.Version <= 0 || save.Version > cycle.Version) return Stale();
+                    if (save.Version < cycle.StageVersion)
+                        return Conflict(new { code = "stage_changed", message = "考核阶段已变更，旧页面的输入不能保存，请重新核对。" });
+                    if (save.Version > cycle.Version) return Stale();
+                    if (cycle.ResultSubmitted) return Invalid("结果已提交，请先由组长撤回结果。");
                     if (!PerformanceRow.Valid(save.BaseRows) || !PerformanceRow.Valid(save.Rows))
                         return Invalid("每人最多 50 项，项目名称最多 200 字，其余文本各 4000 字；权重为 0 至 100，得分为非负数，最多两位小数。");
                     var current = members[index].Rows;
@@ -161,10 +164,15 @@ public sealed class PerformanceController(AppDbContext db, IAntiforgery antiforg
                     if (merged == null) return Conflict(new { message = "同一字段或项目已被修改，请核对最新内容后再保存。" });
                     if (!leader && PerformanceEdits.ChangedLeaderScores(current, merged)) return Denied();
                     if (!cycle.PlanSubmitted && merged.Any(r => r != r.Plan())) return Invalid("提交计划后才能填写考核结果。");
-                    if (cycle.ResultSubmitted && !current.Select(r => r.Plan()).SequenceEqual(merged.Select(r => r.Plan())))
-                        return Invalid("已提交考核结果，不能修改计划。");
+                    if (cycle.PlanSubmitted && !current.Select(r => r.Plan()).SequenceEqual(merged.Select(r => r.Plan())))
+                        return Invalid("计划已提交，不能直接修改计划。");
                     members[index] = members[index] with { Rows = merged };
                     cycle.Store(members);
+                    cycle.Version++;
+                    break;
+                case WithdrawPerformance withdrawal:
+                    if (withdrawal.Version != cycle.Version) return Stale();
+                    if (cycle.Withdraw(members, withdrawal) is { } reason) return Invalid(reason);
                     break;
                 case SubmitPerformance publish:
                     if (publish.Version != cycle.Version) return Stale();
@@ -173,7 +181,6 @@ public sealed class PerformanceController(AppDbContext db, IAntiforgery antiforg
                     break;
                 default: throw new ArgumentOutOfRangeException(nameof(input));
             }
-            cycle.Version++;
         }
         await db.SaveChangesAsync(token);
         var response = await Workspace(date, groupId, false, token);

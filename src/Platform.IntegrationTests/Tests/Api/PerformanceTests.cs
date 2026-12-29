@@ -24,13 +24,13 @@ public sealed class PerformanceTests(WebApplicationTestFactory factory) : IAsync
     private sealed record Settings(string RequestToken, Group[] Groups);
     private sealed record Page(Guid SelfId, string RequestToken, string? GroupId, bool IsLeader, bool CanEdit,
         [property: JsonRequired] Cycle? Cycle);
-    private sealed record Cycle(long Version, Guid LeaderId, bool PlanSubmitted, bool ResultSubmitted, bool PlanChanged,
-        bool ResultChanged, Member[] Members)
+    private sealed record Cycle(long Version, Guid LeaderId, bool PlanSubmitted, bool ResultSubmitted,
+        [property: JsonRequired] bool CanWithdrawPlan, Member[] Members)
     {
         public Member For(Actor actor) => Assert.Single(Members, m => m.Id == actor.Id);
         public Row OnlyRow(Actor actor) => Assert.Single(For(actor).Rows);
     }
-    private sealed record Member(Guid Id, Row[] Rows, [property: JsonRequired] Row[]? Published);
+    private sealed record Member(Guid Id, Row[] Rows);
     private sealed record Row(Guid Id, string Title, decimal? Weight, string Requirement, string Standard, string Source,
         string Completion, decimal? SelfScore, decimal? LeaderScore);
     private static Row Plan(string title, int weight = 100) => new(Guid.NewGuid(), title, weight, "按期完成", "验收通过", "验收单", "", null, null);
@@ -94,6 +94,8 @@ public sealed class PerformanceTests(WebApplicationTestFactory factory) : IAsync
         actor.Client.PutAsJsonAsync($"{Path}/members/{owner.Id}", new { original.Version, baseRows = original.For(owner).Rows, rows }, Token);
     private Task<HttpResponseMessage> Submit(Actor actor, Cycle cycle, string stage) =>
         actor.Client.PostAsJsonAsync($"{Path}/submit", new { cycle.Version, stage }, Token);
+    private Task<HttpResponseMessage> Withdraw(Actor actor, Cycle cycle, string stage, bool clearResults = false) =>
+        actor.Client.PostAsJsonAsync($"{Path}/withdraw", new { cycle.Version, stage, clearResults }, Token);
 
     private async Task<Cycle> Ok(Task<HttpResponseMessage> request)
     {
@@ -167,13 +169,13 @@ public sealed class PerformanceTests(WebApplicationTestFactory factory) : IAsync
         var cycle = Assert.IsType<Cycle>(page.Cycle);
         Assert.True(cycle.PlanSubmitted);
         Assert.Equal(result, cycle.ResultSubmitted);
-        Assert.All(cycle.Members, member => Assert.Null(member.Published));
+        Assert.False(cycle.CanWithdrawPlan);
         Assert.Equal(result, cycle.OnlyRow(leader).LeaderScore.HasValue);
         Assert.Equal(expected, cycle.OnlyRow(employee));
     }
 
     [Fact]
-    public async Task ReviewSeesOnlySubmittedStagesAndFirstResultLocksPlanButAllowsResultResubmission()
+    public async Task WithdrawingPlanRequiresExplicitGroupResetAndInvalidatesOldDrafts()
     {
         var plan = Plan("项目交付");
         var cycle = await Draft(plan);
@@ -186,29 +188,64 @@ public sealed class PerformanceTests(WebApplicationTestFactory factory) : IAsync
         cycle = await Ok(Save(employee, cycle, employee, self));
         var scored = self with { LeaderScore = 90 };
         cycle = await Ok(Save(leader, cycle, employee, scored));
-        var revised = scored with { Title = "项目交付及验收" };
-        cycle = await Ok(Save(employee, cycle, employee, revised));
-        Assert.True(cycle.PlanChanged);
-        Assert.Equal(revised, (await Get(leader)).Cycle!.OnlyRow(employee));
-        Assert.Equal(plan, Assert.Single(cycle.For(employee).Published!));
-        await AssertReview(plan);
-        await Reject(Submit(leader, cycle, "result"));
-
-        cycle = await Ok(Submit(leader, cycle, "plan"));
-        Assert.False(cycle.PlanChanged);
-        await AssertReview(plan with { Title = revised.Title });
-        cycle = await Ok(Submit(leader, cycle, "result"));
-        await AssertReview(revised, result: true);
-        await Reject(Save(employee, cycle, employee, revised with { Title = "结果提交后改计划" }));
+        Assert.True(cycle.CanWithdrawPlan);
+        await Reject(Save(employee, cycle, employee, scored with { Title = "直接编辑" }));
+        await Reject(Save(leader, cycle, employee, scored with { Weight = 90 }));
         await Reject(Submit(leader, cycle, "plan"));
-        await Reject(Roster(leader, cycle));
+        await Reject(Withdraw(employee, cycle, "plan", true), HttpStatusCode.Forbidden);
+        await Reject(Withdraw(leader, cycle, "plan"));
+        Assert.Equal(scored, (await Get(leader)).Cycle!.OnlyRow(employee));
+        await AssertReview(plan);
 
-        var corrected = revised with { Completion = "按期交付并验收" };
-        cycle = await Ok(Save(employee, cycle, employee, corrected));
-        Assert.True(cycle.ResultChanged);
-        await AssertReview(revised, result: true);
+        var before = cycle;
+        cycle = await Ok(Save(employee, cycle, employee, scored with { SelfScore = 0 }));
+        await Reject(Withdraw(leader, before, "plan", true), HttpStatusCode.Conflict);
+        Assert.Equal(0, (await Get(leader)).Cycle!.OnlyRow(employee).SelfScore);
+        cycle = await Ok(Withdraw(leader, cycle, "plan", true));
+        Assert.False(cycle.PlanSubmitted);
+        Assert.Null((await Get(reviewer, "review")).Cycle);
+        Assert.Equal(plan, cycle.OnlyRow(employee));
+        Assert.All(cycle.Members.SelectMany(m => m.Rows), r =>
+        {
+            Assert.Empty(r.Completion);
+            Assert.Null(r.SelfScore);
+            Assert.Null(r.LeaderScore);
+        });
+        await Reject(Roster(leader, cycle));
+        await Reject(Submit(leader, cycle, "result"));
+        var revised = plan with { Title = "项目交付及验收" };
+        cycle = await Ok(Save(employee, cycle, employee, revised));
+        cycle = await Ok(Submit(leader, cycle, "plan"));
+        await AssertReview(revised);
+        await Reject(Save(employee, before, employee, scored with { Completion = "旧页面输入" }), HttpStatusCode.Conflict);
+        Assert.Equal(revised, (await Get(employee)).Cycle!.OnlyRow(employee));
+    }
+
+    [Fact]
+    public async Task ResultWithdrawalKeepsScoresButNeverReopensThePlan()
+    {
+        var plan = Plan("项目交付");
+        var cycle = await ScoreLeader(await Ok(Submit(leader, await Draft(plan), "plan")));
+        var scored = plan with { Completion = "按期交付", SelfScore = 90, LeaderScore = 90 };
+        cycle = await Ok(Save(leader, cycle, employee, scored));
         cycle = await Ok(Submit(leader, cycle, "result"));
-        Assert.False(cycle.ResultChanged);
+        await AssertReview(scored, result: true);
+        Assert.False(cycle.CanWithdrawPlan);
+        var corrected = scored with { Completion = "按期交付并验收" };
+        await Reject(Save(employee, cycle, employee, corrected));
+        await Reject(Submit(leader, cycle, "result"));
+        await Reject(Withdraw(leader, cycle, "plan", true));
+        await Reject(Withdraw(leader, cycle, "result", true));
+        await Reject(Withdraw(employee, cycle, "result"), HttpStatusCode.Forbidden);
+        cycle = await Ok(Withdraw(leader, cycle, "result"));
+        Assert.False(cycle.ResultSubmitted);
+        Assert.False(cycle.CanWithdrawPlan);
+        Assert.Equal(scored, cycle.OnlyRow(employee));
+        await AssertReview(plan);
+        await Reject(Withdraw(leader, cycle, "plan", true));
+        await Reject(Save(leader, cycle, employee, scored with { Title = "结果撤回后改计划" }));
+        cycle = await Ok(Save(employee, cycle, employee, corrected));
+        await Ok(Submit(leader, cycle, "result"));
         await AssertReview(corrected, result: true);
     }
 
@@ -239,7 +276,6 @@ public sealed class PerformanceTests(WebApplicationTestFactory factory) : IAsync
         Assert.False(copy.PlanSubmitted);
         Assert.False(copy.ResultSubmitted);
         var copied = copy.For(employee);
-        Assert.Null(copied.Published);
         Assert.Equal(2, copied.Rows.Length);
         Assert.NotEqual(first.Id, copied.Rows[0].Id);
         Assert.Equal(first with { Id = copied.Rows[0].Id, Completion = "", SelfScore = null }, copied.Rows[0]);

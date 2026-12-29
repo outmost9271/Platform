@@ -9,6 +9,9 @@ public sealed class PerformanceCycle
     public Guid GroupId { get; set; }
     public DateOnly Month { get; set; }
     public int Version { get; set; } = 1;
+    // Three-way merging must never cross a submit/withdraw boundary, even if the stage later looks identical.
+    public int StageVersion { get; private set; } = 1;
+    public bool PlanFinal { get; private set; }
     public Guid LeaderId { get; set; }
     public Guid[] MemberIds { get; private set; } = [];
     public bool PlanSubmitted { get; private set; }
@@ -25,10 +28,9 @@ public sealed class PerformanceCycle
 
     internal string? Submit(PerformanceMember[] members, bool result)
     {
+        if (ResultSubmitted) return "结果已提交，如需修改请先撤回结果。";
         if (result && !PlanSubmitted) return "请先提交考核计划。";
-        if (!result && ResultSubmitted) return "已提交考核结果，不能再提交计划。";
-        if (result && members.Any(m => m.PlanChanged))
-            return "计划尚有修改，请先重新提交考核计划，或恢复已提交内容并保存。";
+        if (!result && PlanSubmitted) return "计划已提交，不能直接覆盖。";
         foreach (var member in members)
         {
             if (member.Rows.Length == 0) return $"{member.Name}：请添加考核项目。";
@@ -38,7 +40,11 @@ public sealed class PerformanceCycle
                 if (row.Weight is null or <= 0 || string.IsNullOrWhiteSpace(row.Title) ||
                     string.IsNullOrWhiteSpace(row.Requirement) || string.IsNullOrWhiteSpace(row.Standard) ||
                     string.IsNullOrWhiteSpace(row.Source)) return $"{member.Name}：请填写完整的考核计划，各项权重应大于零。";
-                if (!result) continue;
+                if (!result)
+                {
+                    if (row != row.Plan()) return "提交计划前必须清空全部结果。";
+                    continue;
+                }
                 if (string.IsNullOrWhiteSpace(row.Completion) || row.SelfScore == null || row.LeaderScore == null)
                     return $"{member.Name}：请补全「{row.Title}」的完成情况和两项得分。";
                 if (row.SelfScore != row.LeaderScore) return $"{member.Name}：「{row.Title}」的自评得分与上级得分不一致。";
@@ -46,7 +52,27 @@ public sealed class PerformanceCycle
         }
         PlanSubmitted = true;
         ResultSubmitted = result;
-        Store([.. members.Select(m => m with { Published = result ? m.Rows : m.Rows.Select(r => r.Plan()).ToArray() })]);
+        if (result) PlanFinal = true;
+        StageVersion = ++Version;
+        return null;
+    }
+
+    internal string? Withdraw(PerformanceMember[] members, WithdrawPerformance request)
+    {
+        if (request.Stage == "result")
+        {
+            if (!ResultSubmitted || request.ClearResults) return "只能撤回已提交的结果，并保留原填写内容。";
+            ResultSubmitted = false;
+        }
+        else if (request.Stage == "plan")
+        {
+            if (!PlanSubmitted || PlanFinal) return "当前不能撤回计划。首次提交结果后计划永久锁定。";
+            if (!request.ClearResults) return "撤回计划前，请确认清空全组完成情况、自评得分和上级得分。";
+            Store([.. members.Select(m => m.WithoutResults())]);
+            PlanSubmitted = false;
+        }
+        else return "请选择撤回计划或结果。";
+        StageVersion = ++Version;
         return null;
     }
 }
@@ -54,13 +80,13 @@ public sealed class PerformanceCycle
 internal sealed record PerformancePerson(Guid Id, string Name, string Position)
 {
     internal PerformanceMember Start(PerformanceMember? previous) => new(Id, Name, Position,
-        previous == null ? [] : [.. previous.Rows.Select(r => r.Plan() with { Id = Guid.CreateVersion7() })], null);
+        previous == null ? [] : [.. previous.Rows.Select(r => r.Plan() with { Id = Guid.CreateVersion7() })]);
 }
 
-internal sealed record PerformanceMember(Guid Id, string Name, string Position, PerformanceRow[] Rows, PerformanceRow[]? Published)
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+internal sealed record PerformanceMember(Guid Id, string Name, string Position, PerformanceRow[] Rows)
 {
-    [JsonIgnore] internal bool PlanChanged => Published != null && !Rows.Select(r => r.Plan()).SequenceEqual(Published.Select(r => r.Plan()));
-    [JsonIgnore] internal bool ResultChanged => Published != null && !Rows.SequenceEqual(Published);
+    internal PerformanceMember WithoutResults() => this with { Rows = [.. Rows.Select(r => r.Plan())] };
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -89,3 +115,5 @@ public sealed record SaveRoster(int Version, Guid[] MemberIds);
 public sealed record SavePerformance(int Version, PerformanceRow[] BaseRows, PerformanceRow[] Rows);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SubmitPerformance(int Version, string Stage);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record WithdrawPerformance(int Version, string Stage, bool ClearResults);

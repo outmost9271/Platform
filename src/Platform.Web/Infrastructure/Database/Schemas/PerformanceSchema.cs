@@ -8,6 +8,14 @@ internal static class PerformanceSchema
         AND "LeaderId" <> ALL("MemberIds") AND "LeaderId" <> ALL("ReviewerIds")
         """;
 
+    internal const string Workflow = """
+        "StageVersion" BETWEEN 1 AND "Version" AND ("StageVersion" > 1 OR NOT "PlanSubmitted")
+        AND (NOT "ResultSubmitted" OR "PlanFinal") AND (NOT "PlanFinal" OR "PlanSubmitted")
+        AND NOT jsonb_path_exists("Content"::jsonb, '$[*].published')
+        AND ("PlanSubmitted" OR NOT jsonb_path_exists("Content"::jsonb,
+            '$[*].rows[*] ? (@.completion != "" || @.selfScore != null || @.leaderScore != null)'))
+        """;
+
     internal const string Cycle = """
         "Version" > 0 AND isfinite("Month") AND extract(day FROM "Month") = 1
         AND (NOT "ResultSubmitted" OR "PlanSubmitted") AND "LeaderId" = ANY("MemberIds")

@@ -178,7 +178,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.Property(c => c.Version).IsConcurrencyToken();
             entity.HasOne<PerformanceGroup>().WithMany().HasForeignKey(c => c.GroupId).OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(c => c.MemberIds).HasMethod("gin");
-            entity.ToTable(table => table.HasCheckConstraint("CK_PerformanceCycles_State", PerformanceSchema.Cycle));
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_PerformanceCycles_State", PerformanceSchema.Cycle);
+                table.HasCheckConstraint("CK_PerformanceCycles_Workflow", PerformanceSchema.Workflow);
+            });
         });
 
         builder.Entity<DailyReport>(entity =>
