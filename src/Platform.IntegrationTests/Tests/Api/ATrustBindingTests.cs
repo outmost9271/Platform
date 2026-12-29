@@ -167,15 +167,22 @@ public sealed class ATrustBindingTests : IDisposable
             Task.FromResult(consume ? _data.Remove(key, out var old) ? old : null : _data.GetValueOrDefault(key));
     }
 
+    private sealed class TestGrants : IDirectGrants
+    {
+        public Guid? Revision { get; set; } = Guid.NewGuid();
+        public ValueTask<Guid?> RevisionAsync(string directory, string login, CancellationToken token) =>
+            ValueTask.FromResult(Revision);
+    }
+
     private sealed class IdentityResponse : HttpMessageHandler
     {
         public string Directory { get; set; } = "East";
-        public string Method { get; set; } = "test-scan";
+        public string Method { get; set; } = "auth/qywechat/https";
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = JsonContent.Create(new { code = 0, data = new { name = "alex", userDirectoryName = Directory,
-                    userDirectoryType = "test-corp", authMethod = Method, status = 1 } })
+                    userDirectoryType = "qywechat", authMethod = Method, status = 1 } })
             });
     }
 
@@ -194,14 +201,16 @@ public sealed class ATrustBindingTests : IDisposable
         {
             Endpoint = new Uri("https://sso.invalid"), PublicOrigin = new Uri("https://crm.invalid"),
             AppId = "test-app", AppSecret = "fake-key", Gateway = "192.0.2.1",
-            Allowed = [new("East", "alex", "test-corp", "test-scan"), new("West", "alex", "test-corp", "test-scan")]
+            ResourceName = "test-only",
+            Allowed = [new("East", "alex", "qywechat", "auth/qywechat/https"), new("West", "alex", "qywechat", "auth/qywechat/https")]
         };
         settings.Validate();
         Assert.Equal(900, settings.SessionSeconds);
         var source = new IdentityResponse();
         using var http = new HttpClient(source);
         var sessions = new TestSessions();
-        var flow = new LabFlow(settings, http, sessions, scope.ServiceProvider.GetRequiredService<AppDbContext>(),
+        var grants = new TestGrants();
+        var flow = new LabFlow(settings, http, sessions, grants, scope.ServiceProvider.GetRequiredService<AppDbContext>(),
             NullLogger<LabFlow>.Instance);
         string? key = null;
         async Task<HttpResponse> Send(string path, string? nonce = null, string? choice = null, bool direct = false)
@@ -268,9 +277,26 @@ public sealed class ATrustBindingTests : IDisposable
         source.Directory = "East";
         source.Method = "auth/psw/default";
         Assert.Equal(403, await Enter());
-        source.Method = "test-scan";
+        source.Method = "auth/qywechat/https";
+        Assert.Equal(303, await Enter());
+        var pendingKey = key!;
+        picker = await sessions.ReadAsync(pendingKey, false);
+        grants.Revision = null;
+        Assert.Equal(403, (await Send("/sso/atrust/choose", picker!.Nonce, $"{shared.Id:N}:{shared.Revision:N}")).StatusCode);
+        Assert.Null(await sessions.ReadAsync(pendingKey, false));
+        Assert.Equal(403, await Enter());
+        grants.Revision = Guid.NewGuid();
+        Assert.Equal(303, await Enter());
+        picker = await sessions.ReadAsync(key!, false);
+        Assert.Equal(303, (await Send("/sso/atrust/choose", picker!.Nonce, $"{personal.Id:N}:{personal.Revision:N}")).StatusCode);
+        var revoked = key!;
+        // Even if authorization was restored between requests, its old session must not revive.
+        grants.Revision = Guid.NewGuid();
+        Assert.Equal(403, (await Send("/")).StatusCode);
+        Assert.Null(await sessions.ReadAsync(revoked, false));
         Assert.Equal(303, await Enter());
         var logoutKey = key!;
+        grants.Revision = null; // Outages must never prevent explicit local logout.
         var exit = await Send("/sso/atrust/logout", (await sessions.ReadAsync(logoutKey, false))!.Nonce);
         Assert.Equal(200, exit.StatusCode);
         Assert.False(exit.Headers.ContainsKey("Location"));

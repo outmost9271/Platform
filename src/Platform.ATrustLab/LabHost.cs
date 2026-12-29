@@ -12,8 +12,16 @@ namespace Platform.ATrustLab;
 // A separate test executable. No MVC controllers, fallback to the CRM SPA, local login or test identity endpoint.
 internal static class LabHost
 {
-    public static async Task Main()
+    internal const string GrantFile = "/run/atrust-grants/direct.json";
+
+    public static async Task Main(string[] args)
     {
+        if (args is ["--sync-grants"])
+        {
+            await GrantSync.RunAsync();
+            return;
+        }
+        if (args.Length != 0) throw new InvalidOperationException("未知联调模式。");
         var builder = WebApplication.CreateSlimBuilder();
         // Neither the incoming callback nor the outbound authorization URL belongs in request logs.
         builder.Logging.ClearProviders();
@@ -32,6 +40,7 @@ internal static class LabHost
         };
         builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connection.ConnectionString));
         builder.Services.AddSingleton(options);
+        builder.Services.AddSingleton<IDirectGrants>(new FileGrants(options.ResourceName, GrantFile, TimeProvider.System));
         builder.Services.AddSingleton(_ => ConnectionMultiplexer.Connect("cache:6379,abortConnect=true"));
         builder.Services.AddSingleton<ILabSessions, RedisSessions>();
         using var http = new HttpClient(new SocketsHttpHandler
@@ -97,6 +106,7 @@ internal sealed class LabOptions
     public required Uri PublicOrigin { get; init; }
     public required Uri Endpoint { get; init; }
     public required string Gateway { get; init; }
+    public required string ResourceName { get; init; }
     public required string AppId { get; init; }
     public required string AppSecret { get; init; }
     public LabGrant[] Allowed { get; init; } = [];
@@ -104,7 +114,7 @@ internal sealed class LabOptions
 
     public void Validate()
     {
-        if (!IPAddress.TryParse(Gateway, out var gateway) || IPAddress.IsLoopback(gateway) ||
+        if (string.IsNullOrWhiteSpace(ResourceName) || !IPAddress.TryParse(Gateway, out var gateway) || IPAddress.IsLoopback(gateway) ||
             !PublicOrigin.IsAbsoluteUri || PublicOrigin.Scheme != Uri.UriSchemeHttps ||
             PublicOrigin.HostNameType != UriHostNameType.Dns || PublicOrigin.PathAndQuery != "/" ||
             PublicOrigin.UserInfo != "" || PublicOrigin.Fragment != "" || PublicOrigin.Host == Endpoint.Host ||
@@ -126,8 +136,7 @@ internal sealed record LabGrant(string DirectoryName, string LoginName, string D
 {
     internal bool Valid => new[] { DirectoryName, LoginName, DirectoryType, AuthMethod }
         .All(s => !string.IsNullOrWhiteSpace(s) && !s.Contains('*') && !s.Any(char.IsControl)) &&
-        !DirectoryType.Equals("local", StringComparison.OrdinalIgnoreCase) &&
-        !AuthMethod.StartsWith("auth/psw", StringComparison.OrdinalIgnoreCase);
+        DirectoryType == "qywechat" && AuthMethod == "auth/qywechat/https";
 }
 
 internal interface ILabSessions

@@ -13,11 +13,12 @@ internal sealed record LabSession(string Nonce, ATrustIdentity? Actor = null, Gu
 {
     // Public display generation, not a session key or an antiforgery token.
     public Guid ViewId { get; init; } = Guid.NewGuid();
+    public Guid? GrantRevision { get; init; }
     public DateTimeOffset ExpiresAt { get; init; }
 }
 
 // Never issue a Platform login cookie. The only resource on this listener is an identity check page.
-internal sealed class LabFlow(LabOptions options, HttpClient http, ILabSessions sessions,
+internal sealed class LabFlow(LabOptions options, HttpClient http, ILabSessions sessions, IDirectGrants grants,
     AppDbContext db, ILogger<LabFlow> logger)
 {
     private readonly ATrustClient _client = new(http, options.Endpoint, options.AppId, options.AppSecret,
@@ -89,10 +90,12 @@ internal sealed class LabFlow(LabOptions options, HttpClient http, ILabSessions 
                 await Page(ctx, 403, "尚未获准联调", "请核对所属企业、扫码方式及测试名单。" + Retry);
                 return;
             }
+            var grant = await grants.RevisionAsync(actor.DirectoryName, actor.LoginName, ctx.RequestAborted);
+            if (grant == null) { await GrantDenied(ctx); return; }
             var choices = await ChoicesAsync(actor, ctx.RequestAborted);
             if (choices.Length == 0) { await Unavailable(ctx); return; }
-            if (choices.Length == 1) await SignInAsync(ctx, actor, choices[0]);
-            else await SetAsync(ctx, new LabSession(RandomToken(), actor), Pending);
+            if (choices.Length == 1) await SignInAsync(ctx, actor, choices[0], grant.Value);
+            else await SetAsync(ctx, new LabSession(RandomToken(), actor) { GrantRevision = grant }, Pending);
             RedirectHome(ctx);
             return;
         }
@@ -135,17 +138,28 @@ internal sealed class LabFlow(LabOptions options, HttpClient http, ILabSessions 
                     signedOut: true);
                 return;
             }
-            if (session.BindingId != null || form["choice"].Count != 1 || !options.Allows(current))
+            if (session.GrantRevision is not { } revision || !options.Allows(current) ||
+                await grants.RevisionAsync(current.DirectoryName, current.LoginName, ctx.RequestAborted) != revision)
+            { await GrantDenied(ctx); return; }
+            if (session.BindingId != null || form["choice"].Count != 1)
             { await Unavailable(ctx); return; }
             var selected = (await ChoicesAsync(current, ctx.RequestAborted))
                 .SingleOrDefault(c => $"{c.Id:N}:{c.Revision:N}" == form["choice"][0]);
             if (selected == null) { await Unavailable(ctx); return; }
-            await SignInAsync(ctx, current, selected);
+            await SignInAsync(ctx, current, selected, revision);
             RedirectHome(ctx);
             return;
         }
 
-        var permitted = options.Allows(current) ? await ChoicesAsync(current, ctx.RequestAborted) : [];
+        if (session.GrantRevision == null || !options.Allows(current) ||
+            await grants.RevisionAsync(current.DirectoryName, current.LoginName, ctx.RequestAborted) != session.GrantRevision)
+        {
+            await sessions.ReadAsync(key!, true);
+            ctx.Response.Cookies.Delete(Cookie, CookieOptions());
+            await GrantDenied(ctx);
+            return;
+        }
+        var permitted = await ChoicesAsync(current, ctx.RequestAborted);
         var active = permitted.SingleOrDefault(c => c.Id == session.BindingId && c.Revision == session.Revision &&
             c.Stamp == session.Stamp);
         if (permitted.Length == 0 || session.BindingId != null && active == null)
@@ -182,9 +196,10 @@ internal sealed class LabFlow(LabOptions options, HttpClient http, ILabSessions 
          select new Choice(b.Id, b.Revision, u.Id, u.RealName + "（" + u.UserName + "）", u.SecurityStamp))
         .ToArrayAsync(ct);
 
-    private async Task SignInAsync(HttpContext ctx, ATrustIdentity actor, Choice choice)
+    private async Task SignInAsync(HttpContext ctx, ATrustIdentity actor, Choice choice, Guid grant)
     {
-        await SetAsync(ctx, new LabSession(RandomToken(), actor, choice.Id, choice.Revision, choice.Stamp), _active);
+        var session = new LabSession(RandomToken(), actor, choice.Id, choice.Revision, choice.Stamp) { GrantRevision = grant };
+        await SetAsync(ctx, session, _active);
         logger.LogInformation("联调验证通过：目录 {Directory}，登录名 {Login}，本地用户 {LocalUser}，绑定 {Binding}",
             actor.DirectoryName, actor.LoginName, choice.UserId, choice.Id);
     }
@@ -207,13 +222,17 @@ internal sealed class LabFlow(LabOptions options, HttpClient http, ILabSessions 
         ctx.Response.Headers.Location = "/";
     }
 
-    private static Task Unavailable(HttpContext ctx) => Page(ctx, 403, "没有可用的本地身份", "请联系管理员核对账号绑定。" + Retry);
+    private static Task GrantDenied(HttpContext ctx) => Page(ctx, 403, "无法确认应用授权",
+        "当前授权不可用或已变更，请重新登录或联系管理员。" + Retry, retire: true);
+
+    private static Task Unavailable(HttpContext ctx) => Page(ctx, 403, "没有可用的本地身份",
+        "请联系管理员核对账号绑定。" + Retry, retire: true);
 
     private static Task Page(HttpContext ctx, int code, string heading, string content,
-        LabSession? session = null, bool signedOut = false)
+        LabSession? session = null, bool signedOut = false, bool retire = false)
     {
         var script = "";
-        if (session != null || signedOut)
+        if (session != null || signedOut || retire)
         {
             var nonce = RandomToken();
             var policy = ctx.Response.Headers.ContentSecurityPolicy.ToString();
@@ -224,10 +243,10 @@ internal sealed class LabFlow(LabOptions options, HttpClient http, ILabSessions 
             script = $$"""
                 <script nonce="{{nonce}}">
                 (() => {
-                  const version = '{{session?.ViewId.ToString("N") ?? "logout"}}';
+                  const version = '{{session?.ViewId.ToString("N") ?? (retire ? "denied" : "logout")}}';
                   const channel = 'BroadcastChannel' in window ? new BroadcastChannel('atrust-lab-view') : null;
-                  if (version === 'logout') {
-                    history.replaceState(null, '', '/sso/atrust/signed-out');
+                  if (version === 'logout' || version === 'denied') {
+                    history.replaceState(null, '', version === 'logout' ? '/sso/atrust/signed-out' : '/');
                     channel?.postMessage(version);
                     return;
                   }

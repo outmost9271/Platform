@@ -40,6 +40,8 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     secrets: [atrust.json, tls.crt, tls.key, db-password]
+    volumes:
+      - ./grants:/run/atrust-grants:ro
     networks: [default, private]
     depends_on:
       db: {condition: service_healthy}
