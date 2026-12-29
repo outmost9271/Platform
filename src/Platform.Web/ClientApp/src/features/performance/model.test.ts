@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isUuid } from '@Shared/utils/uuid'
 import {
-  adoptSelfScores, canRemove, hasChanges, newItem, permissions, restoreInputs, submissionIssue, toInput, toRows, total,
+  adoptSelfScores, canRemove, hasChanges, newItem, nextSubmission, permissions, restoreInputs, submissionIssue, toInput, toRows, total,
   type Cycle, type Row, type Workspace,
 } from './model'
 
@@ -74,6 +74,15 @@ describe('月度绩效编辑边界', () => {
 })
 
 describe('全组提交条件', () => {
+  it('计划变更时优先覆盖计划，结果已提交后只有结果变更可再次提交', () => {
+    expect(nextSubmission({ ...cycle, planSubmitted: false })).toMatchObject({ stage: 'plan', overwrite: false })
+    expect(nextSubmission({ ...cycle, planChanged: true })).toMatchObject({ stage: 'plan', overwrite: true })
+    expect(nextSubmission(cycle)).toMatchObject({ stage: 'result', overwrite: false })
+    const submitted = { ...cycle, resultSubmitted: true }
+    expect(nextSubmission(submitted)).toBeNull()
+    expect(nextSubmission({ ...submitted, resultChanged: true })).toMatchObject({ stage: 'result', overwrite: true })
+  })
+
   it('逐人按百分之一合计，空计划、零权重和未重提计划不能通过', () => {
     const check = (weights: number[]) => submissionIssue({ ...cycle, members: [member, {
       ...member, name: '组员乙', rows: weights.map((weight, index) => ({ ...row, id: String(index), weight })),

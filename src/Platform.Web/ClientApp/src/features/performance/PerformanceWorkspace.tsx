@@ -1,4 +1,4 @@
-import { Alert, Button, SegmentedControl, Text } from '@mantine/core'
+import { Alert, Button, Text } from '@mantine/core'
 import { mdiClipboardCheckOutline, mdiEyeOutline } from '@mdi/js'
 import { useCallback, useMemo, useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router'
@@ -16,20 +16,19 @@ import { readPhase } from '@Shared/utils/readPhase'
 import { GroupDialog, type GroupAction } from './GroupDialog'
 import { PersonalSheet } from './PersonalSheet'
 import {
-  hasChanges, permissions, toInput, toRows, type Cycle, type InputRow, type Member, type Stage, type UpdateInputs,
+  hasChanges, nextSubmission, permissions, toInput, toRows, type Cycle, type InputRow, type Member, type UpdateInputs,
   type View, type Workspace,
 } from './model'
 import { performanceQuery } from './performanceApi'
 import { usePerformance, type PerformanceState } from './usePerformance'
 import classes from './Performance.module.css'
 
-function status(cycle: Cycle, stage: Stage, view: View) {
+function status(cycle: Cycle, view: View) {
   if (view === 'review') return cycle.resultSubmitted ? '已提交结果 · 只读' : '已提交计划 · 只读'
   if (!cycle.planSubmitted) return '提交计划后可填写结果'
-  if (stage === 'plan') return cycle.resultSubmitted ? '计划已锁定' : cycle.planChanged ? '计划待重新提交' : '计划已提交'
-  if (cycle.planChanged) return '请先重新提交计划'
-  if (!cycle.resultSubmitted) return '结果未提交'
-  return cycle.resultChanged ? '结果待重新提交' : '结果已提交'
+  if (cycle.planChanged) return '计划有修改，需先重新提交计划'
+  if (!cycle.resultSubmitted) return '计划已提交 · 结果未提交'
+  return cycle.resultChanged ? '计划已锁定 · 结果待重新提交' : '计划已锁定 · 结果已提交'
 }
 
 function MonthlyWorkspace({ month, view, data, state }: {
@@ -39,14 +38,10 @@ function MonthlyWorkspace({ month, view, data, state }: {
   const { cycle, groupId, selfId } = data
   const groups = view === 'team' ? data.teamGroups : data.reviewGroups
   const [activeId, setActiveId] = useState(selfId)
-  const [section, setSection] = useState<Stage>()
   const [dialog, setDialog] = useState<GroupAction>()
   const [draft, setDraft] = useState<{ member: Member; inputs: InputRow[] }>()
   const member = cycle?.members.find(({ id }) => id === activeId) ?? cycle?.members.find(({ id }) => id === selfId) ?? cycle?.members[0]
   const rights = permissions(view, data, member?.id)
-  const showScores = !!cycle?.planSubmitted && (view === 'team' || cycle.resultSubmitted)
-  // A published plan already has the full review layout, with empty result cells until publication.
-  const stage = cycle?.planSubmitted ? section ?? (cycle.planChanged ? 'plan' : 'result') : 'plan'
   const original = useMemo(() => member?.rows.map(toInput) ?? [], [member])
   const inputs = draft && draft.member === member ? draft.inputs : original
   const dirty = inputs !== original && hasChanges(inputs, original)
@@ -62,8 +57,7 @@ function MonthlyWorkspace({ month, view, data, state }: {
   const { confirmLeave } = useWorkspaceGuard(dirty, busy)
   const today = getBusinessToday().slice(0, 7)
   const refresh = () => confirmLeave(state.refresh)
-  const submitted = stage === 'plan' ? cycle?.planSubmitted : cycle?.resultSubmitted
-  const submit = rights.submit && (stage === 'result' || !cycle?.resultSubmitted)
+  const submission = rights.submit && cycle && !dirty ? nextSubmission(cycle) : null
 
   function abandon(next?: () => void) {
     confirmLeave(() => {
@@ -81,11 +75,9 @@ function MonthlyWorkspace({ month, view, data, state }: {
   return <>
     <div className={classes.workspace} aria-busy={busy} inert={busy || !!dialog || undefined}>
       <WorkspaceToolbar actions={cycle && <>
-        <Text size="sm" c="dimmed">{status(cycle, stage, view)}</Text>
-        {submit && <Button h="var(--app-toolbar-field-size)" variant={dirty ? 'default' : 'filled'} aria-haspopup="dialog"
-          disabled={dirty || locked || (stage === 'result' && cycle.planChanged)} onClick={() => setDialog('submit')}>
-          {submitted ? '重新提交' : '提交'}全组{stage === 'plan' ? '计划' : '结果'}
-        </Button>}
+        <Text size="sm" c="dimmed">{dirty && rights.submit ? '请先保存当前修改' : status(cycle, view)}</Text>
+        {submission && <Button h="var(--app-toolbar-field-size)" aria-haspopup="dialog"
+          disabled={locked} onClick={() => setDialog(submission)}>{submission.label}</Button>}
       </>}>
         <MonthField appearance="toolbar" aria-label="选择绩效月份" w={186} allowDeselect={false} value={`${month}-01`}
           getMonthControlProps={(day) => ({ 'aria-current': day.slice(0, 7) === today ? 'date' as const : undefined })}
@@ -110,15 +102,11 @@ function MonthlyWorkspace({ month, view, data, state }: {
             description={view === 'team' && !rights.create ? '组长创建后可在这里查看。' : undefined}
             action={rights.create && <Button disabled={locked} aria-haspopup="dialog" onClick={() => setDialog('create')}>创建绩效表</Button>} />
           : !member ? <Empty appearance="panel" title="暂无可查看的成员" />
-            : <PersonalSheet key={member.id} member={member} inputs={inputs} rows={rows} stage={stage} cycle={cycle}
+            : <PersonalSheet key={member.id} member={member} inputs={inputs} rows={rows} cycle={cycle}
                 rights={rights} dirty={dirty} locked={locked} saving={saving && !dialog} save={() => void save()}
-                discard={() => abandon()} update={update}>
-                {(view === 'team' || showScores) && <SegmentedControl aria-label="绩效内容" value={stage}
-                  data={[{ value: 'plan', label: '计划' }, { value: 'result', label: '结果', disabled: !showScores }]}
-                  onChange={(value) => setSection(value === 'result' ? 'result' : 'plan')} />}
-              </PersonalSheet>}
+                discard={() => abandon()} update={update} />}
     </div>
-    {dialog && <GroupDialog action={dialog} data={data} state={state} month={month} stage={stage}
+    {dialog && <GroupDialog action={dialog} data={data} state={state} month={month}
       close={() => { setDialog(undefined); clearFailure() }} />}
   </>
 }

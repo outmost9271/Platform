@@ -1,4 +1,5 @@
 import { MantineProvider } from '@mantine/core'
+import { ModalsProvider } from '@mantine/modals'
 import { createInstance } from 'i18next'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
@@ -15,7 +16,7 @@ await i18n.init({ lng: 'zh-CN', resources: { 'zh-CN': { translation: {} } } })
 
 const render = (view: string) => renderToStaticMarkup(
   <I18nextProvider i18n={i18n}><LanguageProvider><MantineProvider><MemoryRouter initialEntries={[`/performance?view=${view}`]}>
-    <PerformanceWorkspace title="绩效管理" />
+    <ModalsProvider><PerformanceWorkspace title="绩效管理" /></ModalsProvider>
   </MemoryRouter></MantineProvider></LanguageProvider></I18nextProvider>
 )
 
@@ -55,6 +56,38 @@ it('组长查看计划草稿时默认选中自己的姓名，不提供调整参�
   expect(html).not.toContain('（本人）')
   expect(html).not.toContain('调整参与人')
   expect(html).toContain('提交全组计划')
+})
+
+it.each([
+  { plan: false, result: false, leader: true, submit: '提交全组计划' },
+  { plan: true, result: false, leader: false, submit: '' },
+  { plan: true, result: false, leader: true, submit: '提交全组结果' },
+  { plan: true, result: true, leader: true, submit: '' },
+])('一张表按阶段和身份解锁各列：计划 $plan，结果 $result，组长 $leader', ({ plan, result, leader, submit }) => {
+  const row = {
+    id: 'r', title: '项目交付', weight: 100, requirement: '按期交付', standard: '按验收比例计分', source: '验收单',
+    completion: result ? '已验收' : '', selfScore: result ? 101 : null, leaderScore: result ? 101 : null,
+  }
+  read.mockReturnValue({ data: {
+    selfId: 'a', teamGroups: [{ id: 'g', name: '交付组' }], reviewGroups: [], groupId: 'g', isLeader: leader, canEdit: true,
+    cycle: {
+      planSubmitted: plan, resultSubmitted: result, planChanged: false, resultChanged: false, leaderId: leader ? 'a' : 'b',
+      members: [{ id: 'a', name: '陈林', position: '', published: plan ? [row] : null, rows: [row] }],
+    },
+  } })
+  const html = render('team')
+  expect(html).not.toContain('aria-label="绩效内容"')
+  const table = html.match(/<table\b.*?<\/table>/s)?.[0] ?? ''
+  expect(table).toMatch(/考核项目.*权重.*指标要求.*评分标准.*数据来源.*完成情况.*自评得分.*上级得分/s)
+  expect(table.includes('aria-label="考核项目"')).toBe(!result)
+  expect(table.includes('aria-label="完成情况"')).toBe(plan)
+  expect(table.includes('aria-label="自评得分"')).toBe(plan)
+  expect(table.includes('aria-label="上级得分"')).toBe(plan && leader)
+  expect(html.includes('新增项目')).toBe(!result)
+  expect(html.includes('恢复已提交计划')).toBe(plan && !result)
+  expect(html.includes('恢复已提交结果')).toBe(result)
+  if (submit) expect(html).toContain(submit)
+  else expect(html).not.toContain('提交全组')
 })
 
 it('查阅已提交计划时保留三列只读结果，未提交不显示为零分', () => {

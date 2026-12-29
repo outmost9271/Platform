@@ -1,14 +1,14 @@
 import { Button, Group, Stack, Text } from '@mantine/core'
 import { mdiContentCopy, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useRef, useState, type ReactNode } from 'react'
+import { useRef, useState } from 'react'
 import { AppSelect } from '@Shared/ui/AppSelect'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
 import { AssessmentItems } from './AssessmentItems'
 import {
   adoptSelfScores, amountError, canRemove, itemLimit, newItem, restoreInputs, total,
-  type Cycle, type InputRow, type Member, type permissions, type Row, type Stage, type UpdateInputs,
+  type Cycle, type InputRow, type Member, type permissions, type Row, type UpdateInputs,
 } from './model'
 import classes from './Performance.module.css'
 
@@ -16,7 +16,6 @@ type Sheet = {
   member: Member
   cycle: Cycle
   rights: ReturnType<typeof permissions>
-  stage: Stage
   inputs: InputRow[]
   update: UpdateInputs
 }
@@ -24,7 +23,8 @@ type Sheet = {
 type Action = 'copy' | 'restore' | 'adopt'
 
 function InputDialog({ action, sheet, close }: { action: Action; sheet: Sheet; close: () => void }) {
-  const { inputs, stage, member, cycle, rights } = sheet
+  const { inputs, member, cycle, rights } = sheet
+  const stage = cycle.resultSubmitted ? 'result' : 'plan'
   const [sourceId, setSourceId] = useState<string | null>(null)
   const others = cycle.members.filter(({ id, rows }) => id !== member.id && rows.length)
   const source = others.find(({ id }) => id === sourceId)
@@ -60,39 +60,34 @@ function InputDialog({ action, sheet, close }: { action: Action; sheet: Sheet; c
   </DraggableModal>
 }
 
-function Totals({ rows, stage, count }: { rows: Row[] | null; stage: Stage; count: number }) {
+function Totals({ rows, count }: { rows: Row[] | null; count: number }) {
   if (!rows) return <Text size="sm" c="red" role="alert">请检查计划和结果中的输入，数字须为非负数，最多两位小数。</Text>
   const weight = total(rows, 'weight')
   const self = total(rows, 'selfScore')
   const leader = total(rows, 'leaderScore')
   return <Group gap="sm" fz="sm">
     <Text size="sm" c="dimmed">共 {count} 项</Text>
-    {stage === 'plan' ? <>
-      <span>权重合计 <b>{weight === null ? '—' : `${weight}%`}</b></span>
-      {(weight !== 100 || rows.some((row) => !row.weight)) && <Text size="xs" c="dimmed">提交时各项须大于 0，合计 100%</Text>}
-    </> : <>
-      <span>自评合计 <b>{self ?? '—'}</b></span>
-      <span>上级合计 <b>{leader ?? '—'}</b></span>
-      {Math.max(self ?? 0, leader ?? 0) > 100 && <Text size="xs" c="dimmed">合计超过 100 分，按实际得分计</Text>}
-    </>}
+    <span>权重合计 <b>{weight === null ? '—' : `${weight}%`}</b></span>
+    <span>自评合计 <b>{self ?? '—'}</b></span>
+    <span>上级合计 <b>{leader ?? '—'}</b></span>
+    {(weight !== 100 || rows.some((row) => !row.weight)) && <Text size="xs" c="dimmed">提交时各项须大于 0，合计 100%</Text>}
+    {Math.max(self ?? 0, leader ?? 0) > 100 && <Text size="xs" c="dimmed">合计超过 100 分，按实际得分计</Text>}
   </Group>
 }
 
-export function PersonalSheet({ children, rows, dirty, saving, locked, discard, save, ...sheet }: Sheet & {
-  children: ReactNode; rows: Row[] | null; dirty: boolean; saving: boolean; locked: boolean; discard: () => void; save: () => void
+export function PersonalSheet({ rows, dirty, saving, locked, discard, save, ...sheet }: Sheet & {
+  rows: Row[] | null; dirty: boolean; saving: boolean; locked: boolean; discard: () => void; save: () => void
 }) {
-  const { member, cycle, rights, inputs, stage, update } = sheet
+  const { member, cycle, rights, inputs, update } = sheet
   const [dialog, setDialog] = useState<Action>()
   const scroll = useRef<HTMLDivElement>(null)
-  const plan = stage === 'plan'
-  const editable = rights[stage]
+  const editable = rights.plan || rights.result
   const limitReached = inputs.length >= itemLimit
   const canCopy = cycle.members.some((other) => other.id !== member.id && other.rows.length)
   const canAdopt = inputs.some((row) => row.selfScore && row.selfScore !== row.leaderScore) &&
     inputs.every((row) => !amountError(row.selfScore, 'selfScore'))
   const replacesScore = inputs.some((row) => row.selfScore && row.leaderScore && row.selfScore !== row.leaderScore)
-  const canRestore = member.published && (plan ? cycle.planSubmitted : cycle.resultSubmitted)
-  const protectedItems = plan && editable && inputs.some((row) => !canRemove(row, rights.score))
+  const protectedItems = rights.plan && inputs.some((row) => !canRemove(row, rights.score))
   function add() {
     if (limitReached) return
     const item = newItem()
@@ -103,34 +98,34 @@ export function PersonalSheet({ children, rows, dirty, saving, locked, discard, 
   return <section className={classes.sheet} aria-label={`${member.name}的绩效表`}>
     <Group justify="space-between" gap="xs" mih={36}>
       <Group gap="xs" miw={0}>
-        {children}
         {member.position && <Text size="sm" c="dimmed">{member.position}</Text>}
         {!editable && <Text size="sm" c="dimmed">只读</Text>}
       </Group>
       {editable && <Group gap="xs">
-        {canRestore && <Button variant="default" aria-haspopup="dialog" onClick={() => setDialog('restore')}>
-          恢复已提交{plan ? '计划' : '结果'}
+        {member.published && <Button variant="default" aria-haspopup="dialog" onClick={() => setDialog('restore')}>
+          恢复已提交{cycle.resultSubmitted ? '结果' : '计划'}
         </Button>}
-        {plan ? <>
+        {rights.plan && <>
           {canCopy && <Button variant="light" leftSection={<Icon path={mdiContentCopy} size={0.78} aria-hidden />}
             aria-haspopup="dialog" disabled={limitReached} onClick={() => setDialog('copy')}>复制成员计划</Button>}
           <Button variant="light" disabled={limitReached} leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />}
             onClick={add}>新增项目</Button>
-        </> : rights.score && <Button variant="light" disabled={!canAdopt} aria-haspopup={replacesScore ? 'dialog' : undefined}
+        </>}
+        {rights.score && <Button variant="light" disabled={!canAdopt} aria-haspopup={replacesScore ? 'dialog' : undefined}
           onClick={() => replacesScore ? setDialog('adopt') : update(adoptSelfScores)}>采用自评</Button>}
       </Group>}
     </Group>
-    {(protectedItems || (plan && editable && limitReached)) && <Text size="xs" c="dimmed">
+    {(protectedItems || (rights.plan && limitReached)) && <Text size="xs" c="dimmed">
       {protectedItems && '已填上级得分的项目仅组长可删除。'}{limitReached && `已达 ${itemLimit} 项上限。`}
     </Text>}
-    <div className={classes.scroll} key={stage} ref={scroll} data-empty={!inputs.length || undefined}>
-      <AssessmentItems rows={inputs} stage={stage} editable={editable} canScore={rights.score} update={update} />
+    <div className={classes.scroll} ref={scroll} data-empty={!inputs.length || undefined}>
+      <AssessmentItems rows={inputs} editPlan={rights.plan} editResult={rights.result} canScore={rights.score} update={update} />
     </div>
     <Group justify="space-between" gap="xs" className={classes.footer}>
-      <Totals rows={rows} stage={stage} count={inputs.length} />
-      {(editable || dirty) && <Group gap="xs">
-        {dirty && <Text size="sm" c="dimmed">{editable ? '未保存' : '结果未保存'}</Text>}
-        {dirty && <Button variant="default" onClick={discard}>撤销修改</Button>}
+      <Totals rows={rows} count={inputs.length} />
+      {editable && <Group gap="xs">
+        {dirty && <Text size="sm" c="dimmed">未保存</Text>}
+        {dirty && <Button variant="default" onClick={discard}>放弃修改</Button>}
         <Button disabled={!dirty || !rows || locked} loading={saving} onClick={save}>保存</Button>
       </Group>}
     </Group>

@@ -107,6 +107,17 @@ function incompleteResult(row: Row) {
   return !row.completion.trim() || row.selfScore === null || row.selfScore !== row.leaderScore
 }
 
+export type Submission = { stage: Stage; label: string; overwrite: boolean }
+
+// Only saved group-wide changes decide what the leader can publish next.
+export function nextSubmission(cycle: Cycle): Submission | null {
+  if (cycle.resultSubmitted) return cycle.resultChanged
+    ? { stage: 'result', label: '重新提交全组结果', overwrite: true } : null
+  if (!cycle.planSubmitted) return { stage: 'plan', label: '提交全组计划', overwrite: false }
+  if (cycle.planChanged) return { stage: 'plan', label: '重新提交全组计划', overwrite: true }
+  return { stage: 'result', label: '提交全组结果', overwrite: false }
+}
+
 export function submissionIssue(cycle: Cycle, stage: Stage) {
   if (stage === 'plan' && cycle.resultSubmitted) return '结果已提交，计划已锁定。'
   if (stage === 'result' && (!cycle.planSubmitted || cycle.planChanged)) return '请先提交全组最新计划。'

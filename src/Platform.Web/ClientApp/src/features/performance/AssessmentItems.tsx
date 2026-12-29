@@ -5,7 +5,7 @@ import { memo, useRef } from 'react'
 import { BusinessTable } from '@Shared/ui/BusinessTable'
 import { useActionConfirmation } from '@Shared/ui/ConfirmRowAction'
 import { Empty } from '@Shared/ui/Empty'
-import { amountError, canRemove, textLimit, titleLimit, type InputRow, type Stage, type UpdateInputs } from './model'
+import { amountError, canRemove, textLimit, titleLimit, type InputRow, type UpdateInputs } from './model'
 import classes from './Performance.module.css'
 
 const criteria = [
@@ -13,7 +13,7 @@ const criteria = [
 ] as const
 const scores = [['selfScore', '自评得分'], ['leaderScore', '上级得分']] as const
 
-type Controls = { stage: Stage; editable: boolean; canScore: boolean; update: UpdateInputs }
+type Controls = { editPlan: boolean; editResult: boolean; canScore: boolean; update: UpdateInputs }
 type ItemProps = Controls & { row: InputRow; index: number; count: number }
 
 function LineMenu({ row, index, count, update, canScore }: ItemProps) {
@@ -49,14 +49,12 @@ function LineMenu({ row, index, count, update, canScore }: ItemProps) {
 
 // Stable row keys keep the editor and its focus with the item when it moves.
 const AssessmentItem = memo(function AssessmentItem(props: ItemProps) {
-  const { row, index, stage, editable, canScore, update } = props
-  const plan = stage === 'plan'
-  const editPlan = plan && editable
+  const { row, index, editPlan, editResult, canScore, update } = props
   const mismatch = row.selfScore !== '' && row.leaderScore !== '' && Number(row.selfScore) !== Number(row.leaderScore)
   const change = (patch: Partial<InputRow>) => update((rows) => rows.map((item) => item.id === row.id ? { ...item, ...patch } : item))
 
   function textCell(field: 'title' | 'requirement' | 'standard' | 'source' | 'completion', label: string) {
-    const editing = field === 'completion' ? editable : editPlan
+    const editing = field === 'completion' ? editResult : editPlan
     return <Table.Td key={field} data-field={field}>
       {editing ? <Textarea aria-label={label} autosize minRows={1} maxLength={field === 'title' ? titleLimit : textLimit}
         placeholder={`填写${label}`} value={row[field]} onChange={(event) => change({ [field]: event.currentTarget.value })} />
@@ -73,41 +71,36 @@ const AssessmentItem = memo(function AssessmentItem(props: ItemProps) {
         : <div className={classes.value}>{row.weight ? `${row.weight}%` : '—'}</div>}
     </Table.Td>
     {criteria.map(([field, label]) => textCell(field, label))}
-    {!plan && <>
-      {textCell('completion', '完成情况')}
-      {scores.map(([field, label]) => {
-        const error = amountError(row[field], field)
-        const over = !error && row.weight !== '' && Number(row[field]) > Number(row.weight)
-        return <Table.Td key={field} ta="right">
-          {(field === 'selfScore' ? editable : canScore)
-            ? <TextInput aria-label={label} inputMode="decimal" placeholder="—" value={row[field]} error={error}
-                onChange={(event) => change({ [field]: event.currentTarget.value })} />
-            : <div className={classes.value}>{row[field] || '—'}</div>}
-          {over && <Text c="dimmed" size="xs" mt={3}>高于本项权重</Text>}
-          {field === 'leaderScore' && mismatch && <Text size="xs" c="dimmed" mt={3}>与自评不一致</Text>}
-        </Table.Td>
-      })}
-    </>}
+    {textCell('completion', '完成情况')}
+    {scores.map(([field, label]) => {
+      const error = amountError(row[field], field)
+      const over = !error && row.weight !== '' && Number(row[field]) > Number(row.weight)
+      return <Table.Td key={field} ta="right">
+        {(field === 'selfScore' ? editResult : canScore)
+          ? <TextInput aria-label={label} inputMode="decimal" placeholder="—" value={row[field]} error={error}
+              onChange={(event) => change({ [field]: event.currentTarget.value })} />
+          : <div className={classes.value}>{row[field] || '—'}</div>}
+        {over && <Text c="dimmed" size="xs" mt={3}>高于本项权重</Text>}
+        {field === 'leaderScore' && mismatch && <Text size="xs" c="dimmed" mt={3}>与自评不一致</Text>}
+      </Table.Td>
+    })}
   </Table.Tr>
 })
 
 export function AssessmentItems({ rows, ...controls }: Controls & { rows: InputRow[] }) {
-  const plan = controls.stage === 'plan'
   if (!rows.length) return <Empty appearance="panel" title="暂无考核项目"
-    description={plan && controls.editable ? '点击“新增项目”开始填写。' : undefined} />
-  return <BusinessTable layout="fixed" stickyHeader tabularNums aria-label={plan ? '考核计划' : '考核结果'}
-    className={classes.ledger} horizontalSpacing={6} verticalSpacing={8} miw={plan ? 840 : 1140}>
+    description={controls.editPlan ? '点击“新增项目”开始填写。' : undefined} />
+  return <BusinessTable layout="fixed" stickyHeader tabularNums aria-label="月度绩效考核表"
+    className={classes.ledger} horizontalSpacing={6} verticalSpacing={8} miw={1140}>
     <Table.Thead><Table.Tr>
       <Table.Th scope="col" w={64} ta="center">序号</Table.Th>
-      <Table.Th scope="col" w={plan ? '18%' : '12%'}>考核项目</Table.Th>
-      <Table.Th scope="col" w={plan ? 104 : 80} ta="right">权重</Table.Th>
-      {criteria.map(([field, label]) => <Table.Th scope="col" key={field} w={field === 'source' ? plan ? '16%' : '10%' : undefined}>
+      <Table.Th scope="col" w="12%">考核项目</Table.Th>
+      <Table.Th scope="col" w={100} ta="right">权重</Table.Th>
+      {criteria.map(([field, label]) => <Table.Th scope="col" key={field} w={field === 'source' ? '10%' : undefined}>
         {label}
       </Table.Th>)}
-      {!plan && <>
-        <Table.Th scope="col" w="20%">完成情况</Table.Th>
-        {scores.map(([field, label]) => <Table.Th key={field} scope="col" ta="right" w={108}>{label}</Table.Th>)}
-      </>}
+      <Table.Th scope="col" w="20%">完成情况</Table.Th>
+      {scores.map(([field, label]) => <Table.Th key={field} scope="col" ta="right" w={108}>{label}</Table.Th>)}
     </Table.Tr></Table.Thead>
     <Table.Tbody>
       {rows.map((row, index) => <AssessmentItem key={row.id} row={row} index={index} count={rows.length} {...controls} />)}
