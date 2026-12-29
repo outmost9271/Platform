@@ -1506,7 +1506,7 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         Assert.Equal(2, (await Read(other, path + query)).GetProperty("summary").GetProperty("customerCount").GetInt32());
         IEnumerable<string> Keys(string dimension) => board.GetProperty(dimension).EnumerateArray().Select(g => g.GetProperty("key").GetString()!);
         Assert.Equal(["1", "2", "3", "4", "5", "6", "7"], Keys("stages"));
-        Assert.Equal(["committed", "sprint", "highRisk"], Keys("statuses"));
+        Assert.Equal(["committed", "sprint", "highRisk", "unknown"], Keys("statuses"));
         Assert.Equal(20, BoardMetrics(board, "statuses", "sprint").GetProperty("count").GetInt32());
         Assert.Equal(["initialContact", "other", "under100k", "renewal"], Keys("types"));
         Assert.Equal(2000.20m, BoardMetrics(board, "types", "other").GetProperty("opportunityAmount").GetDecimal());

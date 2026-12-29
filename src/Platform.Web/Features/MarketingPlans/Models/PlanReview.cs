@@ -13,4 +13,4 @@ public sealed record PlanReviewInput([property: JsonRequired] long Version, stri
 
 public sealed record PlanReview(PlanEvidence Evidence, string EvidenceKey, PlanReviewInput? Input);
 public sealed record PlanEvidence(MarketingPlanModel Plan, ReviewDeal[] Deals);
-public sealed record ReviewDeal(Guid Id, string Name, Guid CustomerId, string CustomerName, decimal Amount, DateOnly Date);
+public sealed record ReviewDeal(Guid Id, string Name, Guid CustomerId, string CustomerName, decimal? Amount, DateOnly Date);

@@ -37,7 +37,7 @@ function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimens
   const groups = usePlanGroups()
   function caption(item: BoardDetail) {
     const code = item.type !== 'breakthroughs' && item.code
-    const value = [execution && !('amount' in item) && groups[item.type].label, code].filter(Boolean).join(' · ')
+    const value = [execution && !isAmountKind(item.type) && groups[item.type].label, code].filter(Boolean).join(' · ')
     return value && <Text size="xs" c="dimmed">{value}</Text>
   }
   return <div className={table.wide}>
@@ -58,8 +58,9 @@ function DetailTable({ items, dimension, title }: { items: BoardDetail[]; dimens
         {project && <Table.Td data-label={customer}>{item.customerName || '—'}</Table.Td>}
         <Table.Td data-label={member}>{item.userName}</Table.Td>
         <Table.Td data-label={date}>{item.date ?? '—'}</Table.Td>
-        {'amount' in item ? <Table.Td data-label={money} ta="right" c={item.amount < 0 ? 'var(--mantine-color-error)' : undefined}>
-          {boardMoney[item.type](item.amount)}
+        {isAmountKind(item.type) ? <Table.Td data-label={money} ta="right"
+          c={item.amount != null && item.amount < 0 ? 'var(--mantine-color-error)' : undefined}>
+          {item.amount == null ? '—' : boardMoney[item.type](item.amount)}
         </Table.Td>
           : <Table.Td data-label={status}>
             <Badge variant="light" color={item.completed ? 'teal' : 'gray'}>
@@ -94,7 +95,7 @@ function Records({ data, title }: { data: DetailResponse; title: string }) {
     : text('搜索项目、编号、客户或成员', 'Search project, code, customer or member')
   const { boardMoney } = usePlanLabels()
   const amount = amounts
-    ? boardMoney[dimension](items.reduce((sum, item) => sum + ('amount' in item ? Math.round(item.amount * 100) : 0), 0) / 100)
+    ? boardMoney[dimension](items.reduce((sum, { amount }) => amount == null ? sum : sum + Math.round(amount * 100), 0) / 100)
     : null
   const completed = amounts ? 0 : items.filter((item) => item.completed).length
   const total = !amounts ? text(`已完成 ${completed} / ${items.length} 项`, `Completed ${completed} / ${items.length}`)

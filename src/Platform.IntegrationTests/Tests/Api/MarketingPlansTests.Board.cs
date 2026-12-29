@@ -331,13 +331,14 @@ public sealed partial class MarketingPlansTests
         var opportunityAmount = 0m;
         SalesProject Add(string name, params ProjectQuote[] quotes)
         {
-            var project = Project(customer, sales.Id, name, 500, new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
+            const decimal amount = 500;
+            var project = Project(customer, sales.Id, name, amount, new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
             project.Stage = 7;
             project.Result = "won";
             project.CompletedDate = new(2025, 1, 2);
             AddQuotes(project, quotes);
             db.Add(project);
-            opportunityAmount += project.OpportunityAmount;
+            opportunityAmount += amount;
             return project;
         }
         Add("缺失报价");
@@ -386,6 +387,44 @@ public sealed partial class MarketingPlansTests
         var evidence = (await Review(client, plan.Id)).Review.Evidence.Plan;
         Assert.Equal(0m, evidence.CompletedPerformance);
         Assert.Equal(0m, evidence.CompletedGrossProfit);
+    }
+
+    [Fact]
+    public async Task ImportedWinWithoutAmountOrQuoteCountsAsAnOpportunityButNotPerformance()
+    {
+        using var sales = await Login();
+        var client = sales.Client;
+        await SeedWeekParents(sales);
+        await using var services = factory.Services.CreateAsyncScope();
+        var db = services.ServiceProvider.GetRequiredService<AppDbContext>();
+        var customer = Customer();
+        // The cross-year week has a known amount; its December parent has only the imported project.
+        var signed = new SalesProject
+        {
+            SourceId = Guid.NewGuid().ToString("N"), SourceStage = "已签约", Stage = 7, Result = "won",
+            CustomerId = customer.Id, ContactIds = [Guid.NewGuid()], ContactNames = ["张工"], OwnerId = sales.Id,
+            Name = "来源签约", ProjectStatus = "unknown", ProjectType = "other",
+            CreatedAt = new(2024, 12, 31, 0, 0, 0, TimeSpan.Zero), ExpectedSigningDate = new(2024, 12, 31),
+            CompletedDate = new(2024, 12, 31), OpportunityAmount = null
+        };
+        db.AddRange(customer, signed, Project(customer, sales.Id, "本地商机", 12.34m, new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero)));
+        await db.SaveChangesAsync(Token);
+        var plan = await Save(client, Week);
+        Assert.Null(Assert.Single(plan.Opportunities, p => p.Id == signed.Id).Amount);
+        var entries = (await Entries(client)).Items;
+        Assert.Equal(0m, Assert.Single(entries, p => p.Kind == "month").CompletedAmount);
+        Assert.Equal(12.34m, Assert.Single(entries, p => p.Id == plan.Id).CompletedAmount);
+        var personal = (await Overview(client)).Personal;
+        Assert.Equal(0m, personal.Month.Metrics!.Opportunities.Amount);
+        var week = personal.Week.Metrics!;
+        Assert.Equal(2, week.Opportunities.Count);
+        Assert.Equal(12.34m, week.Opportunities.Amount);
+        Assert.Equal(0m, week.Performance.Amount);
+        Assert.Equal(0m, week.GrossProfit.Amount);
+        var details = await client.GetFromJsonAsync<MarketingBoardDetails>(DetailsWeek + "personal&dimension=opportunities", Token);
+        Assert.Null(Assert.Single(details!.Items, p => p.Id == signed.Id).Amount);
+        var evidence = (await Review(client, plan.Id)).Review.Evidence;
+        Assert.Null(Assert.Single(evidence.Deals, d => d.Id == signed.Id).Amount);
     }
 
     [Fact]

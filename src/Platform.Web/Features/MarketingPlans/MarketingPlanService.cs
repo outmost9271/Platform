@@ -158,6 +158,7 @@ internal sealed class MarketingPlanService(AppDbContext db)
             FROM unnest({ids}, {starts}, {exclusiveEnds}) AS ranges(id, start_utc, until_utc)
             JOIN "SalesProjects" p ON p."OwnerId" = {userId}
                 AND p."CreatedAt" >= ranges.start_utc AND p."CreatedAt" < ranges.until_utc
+            WHERE p."OpportunityAmount" IS NOT NULL
             GROUP BY ranges.id
             """).ToDictionaryAsync(row => row.Id, row => row.Amount, token);
         var totals = await PerformanceTotals(
