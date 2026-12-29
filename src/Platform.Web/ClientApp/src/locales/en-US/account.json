@@ -3,6 +3,21 @@
     "login": "Already have account?",
     "recovery": "Forgot password?"
   },
+  "atrust": {
+    "title": "Zero Trust sign-in",
+    "choose": "Choose a platform account",
+    "anonymous": "Verify your identity with Zero Trust to sign in to the platform.",
+    "authenticated": "You’re signed in to the platform.",
+    "signedOut": "You’ve signed out of the platform. This does not sign you out of Zero Trust.",
+    "expired": "Your platform session has expired. Please sign in again.",
+    "denied": "This account cannot access the platform. Contact your administrator.",
+    "unavailable": "We can’t verify your identity right now. Please try again later.",
+    "start": "Sign in with Zero Trust",
+    "reports": "Return to reports",
+    "switch": "Switch platform account",
+    "logout": "Sign out of the platform",
+    "logout_failed": "We couldn’t confirm sign-out. Refresh the page and try again."
+  },
   "button": {
     "back_to_login": "Back to login",
     "change_password": "Change Password",

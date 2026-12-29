@@ -26,16 +26,17 @@ interface AccountViewProps extends PropsWithChildren {
   width?: number
   title?: string
   titleAction?: ReactNode
+  withBrandLink?: boolean
   onSubmit?: (event: React.SubmitEvent<HTMLFormElement>) => Promise<void>
 }
 
 // Adapted from Mantine UI's AuthenticationTitle and ForgotPassword (MIT).
-export const AccountView: FC<AccountViewProps> = ({ onSubmit, width = 420, title, titleAction, children }) => {
+export const AccountView: FC<AccountViewProps> = ({ onSubmit, width = 420, title, titleAction, withBrandLink = true, children }) => {
   const content = <Stack gap="sm" align="center" className={classes.content}>{children}</Stack>
   return (
     <Stack component="main" justify="center" mih="100dvh" py="lg" bg="var(--app-nav-surface)">
       <Container size={width} w="100%" className={classes.container}>
-        <LogoHeader className={classes.brand} withLink justify="center" gap="xs" />
+        <LogoHeader className={classes.brand} withLink={withBrandLink} justify="center" gap="xs" />
         {title && (
           <Group justify={titleAction ? 'space-between' : 'center'} gap="xs" mt="md">
             <Title order={2} fz="xl" ta="center">{title}</Title>
