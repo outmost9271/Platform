@@ -270,10 +270,16 @@ seed
     (SELECT count(DISTINCT "Stage") FROM "SalesProjects"), (SELECT count(DISTINCT "Result") FROM "SalesProjects"),
     (SELECT count(*) FROM (SELECT "PrimaryDepartmentId" FROM "AspNetUsers" WHERE "PrimaryDepartmentId" IS NOT NULL
         GROUP BY 1 HAVING count(*) = 4) teams)') == '8|5|5|20|7|4|2' ]]
-# Distinct monthly stages, finalized plans and a single set of rows per member.
+# A reviewer sees only the latest publication, never the result fields in a working copy.
 [[ $(sql 'SELECT count(*) = 6 AND count(DISTINCT "GroupId") = 2
     AND count(*) FILTER (WHERE NOT "PlanSubmitted") = 1 AND count(*) FILTER (WHERE "ResultSubmitted") = 3
-    AND bool_and(cardinality("MemberIds") = 3) FROM "PerformanceCycles"') == t ]]
+    AND bool_and(cardinality("MemberIds") = 3 AND CASE
+        WHEN NOT "PlanSubmitted" THEN "PublishedContent" IS NULL
+        WHEN "ResultSubmitted" THEN "PublishedContent" = "Content"
+        ELSE "PublishedContent" IS NOT NULL AND "PublishedContent" <> "Content"
+            AND NOT EXISTS (SELECT FROM jsonb_array_elements("PublishedContent"::jsonb) m, jsonb_array_elements(m->$$rows$$) r
+                WHERE r->>$$completion$$ <> $$$$ OR r->>$$selfScore$$ IS NOT NULL OR r->>$$leaderScore$$ IS NOT NULL) END)
+    FROM "PerformanceCycles"') == t ]]
 [[ $(sql 'SELECT bool_and("PlanFinal" = "ResultSubmitted" AND ("StageVersion" > 1) = "PlanSubmitted"
     AND NOT (m ? $$published$$) AND jsonb_array_length(m->$$rows$$) = 4
     AND CASE WHEN "PlanSubmitted" THEN r->>$$completion$$ <> $$$$ AND r->>$$selfScore$$ IS NOT NULL

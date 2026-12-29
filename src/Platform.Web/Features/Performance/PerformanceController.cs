@@ -61,18 +61,19 @@ public sealed class PerformanceController(AppDbContext db, IAntiforgery antiforg
         if (group != null)
         {
             var data = await db.PerformanceCycles.AsNoTracking().SingleOrDefaultAsync(c => c.GroupId == group.Id &&
-                c.Month == date && (!review || c.PlanSubmitted) && (review || isLeader || c.MemberIds.Contains(selfId)), token);
+                c.Month == date && (!review || c.PublishedContent != null) && (review || isLeader || c.MemberIds.Contains(selfId)), token);
             if (isLeader && (data == null || data.StageVersion == 1)) candidates = await Candidates(group, token);
             if (data != null)
             {
                 canEdit = isLeader || (!review && group.MemberIds.Contains(selfId));
-                var members = data.Read();
-                if (review && !data.ResultSubmitted) members = [.. members.Select(m => m.WithoutResults())];
+                var members = review ? data.ReadPublished() : data.Read();
                 if (!review && !canEdit) members = [.. members.Where(m => m.Id == selfId)];
                 cycle = new
                 {
-                    version = canEdit ? data.Version : 0, data.LeaderId, data.PlanSubmitted, data.ResultSubmitted,
-                    canWithdrawPlan = isLeader && data.PlanSubmitted && !data.PlanFinal, members
+                    version = canEdit ? data.Version : 0, data.LeaderId, planSubmitted = review || data.PlanSubmitted,
+                    data.ResultSubmitted, canRevisePlan = isLeader && data.PlanSubmitted && !data.PlanFinal,
+                    revisingPlan = !review && !data.PlanSubmitted && data.PublishedContent != null,
+                    resultChanged = canEdit && data.HasResultChanges(members), members
                 };
             }
         }
@@ -100,8 +101,8 @@ public sealed class PerformanceController(AppDbContext db, IAntiforgery antiforg
     public Task<IActionResult> Submit(Guid groupId, string month, SubmitPerformance input, CancellationToken token) =>
         Change(groupId, month, token, input);
 
-    [HttpPost("{groupId:guid}/{month}/withdraw")]
-    public Task<IActionResult> Withdraw(Guid groupId, string month, WithdrawPerformance input, CancellationToken token) =>
+    [HttpPost("{groupId:guid}/{month}/revise-plan")]
+    public Task<IActionResult> RevisePlan(Guid groupId, string month, RevisePerformancePlan input, CancellationToken token) =>
         Change(groupId, month, token, input);
 
     private async Task<IActionResult> Change(Guid groupId, string month, CancellationToken token, object input, Guid? userId = null)
@@ -155,7 +156,6 @@ public sealed class PerformanceController(AppDbContext db, IAntiforgery antiforg
                     if (save.Version < cycle.StageVersion)
                         return Conflict(new { code = "stage_changed", message = "考核阶段已变更，旧页面的输入不能保存，请重新核对。" });
                     if (save.Version > cycle.Version) return Stale();
-                    if (cycle.ResultSubmitted) return Invalid("结果已提交，请先由组长撤回结果。");
                     if (!PerformanceRow.Valid(save.BaseRows) || !PerformanceRow.Valid(save.Rows))
                         return Invalid("每人最多 50 项，项目名称最多 200 字，其余文本各 4000 字；权重为 0 至 100，得分为非负数，最多两位小数。");
                     var current = members[index].Rows;
@@ -170,9 +170,9 @@ public sealed class PerformanceController(AppDbContext db, IAntiforgery antiforg
                     cycle.Store(members);
                     cycle.Version++;
                     break;
-                case WithdrawPerformance withdrawal:
-                    if (withdrawal.Version != cycle.Version) return Stale();
-                    if (cycle.Withdraw(members, withdrawal) is { } reason) return Invalid(reason);
+                case RevisePerformancePlan revision:
+                    if (revision.Version != cycle.Version) return Stale();
+                    if (cycle.RevisePlan(revision.ClearResults) is { } reason) return Invalid(reason);
                     break;
                 case SubmitPerformance publish:
                     if (publish.Version != cycle.Version) return Stale();

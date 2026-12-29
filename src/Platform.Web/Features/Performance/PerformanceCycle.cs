@@ -9,7 +9,7 @@ public sealed class PerformanceCycle
     public Guid GroupId { get; set; }
     public DateOnly Month { get; set; }
     public int Version { get; set; } = 1;
-    // Three-way merging must never cross a submit/withdraw boundary, even if the stage later looks identical.
+    // A new plan invalidates result drafts from the previous plan, even after it is submitted again.
     public int StageVersion { get; private set; } = 1;
     public bool PlanFinal { get; private set; }
     public Guid LeaderId { get; set; }
@@ -17,8 +17,14 @@ public sealed class PerformanceCycle
     public bool PlanSubmitted { get; private set; }
     public bool ResultSubmitted { get; private set; }
     [JsonIgnore] public string Content { get; private set; } = "[]";
+    [JsonIgnore] public string? PublishedContent { get; private set; }
 
     internal PerformanceMember[] Read() => JsonSerializer.Deserialize<PerformanceMember[]>(Content, JsonSerializerOptions.Web)!;
+    internal PerformanceMember[] ReadPublished() => JsonSerializer.Deserialize<PerformanceMember[]>(PublishedContent!, JsonSerializerOptions.Web)!;
+
+    // Plans, membership and row order are immutable after the first result submission.
+    internal bool HasResultChanges(PerformanceMember[] members) => ResultSubmitted && Content != PublishedContent &&
+        !members.SelectMany(m => m.Rows).SequenceEqual(ReadPublished().SelectMany(m => m.Rows));
 
     internal void Store(PerformanceMember[] members)
     {
@@ -28,9 +34,9 @@ public sealed class PerformanceCycle
 
     internal string? Submit(PerformanceMember[] members, bool result)
     {
-        if (ResultSubmitted) return "结果已提交，如需修改请先撤回结果。";
         if (result && !PlanSubmitted) return "请先提交考核计划。";
-        if (!result && PlanSubmitted) return "计划已提交，不能直接覆盖。";
+        if (!result && (PlanSubmitted || PlanFinal)) return "当前计划已锁定，不能直接覆盖。";
+        if (result && ResultSubmitted && !HasResultChanges(members)) return "考核结果没有变化，无需重新提交。";
         foreach (var member in members)
         {
             if (member.Rows.Length == 0) return $"{member.Name}：请添加考核项目。";
@@ -50,28 +56,28 @@ public sealed class PerformanceCycle
                 if (row.SelfScore != row.LeaderScore) return $"{member.Name}：「{row.Title}」的自评得分与上级得分不一致。";
             }
         }
-        PlanSubmitted = true;
-        ResultSubmitted = result;
-        if (result) PlanFinal = true;
-        StageVersion = ++Version;
+        PublishedContent = Content;
+        Version++;
+        if (result)
+        {
+            ResultSubmitted = true;
+            PlanFinal = true;
+        }
+        else
+        {
+            PlanSubmitted = true;
+            StageVersion = Version;
+        }
         return null;
     }
 
-    internal string? Withdraw(PerformanceMember[] members, WithdrawPerformance request)
+    internal string? RevisePlan(bool clearResults)
     {
-        if (request.Stage == "result")
-        {
-            if (!ResultSubmitted || request.ClearResults) return "只能撤回已提交的结果，并保留原填写内容。";
-            ResultSubmitted = false;
-        }
-        else if (request.Stage == "plan")
-        {
-            if (!PlanSubmitted || PlanFinal) return "当前不能撤回计划。首次提交结果后计划永久锁定。";
-            if (!request.ClearResults) return "撤回计划前，请确认清空全组完成情况、自评得分和上级得分。";
-            Store([.. members.Select(m => m.WithoutResults())]);
-            PlanSubmitted = false;
-        }
-        else return "请选择撤回计划或结果。";
+        if (!PlanSubmitted || PlanFinal) return "当前不能修订计划。首次提交结果后计划永久锁定。";
+        if (!clearResults) return "修订计划前，请确认清空全组完成情况、自评得分和上级得分。";
+        // Only a plan-only publication can enter revision. Restore it as the working copy without unpublishing it.
+        Content = PublishedContent!;
+        PlanSubmitted = false;
         StageVersion = ++Version;
         return null;
     }
@@ -116,4 +122,4 @@ public sealed record SavePerformance(int Version, PerformanceRow[] BaseRows, Per
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SubmitPerformance(int Version, string Stage);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record WithdrawPerformance(int Version, string Stage, bool ClearResults);
+public sealed record RevisePerformancePlan(int Version, bool ClearResults);

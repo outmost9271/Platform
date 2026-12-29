@@ -27,6 +27,7 @@ CREATE TABLE "PerformanceCycles" (
     "PlanSubmitted" boolean NOT NULL,
     "ResultSubmitted" boolean NOT NULL,
     "Content" text NOT NULL,
+    "PublishedContent" text,
     PRIMARY KEY ("GroupId", "Month"),
     CONSTRAINT "CK_PerformanceCycles_Workflow" CHECK (
         "StageVersion" BETWEEN 1 AND "Version" AND ("StageVersion" > 1 OR NOT "PlanSubmitted")
@@ -34,6 +35,13 @@ CREATE TABLE "PerformanceCycles" (
         AND NOT jsonb_path_exists("Content"::jsonb, '$[*].published')
         AND ("PlanSubmitted" OR NOT jsonb_path_exists("Content"::jsonb,
             '$[*].rows[*] ? (@.completion != "" || @.selfScore != null || @.leaderScore != null)'))
+    ),
+    CONSTRAINT "CK_PerformanceCycles_Publication" CHECK (
+        (NOT "PlanSubmitted" OR "PublishedContent" IS NOT NULL)
+        AND ("PublishedContent" IS NULL OR ("StageVersion" > 1
+            AND jsonb_array_length("PublishedContent"::jsonb) = cardinality("MemberIds")
+            AND ("ResultSubmitted" OR NOT jsonb_path_exists("PublishedContent"::jsonb,
+                '$[*].rows[*] ? (@.completion != "" || @.selfScore != null || @.leaderScore != null)'))))
     ),
     CONSTRAINT "CK_PerformanceCycles_State" CHECK (
         "Version" > 0 AND isfinite("Month") AND extract(day FROM "Month") = 1

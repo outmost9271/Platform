@@ -59,13 +59,15 @@ it('组长查看计划草稿时默认选中自己的姓名，不提供调整参�
 })
 
 it.each([
-  { plan: false, result: false, leader: true, canWithdrawPlan: false, submit: '提交全组计划' },
-  { plan: true, result: false, leader: false, canWithdrawPlan: false, submit: '' },
-  { plan: true, result: false, leader: true, canWithdrawPlan: true, submit: '提交全组结果' },
-  { plan: true, result: false, leader: true, canWithdrawPlan: false, submit: '提交全组结果' },
-  { plan: true, result: true, leader: true, canWithdrawPlan: false, submit: '' },
-  { plan: true, result: true, leader: false, canWithdrawPlan: false, submit: '' },
-])('按阶段和身份解锁各列和撤回入口：%o', ({ plan, result, leader, canWithdrawPlan, submit }) => {
+  { plan: false, result: false, leader: true, submit: '提交全组计划' },
+  { plan: false, result: false, leader: true, revisingPlan: true, submit: '重新提交全组计划' },
+  { plan: true, result: false, leader: false, submit: '' },
+  { plan: true, result: false, leader: true, submit: '提交全组结果' },
+  { plan: true, result: true, leader: true, submit: '' },
+  { plan: true, result: true, leader: true, resultChanged: true, submit: '重新提交全组结果' },
+  { plan: true, result: true, leader: false, resultChanged: true, submit: '' },
+])('按阶段和身份控制编辑、修订及重新提交：%o', ({ plan, result, leader, revisingPlan = false, resultChanged = false, submit }) => {
+  const canRevisePlan = leader && plan && !result
   const row = {
     id: 'r', title: '项目交付', weight: 100, requirement: '按期交付', standard: '按验收比例计分', source: '验收单',
     completion: result ? '已验收' : '', selfScore: result ? 101 : null, leaderScore: result ? 101 : null,
@@ -73,7 +75,7 @@ it.each([
   read.mockReturnValue({ data: {
     selfId: 'a', teamGroups: [{ id: 'g', name: '交付组' }], reviewGroups: [], groupId: 'g', isLeader: leader, canEdit: true,
     cycle: {
-      planSubmitted: plan, resultSubmitted: result, canWithdrawPlan, leaderId: leader ? 'a' : 'b',
+      planSubmitted: plan, resultSubmitted: result, canRevisePlan, revisingPlan, resultChanged, leaderId: leader ? 'a' : 'b',
       members: [{ id: 'a', name: '陈林', position: '', rows: [row] }],
     },
   } })
@@ -82,12 +84,13 @@ it.each([
   const table = html.match(/<table\b.*?<\/table>/s)?.[0] ?? ''
   expect(table).toMatch(/考核项目.*权重.*指标要求.*评分标准.*数据来源.*完成情况.*自评得分.*上级得分/s)
   expect(table.includes('aria-label="考核项目"')).toBe(!plan)
-  expect(table.includes('aria-label="完成情况"')).toBe(plan && !result)
-  expect(table.includes('aria-label="自评得分"')).toBe(plan && !result)
-  expect(table.includes('aria-label="上级得分"')).toBe(plan && !result && leader)
+  expect(table.includes('aria-label="完成情况"')).toBe(plan)
+  expect(table.includes('aria-label="自评得分"')).toBe(plan)
+  expect(table.includes('aria-label="上级得分"')).toBe(plan && leader)
   expect(html.includes('新增项目')).toBe(!plan)
-  expect(html.includes('撤回计划')).toBe(canWithdrawPlan)
-  expect(html.includes('撤回结果')).toBe(result && leader)
+  expect(html.includes('>修订计划<')).toBe(canRevisePlan)
+  expect(html.includes('上级仍可见原计划')).toBe(revisingPlan)
+  expect(html).not.toContain('撤回')
   expect(html).not.toContain('恢复已提交')
   if (submit) expect(html).toContain(submit)
   else expect(html).not.toContain('提交全组')
@@ -97,7 +100,7 @@ it('查阅已提交计划时保留三列只读结果，未提交不显示为零�
   read.mockReturnValue({ data: {
     selfId: 'reviewer', teamGroups: [], reviewGroups: [{ id: 'g', name: '交付组' }], groupId: 'g',
     cycle: {
-      planSubmitted: true, resultSubmitted: false, canWithdrawPlan: false, leaderId: 'a',
+      planSubmitted: true, resultSubmitted: false, canRevisePlan: false, leaderId: 'a',
       members: [{ id: 'a', name: '组长甲', position: '', rows: [{
         id: 'r', title: '项目交付', weight: 100, requirement: '按期交付', standard: '按验收比例计分', source: '验收单',
         completion: '', selfScore: null, leaderScore: null,

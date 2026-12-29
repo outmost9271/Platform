@@ -57,14 +57,14 @@ export function usePerformance(month: string, query: string) {
       const next = await writePerformance(month, data, command)
       setRead(loaded(query, next))
       const message = command.type === 'submit' ? `全组${command.stage === 'plan' ? '计划' : '结果'}已提交`
-        : command.type === 'withdraw' ? command.stage === 'plan' ? '计划已撤回，全组结果已清空' : '结果已撤回，原填写内容已保留'
+        : command.type === 'revise' ? '已进入计划修订，全组结果已清空'
           : command.type === 'create' ? '已创建绩效表' : '修改已保存'
       notifications.show({ color: 'teal', message })
       return true
     } catch (error) {
       const missingPrevious = command.type === 'create' && command.copyPrevious && isNotFoundError(error)
       if (isConflictError(error) && axios.isAxiosError<{ code?: string }>(error) && error.response?.data?.code === 'stage_changed') {
-        // A withdrawal invalidates drafts from the previous stage. Never offer to merge those inputs back.
+        // A plan revision invalidates old result drafts. Never merge those inputs back.
         setRead({ query, pending: true })
         setAttempt((value) => value + 1)
         notifications.show({ color: 'orange', message: '考核阶段已变更，旧输入已失效，正在重新读取考核表。' })

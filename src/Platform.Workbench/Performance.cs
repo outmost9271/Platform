@@ -34,6 +34,9 @@ internal static partial class Workbench
                     if ((offset == 2 || !drafting && offset == 1) && cycle.Submit(members, true) is { } resultError)
                         throw new InvalidOperationException(resultError);
                 }
+                if (cycle.PlanSubmitted && (cycle.PublishedContent == null || cycle.HasResultChanges(members) ||
+                    !cycle.ReadPublished().SelectMany(m => m.Rows).SequenceEqual((cycle.ResultSubmitted ? members : plans).SelectMany(m => m.Rows))))
+                    throw new InvalidOperationException("组内考核和上级查阅内容不符。");
                 db.PerformanceCycles.Add(cycle);
             }
         }

@@ -21,7 +21,9 @@ export type Cycle = {
   leaderId: string
   planSubmitted: boolean
   resultSubmitted: boolean
-  canWithdrawPlan: boolean
+  canRevisePlan: boolean
+  revisingPlan: boolean
+  resultChanged: boolean
   members: Member[]
 }
 export type Workspace = {
@@ -53,7 +55,7 @@ export function permissions(view: View, data: Workspace, memberId?: string) {
   const team = view === 'team' && !!data.groupId
   const leader = team && canEdit && isLeader
   const personal = team && canEdit && (leader || selfId === memberId)
-  const fillingResults = !!cycle?.planSubmitted && !cycle.resultSubmitted
+  const fillingResults = !!cycle?.planSubmitted
   return {
     create: team && isLeader && !cycle,
     manage: leader && !!cycle,
@@ -112,8 +114,13 @@ export function membersWithResults(cycle: Cycle) {
     row.completion !== '' || row.selfScore !== null || row.leaderScore !== null)).length
 }
 
+export function submissionLabel(cycle: Cycle) {
+  if (!cycle.planSubmitted) return cycle.revisingPlan ? '重新提交全组计划' : '提交全组计划'
+  return cycle.resultSubmitted ? '重新提交全组结果' : '提交全组结果'
+}
+
 export function submissionIssue(cycle: Cycle, stage: Stage) {
-  if (cycle.resultSubmitted) return '结果已提交，请先撤回结果。'
+  if (cycle.resultSubmitted && !cycle.resultChanged) return '考核结果没有变化，无需重新提交。'
   if (stage === 'plan' && cycle.planSubmitted) return '计划已提交，不能直接覆盖。'
   if (stage === 'result' && !cycle.planSubmitted) return '请先提交全组计划。'
   if (!cycle.members.length) return '当前绩效表没有考核成员。'

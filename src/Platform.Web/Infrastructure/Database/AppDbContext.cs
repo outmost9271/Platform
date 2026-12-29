@@ -182,6 +182,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             {
                 table.HasCheckConstraint("CK_PerformanceCycles_State", PerformanceSchema.Cycle);
                 table.HasCheckConstraint("CK_PerformanceCycles_Workflow", PerformanceSchema.Workflow);
+                table.HasCheckConstraint("CK_PerformanceCycles_Publication", PerformanceSchema.Publication);
             });
         });
 

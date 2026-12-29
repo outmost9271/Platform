@@ -16,6 +16,14 @@ internal static class PerformanceSchema
             '$[*].rows[*] ? (@.completion != "" || @.selfScore != null || @.leaderScore != null)'))
         """;
 
+    internal const string Publication = """
+        (NOT "PlanSubmitted" OR "PublishedContent" IS NOT NULL)
+        AND ("PublishedContent" IS NULL OR ("StageVersion" > 1
+            AND jsonb_array_length("PublishedContent"::jsonb) = cardinality("MemberIds")
+            AND ("ResultSubmitted" OR NOT jsonb_path_exists("PublishedContent"::jsonb,
+                '$[*].rows[*] ? (@.completion != "" || @.selfScore != null || @.leaderScore != null)'))))
+        """;
+
     internal const string Cycle = """
         "Version" > 0 AND isfinite("Month") AND extract(day FROM "Month") = 1
         AND (NOT "ResultSubmitted" OR "PlanSubmitted") AND "LeaderId" = ANY("MemberIds")

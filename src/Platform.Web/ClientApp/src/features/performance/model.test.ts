@@ -11,7 +11,8 @@ const row: Row = {
 }
 const member = { id: 'me', name: '组员甲', position: '销售', rows: [row] }
 const cycle: Cycle = {
-  version: 2, leaderId: 'leader', planSubmitted: true, resultSubmitted: false, canWithdrawPlan: false,
+  version: 2, leaderId: 'leader', planSubmitted: true, resultSubmitted: false, canRevisePlan: false,
+  revisingPlan: false, resultChanged: false,
   members: [member],
 }
 const data: Workspace = {
@@ -28,14 +29,14 @@ describe('月度绩效编辑边界', () => {
     expect(permissions('team', data, 'me')).toMatchObject({ plan: false, result: true, score: false, manage: false })
   })
 
-  it('创建、计划与结果分阶段锁定；组长可以给自己评分', () => {
+  it('首次提交结果后只锁定计划，组长仍能给自己和组员评分', () => {
     const leader = { ...data, isLeader: true, selfId: 'leader' }
     expect(permissions('team', { ...leader, cycle: null, canEdit: false }).create).toBe(true)
     expect(permissions('team', { ...leader, cycle: { ...cycle, planSubmitted: false } }, 'me'))
       .toMatchObject({ plan: true, result: false, score: false })
     expect(permissions('team', leader, 'leader')).toMatchObject({ plan: false, result: true, score: true, manage: true })
     expect(permissions('team', { ...leader, cycle: { ...cycle, resultSubmitted: true } }, 'me'))
-      .toMatchObject({ plan: false, result: false, score: false, manage: true })
+      .toMatchObject({ plan: false, result: true, score: true, manage: true })
   })
 
   it('复制仅带计划，生成独立标识；空白草稿、零分与未填分开处理', () => {
@@ -61,7 +62,7 @@ describe('月度绩效编辑边界', () => {
     expect(hasChanges(original.map((input) => ({ ...input })), original)).toBe(false)
   })
 
-  it('撤回计划按人计数，单独填写说明、自评零分或上级零分也属于需要清空的结果', () => {
+  it('修订计划按人计数，单独填写说明、自评零分或上级零分也属于需要清空的结果', () => {
     const blank = { ...row, completion: '', selfScore: null, leaderScore: null }
     expect(membersWithResults({ ...cycle, members: [
       { ...member, rows: [blank] }, { ...member, id: 'b', rows: [row, { ...blank, id: 'b', selfScore: 0 }] },
@@ -72,10 +73,11 @@ describe('月度绩效编辑边界', () => {
 })
 
 describe('全组提交条件', () => {
-  it('不能跳过计划或直接覆盖已提交阶段', () => {
+  it('不能跳过或直接覆盖计划，已提交结果有修改时可重提', () => {
     expect(submissionIssue({ ...cycle, planSubmitted: false }, 'result')).toBeTruthy()
     expect(submissionIssue(cycle, 'plan')).toBeTruthy()
     expect(submissionIssue({ ...cycle, resultSubmitted: true }, 'result')).toBeTruthy()
+    expect(submissionIssue({ ...cycle, resultSubmitted: true, resultChanged: true }, 'result')).toBeUndefined()
   })
 
   it('逐人按百分之一合计，空计划、零权重和缺失的必填项不能通过', () => {
