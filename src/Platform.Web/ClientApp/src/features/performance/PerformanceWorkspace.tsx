@@ -93,10 +93,9 @@ function MonthlyWorkspace({ month, view, data, state }: {
           onChange={(day) => {
             if (day && day.slice(0, 7) !== month) setParams(performanceQuery(day.slice(0, 7), view, groupId))
           }} />
-        {groups.length > 1 ? <AppSelect appearance="toolbar" w={210} aria-label="选择绩效组" allowDeselect={false}
+        {groups.length > 0 && <AppSelect appearance="toolbar" w={210} aria-label="选择绩效组" allowDeselect={false}
           data={groups.map(({ id, name }) => ({ value: id, label: name }))} value={groupId}
-          onChange={(id) => { if (id && id !== groupId) setParams(performanceQuery(month, view, id)) }} />
-          : groups.length === 1 && <Text fw={600} className={classes.groupName}>{groups[0].name}</Text>}
+          onChange={(id) => { if (id && id !== groupId) setParams(performanceQuery(month, view, id)) }} />}
         {cycle && member && <MemberSelect cycle={cycle} activeId={member.id} selfId={selfId} editedRows={rows}
           showScores={showScores} select={(id) => abandon(() => setActiveId(id))} />}
         <RefreshButton label="刷新绩效表" loading={pending} onClick={refresh} />

@@ -22,7 +22,7 @@ const render = (view: string) => renderToStaticMarkup(
 it.each([
   ['team', '绩效考核', '绩效查阅'],
   ['review', '绩效查阅', '绩效考核'],
-])('只有 %s 权限时仍在页头显示并选中唯一的标签', (view, visible, hidden) => {
+])('只有 %s 权限和一个绩效组时保留选中标签和可用的组下拉框', (view, visible, hidden) => {
   const groups = [{ id: 'g', name: '交付组' }]
   read.mockReturnValue({ data: {
     teamGroups: view === 'team' ? groups : [], reviewGroups: view === 'review' ? groups : [], groupId: 'g', cycle: null,
@@ -33,6 +33,10 @@ it.each([
   expect(header).toContain('aria-selected="true"')
   expect(header).toContain(visible)
   expect(header).not.toContain(hidden)
+  const group = html.match(/<input\b[^>]*aria-label="选择绩效组"[^>]*>/)?.[0] ?? ''
+  expect(group).toContain('role="combobox"')
+  expect(group).toContain('value="交付组"')
+  expect(group).not.toMatch(/\sdisabled|aria-disabled="true"/)
 })
 
 it('查阅已提交计划时保留三列只读结果，未提交不显示为零分', () => {

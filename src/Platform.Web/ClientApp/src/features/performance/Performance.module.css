@@ -7,8 +7,6 @@
   overflow-wrap: anywhere;
 }
 
-.groupName { max-inline-size: 16rem; }
-
 .sheet {
   display: flex;
   flex-direction: column;
