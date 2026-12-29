@@ -24,7 +24,7 @@ internal sealed class ProjectPlan(AppDbContext db, SyncHistory history, FxSnapsh
     internal async Task<List<SyncEntry>> BuildAsync(CancellationToken ct)
     {
         var owners = await roster.ResolveAsync(db, ct);
-        if (owners.Count != 7 || run.OwnerSet != roster.Fingerprint) throw new SyncGuardException("负责人名单未核实或已发生变化");
+        if (owners.Count != roster.Count || run.OwnerSet != roster.Fingerprint) throw new SyncGuardException("负责人名单未核实或已发生变化");
         var prior = await db.Set<ImportedProject>().Where(p => p.Tenant == source.Tenant).ToDictionaryAsync(x => x.SourceId, ct);
         var inScope = await db.Set<SyncRun>().Where(r => r.OwnerSet == run.OwnerSet && r.Mode == "apply" && r.Rules == SyncRun.Projects)
             .Select(r => r.Id).ToHashSetAsync(ct);
@@ -84,7 +84,7 @@ internal sealed class ProjectPlan(AppDbContext db, SyncHistory history, FxSnapsh
             else db.Entry(old).CurrentValues.SetValues(item);
         }
         foreach (var old in prior.Values.Where(x => !seen.Contains(x.SourceId) && inScope.Contains(x.RunId)))
-            MarkInactive(old, old.SourceId, old.Name, "missing", "本次七人范围内未返回，可能已转交、删除或权限变化");
+            MarkInactive(old, old.SourceId, old.Name, "missing", "本次负责人名单内未返回，可能已转交、删除或权限变化");
         return _entries;
     }
 

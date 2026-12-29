@@ -4,7 +4,6 @@ namespace Platform.Web.Features.DirectorySync;
 
 internal sealed partial class FxReader
 {
-    private const int ProjectOwnerCount = 7;
     private const string Projects = "NewOpportunityObj";
     private const string ProjectContacts = "NewOpportunityContactsObj";
     private static readonly string[] ProjectFields =
@@ -18,9 +17,8 @@ internal sealed partial class FxReader
     ];
     private static readonly string[] ProjectContactFields = ["_id", "new_opportunity_id", "contact_id", "life_status"];
 
-    internal async Task<FxSnapshot> ReadProjectsAsync(string[] ownerIds, CancellationToken cancellationToken)
+    internal async Task<FxSnapshot> ReadProjectsAsync(ProjectScope scope, CancellationToken cancellationToken)
     {
-        var scope = new ProjectScope(ownerIds);
         await _readLock.WaitAsync(cancellationToken);
         try
         {
@@ -37,15 +35,15 @@ internal sealed partial class FxReader
     {
         private readonly string[] _ownerIds;
 
-        internal ProjectScope(string[] ownerIds)
+        internal ProjectScope(string[] ownerIds, int expected)
         {
-            // Capture the authorization before the first await. Never consult the caller's mutable array again.
-            if (ownerIds is not { Length: ProjectOwnerCount })
-                throw new SyncGuardException("纷享销客项目必须指定七名授权负责人。");
+            // The independently confirmed headcount prevents a partial binding from becoming a valid scope.
+            if (expected is < 1 or > PageSize || ownerIds == null || ownerIds.Length != expected)
+                throw new SyncGuardException("纷享项目负责人名单与核准人数不符。");
             _ownerIds = [.. ownerIds];
             // Numeric aliases cannot fill two slots. Requests and membership checks still use the original IDs.
-            if (!_ownerIds.All(IsCrmEmployeeId) ||
-                _ownerIds.Select(id => id.TrimStart('0')).Distinct(StringComparer.Ordinal).Count() != ProjectOwnerCount)
+            if (!_ownerIds.All(id => IsCrmEmployeeId(id) && !id.StartsWith('0')) ||
+                _ownerIds.Distinct(StringComparer.Ordinal).Count() != expected)
                 throw new SyncGuardException("纷享销客项目授权负责人编号无效或重复。");
         }
 

@@ -67,6 +67,7 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
   const ownerNotice = scope === 'projects' && projectsEnabled && data && (
     <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
       {t('projectOwners', {
+        ownerCount: data.projectOwners.length,
         names: new Intl.ListFormat(i18n.resolvedLanguage).format(data.projectOwners.map(({ name }) => name.trim())),
       })}
     </Text>

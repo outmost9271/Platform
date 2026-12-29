@@ -85,8 +85,11 @@ internal sealed partial class FxReader : IDisposable
         {
             var field = Property(fields, name);
             var active = Property(field, "is_active");
+            // The project API omits is_active on the two built-in timestamps only.
+            var systemTime = apiName == Projects && (name is "create_time" or "last_modified_time") &&
+                Text(field, "type") == "date_time";
             if (field.ValueKind != JsonValueKind.Object ||
-                ((requireActive || active.ValueKind != JsonValueKind.Undefined) && Scalar(active) is not ("true" or "1")))
+                ((requireActive && !systemTime || active.ValueKind != JsonValueKind.Undefined) && Scalar(active) is not ("true" or "1")))
                 throw new InvalidOperationException($"纷享销客 {apiName} 描述缺少有效字段 {name}。");
 
             var options = Property(field, "options");
@@ -114,7 +117,7 @@ internal sealed partial class FxReader : IDisposable
         // The object, not the caller, determines which IN constraint must survive every cursor page.
         var filterField = apiName switch
         {
-            Projects when ids is { Length: ProjectOwnerCount } => "owner",
+            Projects when ids is { Length: > 0 and <= PageSize } => "owner",
             ProjectContacts when ids is { Length: > 0 and <= PageSize } => "new_opportunity_id",
             Projects or ProjectContacts => throw new SyncGuardException("纷享销客项目查询缺少有效授权范围。"),
             _ => "_id"

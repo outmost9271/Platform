@@ -31,6 +31,7 @@ export interface RunPage extends SyncPage<Run> {
   configured: boolean
   organizationEnabled: boolean
   projectsEnabled: boolean
+  projectOwnerCount: number
   projectOwners: { id: string; name: string }[]
   intervalHours: number
   requestToken: string

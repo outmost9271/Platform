@@ -19,7 +19,8 @@ public class FxProjectReaderTests
         "winning_strategy_or_purcha__c obstacle__c risk_plan__c project_source__c lost_reason invalid_reason__c " +
         "funding_source__c purchase_type__c").Split(' ');
     private static readonly string[] ContactFields = ["_id", "new_opportunity_id", "contact_id", "life_status"];
-    private static string[] Owners() => ["101", "102", "103", "104", "105", "106", "107"];
+    private const int Approved = 14;
+    private static string[] Owners() => Enumerable.Range(101, Approved).Select(n => n.ToString()).ToArray();
 
     [Theory]
     [InlineData("接触类", "接触类")]
@@ -55,7 +56,9 @@ public class FxProjectReaderTests
     public void ChangingEitherSideOfARosterRequiresNewApproval()
     {
         var map = Owners().ToDictionary(x => x, _ => Guid.NewGuid());
-        ProjectRoster? Read() => ProjectRoster.Load(JsonSerializer.SerializeToElement(new { projectOwners = map }));
+        ProjectRoster? Read() => ProjectRoster.Load(JsonSerializer.SerializeToElement(new { projectOwners = map, projectOwnerCount = Approved }));
+        Assert.Null(ProjectRoster.Load(JsonSerializer.SerializeToElement(new { projectOwners = map })));
+        Assert.Null(ProjectRoster.Load(JsonSerializer.SerializeToElement(new { projectOwners = map, projectOwnerCount = 7 })));
         var initial = Read()!.Fingerprint;
         map["107"] = map["101"];
         Assert.Null(Read());
@@ -66,14 +69,15 @@ public class FxProjectReaderTests
     }
 
     [Fact]
-    public void AuthorizationRequiresExactlySevenDistinctCrmIds()
+    public void AuthorizationRequiresAllConfirmedOwnersAndNoExtraIds()
     {
-        Assert.Throws<SyncGuardException>(() => new FxReader.ProjectScope(null!));
-        Assert.Throws<SyncGuardException>(() => new FxReader.ProjectScope([]));
-        Assert.Throws<SyncGuardException>(() => new FxReader.ProjectScope(Owners()[..6]));
-        Assert.Throws<SyncGuardException>(() => new FxReader.ProjectScope([.. Owners(), "108"]));
-        foreach (var id in new[] { null, "", " ", " 107", "107\n", "101", "0101", "FSUID_107", "１", "+107", "1e2" })
-            Assert.Throws<SyncGuardException>(() => new FxReader.ProjectScope([.. Owners()[..6], id!]));
+        Assert.Throws<SyncGuardException>(() => new FxReader.ProjectScope(null!, Approved));
+        Assert.Throws<SyncGuardException>(() => new FxReader.ProjectScope([], 0));
+        Assert.Throws<SyncGuardException>(() => new FxReader.ProjectScope(Owners()[..7], Approved));
+        Assert.Throws<SyncGuardException>(() => new FxReader.ProjectScope(Owners()[..^1], Approved));
+        Assert.Throws<SyncGuardException>(() => new FxReader.ProjectScope([.. Owners(), "115"], Approved));
+        foreach (var id in new[] { null, "", " ", " 107", "107\n", "101", "0101", "0", "FSUID_107", "１", "+107", "1e2" })
+            Assert.Throws<SyncGuardException>(() => new FxReader.ProjectScope([.. Owners()[..^1], id!], Approved));
     }
 
     [Theory]
@@ -92,7 +96,7 @@ public class FxProjectReaderTests
     public async Task BothObjectsKeepExactProjectionAndScopeAcrossCursorsAndBatches()
     {
         var owners = Owners();
-        var scope = new FxReader.ProjectScope(owners);
+        var scope = new FxReader.ProjectScope(owners, Approved);
         owners[0] = "999";
         var ids = Enumerable.Range(1, 101).Select(i => $"p{i:000}").ToArray();
         var calls = 0;
@@ -149,6 +153,7 @@ public class FxProjectReaderTests
     [Theory]
     [InlineData("owner")]
     [InlineData("field_2S1ZG__c")]
+    [InlineData("last_modified_time")]
     [InlineData("contact_id")]
     public async Task DisabledFieldStopsBeforeEitherDataQuery(string field) =>
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -216,7 +221,7 @@ public class FxProjectReaderTests
     private static Task<FxSnapshot> ReadAsync(Func<string, JsonElement, object> queryPage,
         FxReader.ProjectScope? scope = null, string? disabled = null)
     {
-        return (scope ?? new FxReader.ProjectScope(Owners())).ReadAsync("test", Post, TestContext.Current.CancellationToken);
+        return (scope ?? new FxReader.ProjectScope(Owners(), Approved)).ReadAsync("test", Post, TestContext.Current.CancellationToken);
 
         Task<JsonDocument> Post(string api, string path, object body, CancellationToken cancellationToken)
         {
@@ -231,8 +236,11 @@ public class FxProjectReaderTests
             if (path == "/cgi/crm/v2/object/describe")
             {
                 Assert.Equal(api, data.GetProperty("apiName").GetString());
-                var fields = projection.ToDictionary(name => name, name => new
+                var fields = projection.ToDictionary(name => name, name => name is "create_time" or "last_modified_time" && name != disabled
+                    ? (object)new { type = "date_time" }
+                    : new
                 {
+                    type = "date_time",
                     is_active = name != disabled,
                     options = name is "project_type__c" or "risk_status__c" or "sales_stage"
                         ? new[] { new { value = 1, label = "示例选项" } } : null

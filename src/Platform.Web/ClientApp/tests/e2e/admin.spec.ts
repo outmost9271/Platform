@@ -1097,7 +1097,7 @@ test('directory-sync', { tag: '@管理员核对往来同步明细、跨批追溯
   await expect(page.getByRole('tab', { name: '往来同步' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByText('定时同步 · 每 6 小时')).toBeVisible()
   await expect(page.getByRole('radiogroup', { name: '提交范围' })).toHaveCount(0)
-  await expect(page.getByText(/项目同步未启用.*配置7位指定负责人/)).toBeVisible()
+  await expect(page.getByText(/项目同步未启用.*负责人名单与人数/)).toBeVisible()
   await page.getByRole('combobox', { name: '处理结果' }).click()
   await page.getByRole('option', { name: '待核对', exact: true }).click()
   await page.getByRole('button', { name: '核对样例' }).click()
@@ -1206,10 +1206,10 @@ test('directory-sync-organization', { tag: '@组织试算和执行按提交范�
   expect(writes[2]).toEqual({ mode: 'apply', scope: 'organization' })
 })
 
-test('directory-sync-projects', { tag: '@项目同步只允许配置的七人，核对来源变动、跳过原因和客户渠道补关联' }, async ({ page }) => {
+test('directory-sync-projects', { tag: '@项目同步只允许已核实的负责人，核对来源变动、跳过原因和客户渠道补关联' }, async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   await loginAdmin(page)
-  const owners = Array.from({ length: 7 }, (_, i) => ({ id: `owner-${i}`, name: `示例负责人${i + 1}` }))
+  const owners = Array.from({ length: 14 }, (_, i) => ({ id: `owner-${i}`, name: `示例负责人${i + 1}` }))
   let projectsEnabled = false
   let projectOwners = owners
   const writes: unknown[] = []
@@ -1244,7 +1244,7 @@ test('directory-sync-projects', { tag: '@项目同步只允许配置的七人，
       counts: [{ ...count, kind: 'project', read: 2, updated: 1, skipped: 1, issues: 1 }, { ...count, kind: 'projectChannel', created: 1 }],
     }] : []
     return route.fulfill({ json: {
-      configured: true, organizationEnabled: true, projectsEnabled, projectOwners,
+      configured: true, organizationEnabled: true, projectsEnabled, projectOwnerCount: owners.length, projectOwners,
       intervalHours: 6, requestToken: 'sync-fixture', items, total: items.length, pageSize: 10,
     } })
   })
@@ -1257,7 +1257,7 @@ test('directory-sync-projects', { tag: '@项目同步只允许配置的七人，
   projectsEnabled = true
   await refresh.click()
   await scope.getByText('项目', { exact: true }).click()
-  await expect(page.getByText(/仅限7位指定负责人/)).toBeVisible()
+  await expect(page.getByText(/仅限14位指定负责人/)).toBeVisible()
   const apply = page.getByRole('main').getByRole('button', { name: '执行项目同步' })
   expect(Math.abs((await apply.boundingBox())!.y - (await refresh.boundingBox())!.y)).toBeLessThan(1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -1282,7 +1282,7 @@ test('directory-sync-projects', { tag: '@项目同步只允许配置的七人，
   expect(query.get('kind')).toBe('project')
   expect(query.has('runId')).toBe(false)
   await apply.click()
-  await expect(dialog).toContainText('仅限7位指定负责人')
+  await expect(dialog).toContainText('仅限14位指定负责人')
   for (const { name } of owners) await expect(dialog).toContainText(name)
   await expect(dialog).toContainText(/只读项目存档.*保留原阶段.*按确切来源补齐客户与渠道的关联.*不生成本地审批或业绩/)
   await expect(dialog.getByRole('combobox')).toHaveCount(0)
@@ -1291,7 +1291,7 @@ test('directory-sync-projects', { tag: '@项目同步只允许配置的七人，
   await expect(page.getByText('项目 · 执行同步')).toBeVisible()
   expect(writes[1]).toEqual({ mode: 'apply', scope: 'projects' })
 
-  projectOwners = [...owners.slice(0, 6), owners[0]]
+  projectOwners = [...owners.slice(0, -1), owners[0]]
   await refresh.click()
   await expect(page.getByText(/项目同步未启用/)).toBeVisible()
   await expect(scope.getByRole('radio', { name: '项目' })).toHaveCount(0)

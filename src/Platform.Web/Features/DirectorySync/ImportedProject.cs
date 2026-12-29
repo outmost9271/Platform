@@ -49,20 +49,23 @@ internal sealed record ProjectOwner(Guid Id, string Name);
 internal sealed class ProjectRoster
 {
     private readonly Dictionary<string, Guid> _map;
-    internal string[] SourceIds => _map.Keys.ToArray();
+    internal int Count => _map.Count;
+    internal FxReader.ProjectScope Scope { get; }
     internal string Fingerprint { get; }
 
-    private ProjectRoster(Dictionary<string, Guid> map)
+    private ProjectRoster(Dictionary<string, Guid> map, int expected)
     {
         _map = map;
-        _ = new FxReader.ProjectScope(SourceIds);
+        Scope = new FxReader.ProjectScope(map.Keys.ToArray(), expected);
         Fingerprint = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join(";",
             map.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}:{pair.Value:N}")))));
     }
 
     internal static ProjectRoster? Load(JsonElement root)
     {
-        if (!root.TryGetProperty("projectOwners", out var owners) || owners.ValueKind != JsonValueKind.Object) return null;
+        if (!root.TryGetProperty("projectOwners", out var owners) || owners.ValueKind != JsonValueKind.Object ||
+            !root.TryGetProperty("projectOwnerCount", out var count) || count.ValueKind != JsonValueKind.Number ||
+            !count.TryGetInt32(out var expected)) return null;
         var map = new Dictionary<string, Guid>(StringComparer.Ordinal);
         foreach (var binding in owners.EnumerateObject())
         {
@@ -70,7 +73,7 @@ internal sealed class ProjectRoster
                 local == Guid.Empty || map.ContainsValue(local) || !map.TryAdd(binding.Name, local) ||
                 binding.Name.Length > 18 || binding.Name.StartsWith('0')) return null;
         }
-        try { return new ProjectRoster(map); }
+        try { return new ProjectRoster(map, expected); }
         catch (SyncGuardException) { return null; }
     }
 

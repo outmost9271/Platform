@@ -28,7 +28,8 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
         return Ok(new
         {
             configured = Worker.Configured, intervalHours = Worker.IntervalHours, organizationEnabled = Worker.OrganizationEnabled,
-            projectsEnabled = owners.Count == 7, projectOwners = owners.Values.OrderBy(x => x.Name),
+            projectsEnabled = owners.Count == Worker.Projects?.Count, projectOwnerCount = Worker.Projects?.Count ?? 0,
+            projectOwners = owners.Values.OrderBy(x => x.Name),
             requestToken = antiforgery.GetAndStoreTokens(HttpContext).RequestToken,
             total, pageSize = PageSize,
             items = runs.Select(r => new
@@ -57,9 +58,9 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
         };
         if (run.Rules == SyncRun.Projects)
         {
-            if ((await ProjectOwners(token)).Count != 7)
-                return RequestResponse.Result("需核实七位项目负责人编号和本地账号。", 409);
-            run.OwnerSet = Worker.Projects!.Fingerprint;
+            if (Worker.Projects is not { } roster || (await ProjectOwners(token)).Count != roster.Count)
+                return RequestResponse.Result("需核实项目负责人名单、人数和本地账号。", 409);
+            run.OwnerSet = roster.Fingerprint;
             if (run.Mode == "apply" && !await db.Set<SyncRun>().AnyAsync(r => r.Rules == SyncRun.Projects &&
                     r.OwnerSet == run.OwnerSet && r.Mode == "preview" && (r.Status == "succeeded" || r.Status == "warning"), token))
                 return RequestResponse.Result("请先对当前负责人名单试算，再确认执行。", 409);
@@ -77,10 +78,10 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
         bool issuesOnly = false)
     {
         var owners = await ProjectOwners(token);
-        if (owners.Count != 7)
+        if (Worker.Projects is not { } roster || owners.Count != roster.Count)
             return Ok(new { configured = false, total = 0, pageSize = PageSize, items = Array.Empty<object>(),
                 owners = Array.Empty<object>(), stages = Array.Empty<string>() });
-        var ownerSet = Worker.Projects!.Fingerprint;
+        var ownerSet = roster.Fingerprint;
         var authorized = db.Set<SyncRun>().Where(r => r.Rules == SyncRun.Projects && r.Mode == "apply" && r.OwnerSet == ownerSet)
             .Select(r => r.Id);
         var all = db.Set<ImportedProject>().AsNoTracking().Where(x => authorized.Contains(x.RunId));

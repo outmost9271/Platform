@@ -145,8 +145,8 @@ internal sealed class SyncWorker(IServiceScopeFactory scopes, FxReader reader, S
             FxSnapshot? directory = null;
             if (run.Rules == SyncRun.Projects && Projects is { } roster && roster.Fingerprint == run.OwnerSet)
             {
-                if ((await roster.ResolveAsync(db, ct)).Count != 7) throw new SyncGuardException("项目负责人映射失效");
-                directory = await reader.ReadProjectsAsync(roster.SourceIds, ct);
+                if ((await roster.ResolveAsync(db, ct)).Count != roster.Count) throw new SyncGuardException("项目负责人映射失效");
+                directory = await reader.ReadProjectsAsync(roster.Scope, ct);
             }
             else if (run.Rules == SyncRun.Organization && _policy!.OrganizationRootId is int root)
                 org = await reader.ReadOrganizationAsync(root, ct);
