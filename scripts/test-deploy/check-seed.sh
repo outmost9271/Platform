@@ -414,10 +414,11 @@ seed
     FROM projects, jsonb_array_elements(events) WITH ORDINALITY AS e(item, n)
     WINDOW w AS (PARTITION BY "Id" ORDER BY n)
   )
-  SELECT bool_and(amount > 0 AND amount = trunc(amount))
+  SELECT bool_and(amount BETWEEN 0.01 AND 9999999999.99 AND scale(amount) <= 2)
+    AND bool_or(project_type = $$other$$ AND stage = 5 AND amount = 312000.28)
     AND bool_or(project_type = $$initialContact$$ AND amount < 100000)
     AND count(DISTINCT project_type) FILTER (WHERE stage = 1) = 3
-    AND count(DISTINCT project_type) FILTER (WHERE stage = 4) = 3
+    AND count(DISTINCT project_type) FILTER (WHERE stage = 4) = 4
     AND count(DISTINCT project_type) FILTER (WHERE stage = 7) = 3
     AND bool_and((stage = ANY(path) OR stage = 7) AND saved = ARRAY(SELECT s FROM unnest(path) s WHERE s <= stage))
     AND bool_and((CASE WHEN stage = 7 THEN result IN ($$won$$, $$lost$$, $$invalid$$) AND completed IS NOT NULL AND completed_by = owner_id
@@ -437,7 +438,7 @@ seed
             AND (stage = 6 OR (fields->>$$项目结果$$ = result AND (fields->>$$完结日期$$)::date = completed
                 AND length(btrim(fields->>$$项目总结$$)) > 0))) IS TRUE) FROM closing)
     AND bool_and(next_number IS NOT DISTINCT FROM quote_count + 1 AND active <= 1)
-    AND bool_and(CASE WHEN stage = 1 AND project_type = $$initialContact$$ THEN quote_count = 0 ELSE quote_count > 0 END)
+    AND bool_and(CASE WHEN stage = 1 AND project_type IN ($$initialContact$$, $$other$$) THEN quote_count = 0 ELSE quote_count > 0 END)
     AND bool_and(stage >= 4 OR quote_count = drafts)
     AND bool_or(stage = 4 AND quote_count = 1 AND drafts = 1)
     AND bool_or(stage = 4 AND drafts >= 2 AND active = 0)

@@ -28,6 +28,7 @@ export function useProjectLabels() {
   }
   const types: Record<ProjectType, string> = {
     initialContact: text('接触类', 'Initial contact'),
+    other: text('其他', 'Other'),
     under100k: text('10W以下', 'Under CNY 100,000'),
     renewal: text('续费', 'Renewal'),
   }

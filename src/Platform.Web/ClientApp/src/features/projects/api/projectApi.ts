@@ -36,7 +36,7 @@ export interface ProjectMetadata {
 }
 
 export type ProjectStatus = 'committed' | 'sprint' | 'highRisk'
-export type ProjectType = 'initialContact' | 'under100k' | 'renewal'
+export type ProjectType = 'initialContact' | 'other' | 'under100k' | 'renewal'
 
 interface ProjectAttributes {
   projectStatus: ProjectStatus

@@ -22,7 +22,7 @@ public sealed class SalesProject
     public Guid[] ChannelIds { get; set; } = [];
     public string[] ChannelNames { get; set; } = [];
     public Guid OwnerId { get; set; }
-    // Let the whole-yuan check see the original value, without rounding to a fixed scale first.
+    // Keep numeric unconstrained so the check rejects sub-fen precision before any rounding.
     public decimal OpportunityAmount { get; set; }
     public int Stage { get; set; } = 1;
     [MaxLength(16)] public string Result { get; set; } = "open";

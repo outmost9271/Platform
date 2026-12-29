@@ -53,13 +53,15 @@ public static class SalesProjectRules
     // Stage IDs identify the saved form and approval rules. Position in the path is the visible step number.
     private static readonly IReadOnlyList<int> StandardPath = [.. Stages.Select(stage => stage.Number)];
     private static readonly IReadOnlyList<int> SimplifiedPath = [1, QuoteStage, ClosingStage];
-    private static readonly IReadOnlyList<string> StandardTypes = ["initialContact"];
+    private static readonly IReadOnlyList<string> StandardTypes = ["initialContact", "other"];
     private static readonly IReadOnlyList<string> SimplifiedTypes = ["under100k", "renewal"];
     internal static readonly IReadOnlyList<string> AllTypes = [.. StandardTypes, .. SimplifiedTypes];
     internal static readonly IReadOnlyList<string> ProjectStatuses = ["committed", "sprint", "highRisk"];
     internal static readonly IReadOnlyList<string> CompletionResults = ["won", "lost", "invalid"];
 
-    internal static bool ValidOpportunityAmount(long amount) => amount is >= 1 and <= 9_999_999_999L;
+    internal const string OpportunityAmountError = "商机金额须为 0.01 至 9,999,999,999.99 元，最多两位小数";
+    internal static bool ValidOpportunityAmount(decimal amount) =>
+        amount is >= 0.01m and <= 9_999_999_999.99m && amount.Scale <= 2;
     internal static bool ValidProjectStatus(string status) => ProjectStatuses.Contains(status);
     internal static bool ValidProjectType(string type) => AllTypes.Contains(type);
     internal static bool IsCompletionResult(string result) => CompletionResults.Contains(result);

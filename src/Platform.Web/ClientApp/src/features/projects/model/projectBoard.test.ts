@@ -9,9 +9,11 @@ describe('项目看板', () => {
     expect(isProjectBoard(new URLSearchParams('view=list'))).toBe(false)
   })
   it('只看星标叠加搜索及其他筛选，列表、汇总与分栏共用，清空后不限制', () => {
-    const filters = { ...emptyFilters, starred: true, mine: true, stage: ['4'] }
+    const filters = { ...emptyFilters, starred: true, mine: true, stage: ['4'], projectType: ['other'],
+      amountUnit: 'wan' as const, minAmount: '0.000001', maxAmount: '1.234567' }
     for (const query of [projectQuery(1, '园区', filters), projectQuery(null, '园区', filters), laneQuery('sprint', 1, '园区', filters)]) {
-      expect(Object.fromEntries(new URLSearchParams(query!))).toMatchObject({ starred: 'true', mine: 'true', stage: '4', search: '园区' })
+      expect(Object.fromEntries(new URLSearchParams(query!))).toMatchObject({ starred: 'true', mine: 'true', stage: '4', search: '园区',
+        projectType: 'other', minAmount: '0.01', maxAmount: '12345.67' })
     }
     expect(projectQuery(null, '', emptyFilters)).toBe('')
   })
@@ -34,7 +36,7 @@ describe('项目看板', () => {
     expect(filters.projectStatus).toEqual(['sprint', 'highRisk'])
   })
   it('预签月份按未舍入的商机金额取前四，同额先列较早月份，不改变原顺序', () => {
-    const months = [1, 10001, 20000, 20000, 10002].map((opportunityAmount, index) => ({
+    const months = [0.01, 10001.01, 20000.02, 20000.02, 10001.02].map((opportunityAmount, index) => ({
       key: `2027-0${index + 1}`, metrics: { count: 1, opportunityAmount },
     }))
     expect(leadingSigningMonths(months).map(m => m.key)).toEqual(['2027-03', '2027-04', '2027-05', '2027-02'])

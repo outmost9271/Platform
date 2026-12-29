@@ -14,10 +14,13 @@ public sealed class ProjectStageHistoryTests
     private static SalesProject NewProject() => new() { CreatedAt = Midnight, ProjectType = "initialContact" };
     private static ProjectEvent Entry(DateTimeOffset time, string type) => new(time, Guid.Empty, "销售", type, "不含阶段或结果");
 
-    [Fact]
-    public void CreationAndTypeEditsFreezeThePathAtBeijingDayBoundaries()
+    [Theory]
+    [InlineData("initialContact")]
+    [InlineData("other")]
+    public void CreationAndTypeEditsFreezeThePathAtBeijingDayBoundaries(string standardType)
     {
         var project = NewProject();
+        project.ProjectType = standardType;
         var content = new ProjectContent();
         content.Record(Entry(Midnight, "create"), project);
         project.ProjectType = "renewal";
@@ -32,6 +35,7 @@ public sealed class ProjectStageHistoryTests
         project.Write(project.Read());
 
         var events = project.Read().Events;
+        Assert.Equal(standardType, events[0].StageChange!.ProjectType);
         Assert.Equal("renewal", events[1].StageChange!.ProjectType);
         Assert.Null(events[2].StageChange);
         Assert.Equal("under100k", events[3].StageChange!.ProjectType);

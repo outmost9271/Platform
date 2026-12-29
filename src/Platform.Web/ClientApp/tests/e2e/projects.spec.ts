@@ -77,7 +77,7 @@ async function setup(page: Page, stage = 1) {
   const project: ProjectDetail = {
     id: projectId, code: 'XM123456789ABC', name: '回归验证项目', stage, result: 'open', opportunityAmount: 100,
     projectStatus: 'sprint', isImportant: false, isLowRisk: false, projectType: 'initialContact', expectedSigningDate: date,
-    stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: stage === 1 ? ['initialContact', 'under100k', 'renewal'] : ['initialContact'],
+    stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: stage === 1 ? ['initialContact', 'other', 'under100k', 'renewal'] : ['initialContact', 'other'],
     createdAt: Date.parse(`${date}T02:00:00Z`), updatedAt: Date.parse(`${date}T02:00:00Z`), ownerId, ownerName: '王晓', customerId,
     customerName: '回归验证客户', contacts: [{ id: 'contact', name: '客户代表' }], channels: [], completedDate: null,
     version: 4, stageReady: false, canComplete: false,
@@ -89,6 +89,7 @@ async function setup(page: Page, stage = 1) {
   }
   function saveIdentity({ contactIds, channelIds, ...fields }: ProjectIdentity) {
     Object.assign(project, fields)
+    project.stagePath = ['under100k', 'renewal'].includes(fields.projectType) ? [1, 4, 6] : [1, 2, 3, 4, 5, 6]
     project.contacts = contactSnapshots(contactIds)
     if (channelIds) project.channels = channelIds.map((id) => channels.find(item => item.id === id)!)
   }
@@ -135,7 +136,6 @@ async function setup(page: Page, stage = 1) {
       }
       if (action === '' && request.method() === 'POST') {
         saveIdentity(input)
-        project.stagePath = input.projectType === 'initialContact' ? [1, 2, 3, 4, 5, 6] : [1, 4, 6]
         return route.fulfill({ status: 201, json: { id: project.id } })
       }
       expect(input.version).toBe(project.version)
@@ -326,6 +326,7 @@ test('grouped-board', { tag: '@项目看板独立翻页，进入详情后恢复�
 
 test('combined-filters', { tag: '@组合筛选按确认生效，支持多选、快捷日期、移除和详情返回' }, async ({ page }) => {
   const { project } = await setup(page)
+  project.projectType = 'other'
   await page.clock.setFixedTime(new Date('2026-12-10T02:00:00Z'))
   await page.goto('/projects?view=list')
   const filters = page.getByRole('button', { name: /^组合筛选/ })
@@ -340,6 +341,7 @@ test('combined-filters', { tag: '@组合筛选按确认生效，支持多选、�
   }
   await choose('负责销售', ['王晓', '李明'])
   await choose('项目阶段', ['需求识别', '引导采购'])
+  await choose('项目类型', ['其他'])
   await choose('项目状态 / 风险', ['冲刺'])
   const dateField = dialog.getByRole('button', { name: '时间范围' })
   await dateField.click()
@@ -355,12 +357,24 @@ test('combined-filters', { tag: '@组合筛选按确认生效，支持多选、�
   await picker.getByRole('button', { name: '本月', exact: true }).click()
   await picker.getByRole('button', { name: '确定', exact: true }).click()
   await expect(dateField).toContainText('2026-12-31')
-  await dialog.getByLabel('最低金额').fill('100')
-  await dialog.getByLabel('最高金额').fill('90')
+  const min = dialog.getByLabel('最低金额')
+  const max = dialog.getByLabel('最高金额')
+  const units = dialog.getByRole('radiogroup', { name: '商机金额单位' })
+  await min.fill('99.999')
+  await units.getByText('万元', { exact: true }).click()
+  await expect(min).toHaveValue('99.999')
+  await expect(dialog.getByText(/最多两位小数/)).toBeVisible()
+  await min.fill('99.99')
+  await max.fill('99.98')
   const apply = dialog.getByRole('button', { name: '应用筛选' })
   await apply.click()
   await expect(dialog.getByText('最高金额不能低于最低金额')).toBeVisible()
-  await dialog.getByLabel('最高金额').fill('150')
+  await units.getByText('万元', { exact: true }).click()
+  await expect(min).toHaveValue('0.009999')
+  await max.fill('0.0150001')
+  await apply.click()
+  await expect(dialog.getByText(/最多六位小数/)).toBeVisible()
+  await max.fill('0.015001')
   const sent = page.waitForRequest(request => {
     const url = new URL(request.url())
     return url.pathname === api && url.searchParams.has('minAmount')
@@ -369,12 +383,16 @@ test('combined-filters', { tag: '@组合筛选按确认生效，支持多选、�
   const query = new URL((await sent).url()).searchParams
   expect(query.getAll('ownerId')).toEqual(['other', 'owner'])
   expect(query.getAll('stage')).toEqual(['1', '4'])
-  expect(Object.fromEntries(query)).toMatchObject({ page: '1', minAmount: '100', maxAmount: '150', projectStatus: 'sprint',
+  expect(Object.fromEntries(query)).toMatchObject({ page: '1', minAmount: '99.99', maxAmount: '150.01', projectType: 'other', projectStatus: 'sprint',
     dateField: 'expectedSigningDate', from: '2026-12-01', to: '2026-12-31' })
-  await page.getByRole('link', { name: new RegExp(project.name) }).click()
+  const row = page.getByRole('link', { name: new RegExp(project.name) })
+  await expect(row).toContainText('其他')
+  await row.click()
   await page.getByRole('link', { name: '返回项目列表' }).click()
   await expect(summary).toContainText('王晓、李明')
   await expect(summary).toContainText('需求识别、引导采购')
+  await expect(summary).toContainText('项目类型 · 其他')
+  await expect(summary).toContainText('商机金额（万元） · 0.009999 – 0.015001')
   await filters.click()
   await dialog.getByRole('button', { name: '重置条件' }).click()
   await dialog.getByRole('button', { name: '取消' }).click()
@@ -397,7 +415,7 @@ test('create-project', { tag: '@建档搜索并多选联系人和客户渠道，
   const amount = form.getByLabel('商机金额（元）')
   await expect(amount).toHaveValue('')
   await expect(amount).toHaveAttribute('required', '')
-  await expect(amount).toHaveAttribute('inputmode', 'numeric')
+  await expect(amount).toHaveAttribute('inputmode', 'decimal')
   await expect(form.getByRole('combobox')).toHaveCount(6)
   await expect(form.getByText(/需求|预算/)).toHaveCount(0)
   await expect(form.getByRole('button', { name: /预签时间/ })).toHaveText('请选择日期')
@@ -457,19 +475,19 @@ test('create-project', { tag: '@建档搜索并多选联系人和客户渠道，
   await form.getByRole('button', { name: /预签时间/ }).click()
   await page.getByRole('button', { name: date, exact: true }).click()
   await expect(form.getByText(/请选择项目状态|请选择项目类型|请选择预签时间/)).toHaveCount(0)
-  for (const invalid of ['0', '-1', '128.09']) {
+  for (const invalid of ['0', '-1', '128.099', '128.090', '10000000000']) {
     await amount.fill(invalid)
     await submit.click()
     await expect(amount).toBeFocused()
     await expect(amount).toHaveValue(invalid)
-    await expect(form.getByText(/请输入大于 0 的整数/)).toBeVisible()
+    await expect(form.getByText(/最多两位小数/)).toBeVisible()
   }
   expect(writes).toHaveLength(0)
-  await amount.fill('128')
+  await amount.fill('128.09')
   await submit.click()
   await expect(page.getByRole('heading', { name: '需求识别' })).toBeVisible()
   expect(writes).toEqual([{ action: '', input: {
-    name: project.name, customerId, contactIds: ['engineer', 'contact'], channelIds: ['east', 'west'], ownerId: 'other', opportunityAmount: 128,
+    name: project.name, customerId, contactIds: ['engineer', 'contact'], channelIds: ['east', 'west'], ownerId: 'other', opportunityAmount: 128.09,
     projectStatus: 'committed', isImportant: true, isLowRisk: false, projectType: 'under100k', expectedSigningDate: date,
   } }])
   await expect(page.getByRole('heading', { level: 1 }).getByRole('img', { name: '重要项目' })).toBeVisible()
@@ -477,7 +495,7 @@ test('create-project', { tag: '@建档搜索并多选联系人和客户渠道，
   await expect(timeline.getByRole('button')).toHaveCount(3)
   await expect(timeline.getByRole('button', { name: /^2\s*引导采购/ })).toBeDisabled()
   const facts = page.getByLabel('项目基本信息')
-  for (const value of ['必签', '10W以下', date, '128.00', '陈工、客户代表', '东海信息、西岭科技']) await expect(facts).toContainText(value)
+  for (const value of ['必签', '10W以下', date, '128.09', '陈工、客户代表', '东海信息、西岭科技']) await expect(facts).toContainText(value)
   await expect(page.getByLabel('预算或资金情况')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '进入下一阶段' })).toBeDisabled()
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -608,10 +626,18 @@ test('fixed-type', { tag: '@已推进的标准项目回显资料，不能跨流�
   await expect(form.getByRole('combobox', { name: '项目状态' })).toHaveValue('冲刺')
   const type = form.getByRole('combobox', { name: '项目类型' })
   await expect(type).toHaveValue('接触类')
-  await expect(type).toBeDisabled()
+  await type.click()
+  await expect(page.getByRole('option')).toHaveText(['接触类', '其他'])
+  await page.getByRole('option', { name: '其他', exact: true }).click()
   await expect(form.getByRole('button', { name: /预签时间/ })).toHaveText('2026 年 12 月 10 日')
-  await expect(form.getByLabel('商机金额（元）')).toHaveValue(String(project.opportunityAmount))
-  expect(writes).toHaveLength(0)
+  const amount = form.getByLabel('商机金额（元）')
+  await expect(amount).toHaveValue(String(project.opportunityAmount))
+  await amount.fill('0.01')
+  await form.getByRole('button', { name: '保存修改' }).click()
+  await expect(page.getByLabel('项目基本信息')).toContainText('其他')
+  await expect(page.getByLabel('项目基本信息')).toContainText('0.01')
+  await expect(page.getByRole('navigation', { name: '项目阶段' }).getByRole('button')).toHaveCount(6)
+  expect(writes[0].input.input).toMatchObject({ projectType: 'other', opportunityAmount: 0.01 })
 })
 
 test('discard-draft', { tag: '@空白可直接关闭；取消、Escape 和后退只有明确放弃后才清除填写' }, async ({ page }) => {

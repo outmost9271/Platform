@@ -12,7 +12,7 @@ import { ReadError } from '@Shared/layout/ReadFeedback'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { useProjectMutation } from '../hooks/useProjectMutation'
 import { useProjectLabels } from '../model/projectLabels'
-import { chooseCustomer, chooseProjectStatus, identityFields, initialIdentity, projectAmount, projectChoices, projectInput } from '../model/workflow'
+import { chooseCustomer, chooseProjectStatus, identityFields, initialIdentity, projectAmount, projectAmountError, projectChoices, projectInput } from '../model/workflow'
 import { isForbiddenError, isHttpStatus, isResourceUnavailable } from '@Shared/api/httpError'
 import {
   loadProjectsData, projectsBaseUrl, writeProjects, type Choice, type ProjectDetail, type ProjectMetadata,
@@ -148,7 +148,7 @@ export default function ProjectEntry(props: EntryProps) {
       if (!input.projectType) failed.projectType = text('请选择项目类型', 'Choose a project type')
       if (!input.expectedSigningDate) failed.expectedSigningDate = text('请选择预签时间', 'Choose an expected signing date')
       if (projectAmount(input.opportunityAmount) === null) failed.opportunityAmount = input.opportunityAmount.trim()
-        ? text('请输入大于 0 的整数，最高 9,999,999,999 元', 'Enter a whole number from 1 to 9,999,999,999.')
+        ? projectAmountError(text)
         : text('请输入商机金额', 'Enter the opportunity amount')
     }
     setErrors(failed)
@@ -207,8 +207,8 @@ export default function ProjectEntry(props: EntryProps) {
           <AppSelect label={text('项目类型', 'Project type')} placeholder={text('选择项目类型', 'Choose type')} required allowDeselect={false}
             data={typeOptions} disabled={typeOptions.length === 1} value={input.projectType} error={errors.projectType}
             onChange={(value) => { setInput({ ...input, projectType: value as typeof input.projectType }); clear('projectType') }} />
-          <TextInput label={text('商机金额（元）', 'Opportunity amount (CNY)')} required inputMode="numeric"
-            placeholder={text('请输入大于 0 的整数', 'Enter a positive whole number')} value={input.opportunityAmount} error={errors.opportunityAmount}
+          <TextInput label={text('商机金额（元）', 'Opportunity amount (CNY)')} required inputMode="decimal"
+            placeholder={text('请输入正数，最多两位小数', 'Positive amount, up to two decimals')} value={input.opportunityAmount} error={errors.opportunityAmount}
             onChange={(event) => { setInput({ ...input, opportunityAmount: event.currentTarget.value }); clear('opportunityAmount') }} />
           <WorkDatePickerInput ref={signingDate} inDialog label={text('预签时间', 'Expected signing date')} required
             value={input.expectedSigningDate} error={errors.expectedSigningDate}
