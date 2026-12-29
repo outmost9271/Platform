@@ -142,7 +142,7 @@ export function PerformanceWorkspace({ title }: { title: string }) {
   const tabs = sections.filter(({ tabKey }) => state.bothViews || (tabKey === 'team' ? data?.teamGroups.length : data?.reviewGroups.length))
   const active = tabs.findIndex((tab) => tab.tabKey === view)
   usePageTitle(tabs[active]?.label ?? title)
-  const navigation = tabs.length > 1 ? {
+  const navigation = tabs.length > 0 ? {
     tabs, active,
     onTabChange: (index: number) => { if (index !== active) setParams(performanceQuery(month, tabs[index].tabKey)) },
   } : undefined
