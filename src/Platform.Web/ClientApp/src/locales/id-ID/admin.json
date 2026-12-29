@@ -154,6 +154,8 @@
     }
   },
   "permissions": {
+    "modules": { "performance": "Manajemen kinerja" },
+    "names": { "performance_access": "Akses manajemen kinerja" },
     "description": "Semua izin bawaan ditampilkan di sini hanya untuk referensi.",
     "search": "Cari berdasarkan nama, kode, atau modul",
     "name": "Nama Izin",
@@ -164,7 +166,27 @@
     "no_results": "Tidak ada izin yang cocok",
     "fetch_failed": "Gagal memuat katalog izin"
   },
+  "performanceGroups": {
+    "add": "Buat grup kinerja",
+    "edit": "Edit grup kinerja",
+    "name": "Nama grup",
+    "leader": "Ketua grup",
+    "members": "Anggota lain",
+    "reviewers": "Peninjau yang ditunjuk",
+    "search": "Cari grup, nama, atau nama pengguna",
+    "empty": "Belum ada grup kinerja",
+    "members_hint": "Ketua selalu ikut serta. Tambahkan hingga 99 anggota lain. Setiap orang hanya boleh memiliki satu peran dalam grup ini.",
+    "reviewers_hint": "Pilih setidaknya satu peninjau, misalnya staf SDM. Peninjau saat ini dapat melihat versi terakhir yang dikirim grup untuk setiap bulan.",
+    "access": "Menyimpan grup tidak memberikan akses. Berikan izin manajemen kinerja (performance.access) secara terpisah kepada akun standar.",
+    "unavailable": "Akun tidak tersedia",
+    "duplicate": "Nama grup sudah digunakan. Pilih nama lain.",
+    "changed": "Grup telah berubah. Tutup dan buka kembali grup untuk mengeditnya.",
+    "invalid": "Periksa nama grup dan hapus atau ganti akun yang tidak tersedia.",
+    "unknown": "Penyimpanan belum dapat dikonfirmasi. Tutup jendela dan muat ulang daftar untuk memeriksa hasilnya.",
+    "saved": "Grup kinerja disimpan"
+  },
   "tab": {
+    "performance_groups": "Grup kinerja",
     "permissions": "Izin",
     "logs": "Log",
     "settings": "Pengaturan",

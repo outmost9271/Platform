@@ -154,6 +154,8 @@
     }
   },
   "permissions": {
+    "modules": { "performance": "Gestion des performances" },
+    "names": { "performance_access": "Accès à la gestion des performances" },
     "description": "Toutes les autorisations intégrées sont affichées ici en lecture seule.",
     "search": "Rechercher par nom, code ou module",
     "name": "Nom de l’autorisation",
@@ -165,7 +167,27 @@
     "no_results": "Aucune autorisation correspondante",
     "fetch_failed": "Échec du chargement du catalogue des autorisations"
   },
+  "performanceGroups": {
+    "add": "Nouveau groupe d’évaluation",
+    "edit": "Modifier le groupe d’évaluation",
+    "name": "Nom du groupe",
+    "leader": "Responsable du groupe",
+    "members": "Autres membres",
+    "reviewers": "Évaluateurs désignés",
+    "search": "Rechercher un groupe, un nom ou un identifiant",
+    "empty": "Aucun groupe d’évaluation",
+    "members_hint": "Le responsable participe toujours. Ajoutez jusqu’à 99 autres membres. Chaque personne ne peut avoir qu’un rôle dans le groupe.",
+    "reviewers_hint": "Choisissez au moins un évaluateur, par exemple aux RH. Les évaluateurs actuels peuvent consulter la dernière version soumise par le groupe pour chaque mois.",
+    "access": "Enregistrer le groupe ne donne pas accès au module. Accordez séparément aux comptes standard le droit de gestion des performances (performance.access).",
+    "unavailable": "Compte indisponible",
+    "duplicate": "Ce nom de groupe est déjà utilisé. Choisissez-en un autre.",
+    "changed": "Le groupe a changé. Fermez-le et rouvrez-le avant de le modifier.",
+    "invalid": "Vérifiez le nom du groupe et retirez ou remplacez les comptes indisponibles.",
+    "unknown": "Enregistrement non confirmé. Fermez la fenêtre et actualisez la liste pour vérifier.",
+    "saved": "Groupe d’évaluation enregistré"
+  },
   "tab": {
+    "performance_groups": "Groupes d’évaluation",
     "permissions": "Autorisations",
     "logs": "Journaux",
     "settings": "Paramètres",

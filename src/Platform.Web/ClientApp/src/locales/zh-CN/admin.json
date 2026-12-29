@@ -179,8 +179,9 @@
     "empty": "暂无内置权限",
     "no_results": "没有匹配的权限",
     "fetch_failed": "权限目录加载失败",
-    "modules": { "channels": "渠道管理", "suppliers": "供应商管理", "projects": "项目管理" },
+    "modules": { "channels": "渠道管理", "suppliers": "供应商管理", "projects": "项目管理", "performance": "绩效管理" },
     "names": {
+      "performance_access": "绩效管理访问权限",
       "channels_access": "渠道管理访问与维护",
       "suppliers_access": "供应商管理访问与维护",
       "projects_access": "项目管理访问与维护",
@@ -232,7 +233,27 @@
     "count": "匹配 {{count}} 个角色",
     "subtree_count": "含下级，匹配 {{count}} 个角色"
   },
+  "performanceGroups": {
+    "add": "新建绩效组",
+    "edit": "编辑绩效组",
+    "name": "组名",
+    "leader": "组长",
+    "members": "其他成员",
+    "reviewers": "指定上级",
+    "search": "搜索组名、姓名或用户名",
+    "empty": "暂无绩效组",
+    "members_hint": "组长自动参与，其他成员最多 99 人。同一人在组内只能担任一种身份。",
+    "reviewers_hint": "至少选择 1 人，可包括人事。当前指定上级可查看本组每个月的最新提交版。",
+    "access": "保存绩效组不会自动授权。请另行为普通账号授予绩效管理权限（performance.access）。",
+    "unavailable": "账号不可用",
+    "duplicate": "组名已存在，请更换名称。",
+    "changed": "绩效组已变更，请关闭窗口并重新打开后再编辑。",
+    "invalid": "请检查组名，移除或替换不可用的账号。",
+    "unknown": "保存结果未知，请关闭窗口并刷新列表核对。",
+    "saved": "绩效组已保存"
+  },
   "tab": {
+    "performance_groups": "绩效组",
     "roles": "角色管理",
     "permissions": "权限目录",
     "logs": "系统日志",
