@@ -164,8 +164,8 @@
     "empty": "暫無內建權限",
     "no_results": "找不到符合的權限",
     "fetch_failed": "載入權限目錄失敗",
-    "modules": { "channels": "渠道管理", "suppliers": "供應商管理" },
-    "names": { "channels_access": "渠道管理存取與維護", "suppliers_access": "供應商管理存取與維護" }
+    "modules": { "channels": "渠道管理", "suppliers": "供應商管理", "performance": "績效管理" },
+    "names": { "channels_access": "渠道管理存取與維護", "suppliers_access": "供應商管理存取與維護", "performance_access": "績效管理存取權限" }
   },
   "roleAssignment": {
     "title": "業務角色",
@@ -212,7 +212,27 @@
     "count": "符合 {{count}} 個角色",
     "subtree_count": "含下級，符合 {{count}} 個角色"
   },
+  "performanceGroups": {
+    "add": "新增績效群組",
+    "edit": "編輯績效群組",
+    "name": "群組名稱",
+    "leader": "組長",
+    "members": "其他成員",
+    "reviewers": "指定主管",
+    "search": "搜尋群組名稱、姓名或使用者名稱",
+    "empty": "尚無績效群組",
+    "members_hint": "組長自動參與，其他成員最多 99 人。同一人在群組內只能擔任一種身分。",
+    "reviewers_hint": "至少選擇 1 人，可包含人資人員。目前指定的主管可查看本組每個月最新提交的版本。",
+    "access": "儲存群組不會自動授權。請另行授予一般帳號績效管理權限（performance.access）。",
+    "unavailable": "帳號無法使用",
+    "duplicate": "群組名稱已存在，請更換名稱。",
+    "changed": "績效群組已變更，請關閉視窗並重新開啟後再編輯。",
+    "invalid": "請檢查群組名稱，移除或更換無法使用的帳號。",
+    "unknown": "無法確認儲存結果，請關閉視窗並重新整理清單以確認。",
+    "saved": "已儲存績效群組"
+  },
   "tab": {
+    "performance_groups": "績效群組",
     "roles": "角色管理",
     "permissions": "權限目錄",
     "logs": "系統日誌",

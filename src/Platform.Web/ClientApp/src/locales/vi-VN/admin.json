@@ -154,6 +154,8 @@
     }
   },
   "permissions": {
+    "modules": { "performance": "Quản lý hiệu suất" },
+    "names": { "performance_access": "Quyền truy cập quản lý hiệu suất" },
     "description": "Tất cả quyền tích hợp được liệt kê ở đây và chỉ có thể xem.",
     "search": "Tìm theo tên, mã quyền hoặc mô-đun",
     "name": "Tên quyền",
@@ -164,7 +166,27 @@
     "no_results": "Không tìm thấy quyền phù hợp",
     "fetch_failed": "Không thể tải danh mục quyền"
   },
+  "performanceGroups": {
+    "add": "Tạo nhóm hiệu suất",
+    "edit": "Chỉnh sửa nhóm hiệu suất",
+    "name": "Tên nhóm",
+    "leader": "Trưởng nhóm",
+    "members": "Thành viên khác",
+    "reviewers": "Người xem xét được chỉ định",
+    "search": "Tìm theo tên nhóm, họ tên hoặc tên đăng nhập",
+    "empty": "Chưa có nhóm hiệu suất",
+    "members_hint": "Trưởng nhóm luôn tham gia. Có thể thêm tối đa 99 thành viên khác. Mỗi người chỉ có một vai trò trong nhóm.",
+    "reviewers_hint": "Chọn ít nhất một người, chẳng hạn như nhân viên nhân sự. Người được chỉ định hiện tại có thể xem bản nộp mới nhất của nhóm cho từng tháng.",
+    "access": "Lưu nhóm không tự động cấp quyền. Hãy cấp riêng quyền quản lý hiệu suất (performance.access) cho các tài khoản thông thường.",
+    "unavailable": "Tài khoản không khả dụng",
+    "duplicate": "Tên nhóm này đã được sử dụng. Vui lòng chọn tên khác.",
+    "changed": "Nhóm đã thay đổi. Hãy đóng và mở lại nhóm trước khi chỉnh sửa.",
+    "invalid": "Kiểm tra tên nhóm và loại bỏ hoặc thay thế các tài khoản không khả dụng.",
+    "unknown": "Không thể xác nhận kết quả lưu. Hãy đóng cửa sổ và làm mới danh sách để kiểm tra.",
+    "saved": "Đã lưu nhóm hiệu suất"
+  },
   "tab": {
+    "performance_groups": "Nhóm hiệu suất",
     "permissions": "Danh mục quyền",
     "logs": "Nhật ký",
     "settings": "Cài đặt",

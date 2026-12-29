@@ -180,8 +180,9 @@
     "empty": "No built-in permissions",
     "no_results": "No matching permissions",
     "fetch_failed": "Could not load the permission catalog",
-    "modules": { "channels": "Channel Management", "suppliers": "Supplier Management", "projects": "Projects" },
+    "modules": { "channels": "Channel Management", "suppliers": "Supplier Management", "projects": "Projects", "performance": "Performance Management" },
     "names": {
+      "performance_access": "Access performance management",
       "channels_access": "Access and maintain channels",
       "suppliers_access": "Access and maintain suppliers",
       "projects_access": "Access and maintain projects",
@@ -236,7 +237,27 @@
     "subtree_count_one": "{{count}} matching role, including subgroups",
     "subtree_count_other": "{{count}} matching roles, including subgroups"
   },
+  "performanceGroups": {
+    "add": "New performance group",
+    "edit": "Edit performance group",
+    "name": "Group name",
+    "leader": "Group leader",
+    "members": "Other members",
+    "reviewers": "Designated reviewers",
+    "search": "Search by group name, name or username",
+    "empty": "No performance groups yet",
+    "members_hint": "The leader always participates. Add up to 99 other members. Each person can have only one role in this group.",
+    "reviewers_hint": "Select at least one reviewer, such as an HR representative. Current reviewers can see the group’s latest submission for each month.",
+    "access": "Saving a group does not grant access. Grant standard accounts the performance management permission (performance.access) separately.",
+    "unavailable": "Unavailable account",
+    "duplicate": "This group name is already in use. Choose another name.",
+    "changed": "This group has changed. Close and reopen it before editing.",
+    "invalid": "Check the group name and remove or replace unavailable accounts.",
+    "unknown": "The save could not be confirmed. Close this window and refresh the list to check.",
+    "saved": "Performance group saved"
+  },
   "tab": {
+    "performance_groups": "Performance groups",
     "roles": "Roles",
     "permissions": "Permissions",
     "logs": "Logs",

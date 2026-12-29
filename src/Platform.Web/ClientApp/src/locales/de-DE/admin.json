@@ -154,6 +154,8 @@
     }
   },
   "permissions": {
+    "modules": { "performance": "Leistungsmanagement" },
+    "names": { "performance_access": "Zugriff auf das Leistungsmanagement" },
     "description": "Alle integrierten Berechtigungen werden hier schreibgeschützt angezeigt.",
     "search": "Nach Name, Code oder Modul suchen",
     "name": "Name der Berechtigung",
@@ -165,7 +167,27 @@
     "no_results": "Keine passenden Berechtigungen",
     "fetch_failed": "Berechtigungen konnten nicht geladen werden"
   },
+  "performanceGroups": {
+    "add": "Neue Leistungsgruppe",
+    "edit": "Leistungsgruppe bearbeiten",
+    "name": "Gruppenname",
+    "leader": "Gruppenleitung",
+    "members": "Weitere Mitglieder",
+    "reviewers": "Prüfberechtigte",
+    "search": "Gruppenname, Name oder Benutzername",
+    "empty": "Noch keine Leistungsgruppen",
+    "members_hint": "Die Gruppenleitung nimmt immer teil. Bis zu 99 weitere Mitglieder sind möglich. Jede Person darf nur eine Rolle in der Gruppe haben.",
+    "reviewers_hint": "Wählen Sie mindestens eine Person aus, z. B. aus der Personalabteilung. Aktuell Prüfberechtigte sehen für jeden Monat die zuletzt eingereichte Version der Gruppe.",
+    "access": "Das Speichern gewährt keinen Zugriff. Erteilen Sie Standardkonten die Berechtigung für das Leistungsmanagement (performance.access) separat.",
+    "unavailable": "Konto nicht verfügbar",
+    "duplicate": "Dieser Gruppenname ist bereits vergeben. Wählen Sie einen anderen.",
+    "changed": "Die Gruppe wurde geändert. Schließen Sie das Fenster und öffnen Sie die Gruppe erneut.",
+    "invalid": "Prüfen Sie den Gruppennamen und entfernen oder ersetzen Sie nicht verfügbare Konten.",
+    "unknown": "Speichern nicht bestätigt. Schließen Sie das Fenster und aktualisieren Sie die Liste zur Kontrolle.",
+    "saved": "Leistungsgruppe gespeichert"
+  },
   "tab": {
+    "performance_groups": "Leistungsgruppen",
     "permissions": "Berechtigungen",
     "logs": "Protokolle",
     "settings": "Einstellungen",
