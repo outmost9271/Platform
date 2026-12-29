@@ -1,0 +1,136 @@
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Unicode;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Platform.Web.Features.ATrust;
+
+// The caller supplies a dedicated client with redirects, cookies and HTTP logging disabled.
+internal sealed class ATrustClient(HttpClient http, Uri endpoint, string appId, string appSecret)
+{
+    private const int MaxResponseBytes = 64 * 1024;
+    private readonly Uri _endpoint = RequireRoot(endpoint);
+    private readonly string _appId = RequireText(appId, 256);
+    private readonly string _appSecret = RequireText(appSecret, 4096);
+
+    internal Uri Authorize(Uri callback, string state)
+    {
+        if (!IsHttps(callback) || callback.AbsoluteUri.Length > 8192)
+            throw new ArgumentException("aTrust 回调地址无效。");
+
+        return new Uri(_endpoint, "/passport/v1/public/auth2ssoLogin" +
+            $"?redirectUrl={Uri.EscapeDataString(callback.AbsoluteUri)}&appid={Uri.EscapeDataString(_appId)}" +
+            $"&responseType=code&state={Uri.EscapeDataString(RequireText(state, 2048))}");
+    }
+
+    internal async Task<ATrustIdentity> ExchangeAsync(string code, CancellationToken cancellationToken)
+    {
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            RequireText(code, 4096);
+            var url = new Uri(_endpoint, "/passport/v1/user/getUserInfoByCode" +
+                $"?appid={Uri.EscapeDataString(_appId)}&code={Uri.EscapeDataString(code)}");
+            using var request = new HttpRequestMessage(HttpMethod.Get, url)
+            {
+                Content = new StringContent(string.Empty, Encoding.UTF8, "application/json")
+            };
+            // Sign the unescaped UTF-8 values separated by one LF, not the URL query.
+            var signature = HMACSHA256.HashData(Encoding.UTF8.GetBytes(_appSecret),
+                Encoding.UTF8.GetBytes($"appid={_appId}\ncode={code}"));
+            request.Headers.Add("X-SDP-Signature", Convert.ToHexStringLower(signature));
+
+            // ResponseHeadersRead stops HttpClient's own timeout at the headers.
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(http.Timeout);
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            if (response.StatusCode != HttpStatusCode.OK)
+                throw new HttpRequestException();
+
+            await response.Content.LoadIntoBufferAsync(MaxResponseBytes, timeout.Token);
+            var bytes = await response.Content.ReadAsByteArrayAsync(timeout.Token);
+            if (bytes.Length > MaxResponseBytes || !Utf8.IsValid(bytes))
+                throw new JsonException();
+            using var document = JsonDocument.Parse(bytes);
+            return ReadIdentity(document.RootElement);
+        }
+        catch (Exception)
+        {
+            // Never propagate a transport URL, response text or an inner exception, even on cancellation.
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new InvalidOperationException("aTrust 身份验证失败。");
+        }
+    }
+
+    private static ATrustIdentity ReadIdentity(JsonElement root)
+    {
+        RejectAmbiguousKeys(root);
+        if (root.GetProperty("code").GetInt32() != 0)
+            throw new JsonException();
+
+        var data = root.GetProperty("data");
+        RejectAmbiguousKeys(data);
+        var status = data.GetProperty("status").GetInt32();
+        if (status != 1)
+            throw new JsonException();
+
+        return new ATrustIdentity(
+            Field("userDirectoryName", 128), Field("name", 128), Field("authMethod", 64),
+            Field("userDirectoryType", 64, optional: true), Field("externalId", 256, optional: true), status);
+
+        string Field(string name, int limit, bool optional = false)
+        {
+            var value = data.TryGetProperty(name, out var property) ? property.GetString() : null;
+            return optional && string.IsNullOrEmpty(value) ? string.Empty : RequireText(value, limit);
+        }
+    }
+
+    private static void RejectAmbiguousKeys(JsonElement element)
+    {
+        // GetProperty alone would silently select the last duplicate. Reject case aliases too.
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var property in element.EnumerateObject())
+            if (!keys.Add(property.Name))
+                throw new JsonException();
+    }
+
+    private static string RequireText(string? value, int limit)
+    {
+        if (string.IsNullOrEmpty(value) || value.Length > limit || value.AsSpan().Trim().Length != value.Length)
+            throw new ArgumentException("aTrust 字段无效。");
+        foreach (var rune in value.EnumerateRunes())
+            if (Rune.IsControl(rune) || rune == Rune.ReplacementChar)
+                throw new ArgumentException("aTrust 字段无效。");
+        return value;
+    }
+
+    private static bool IsHttps(Uri uri) =>
+        uri is { IsAbsoluteUri: true } && uri.Scheme == Uri.UriSchemeHttps && uri.IsWellFormedOriginalString() &&
+        uri.UserInfo.Length == 0 && uri.Fragment.Length == 0;
+
+    private static Uri RequireRoot(Uri uri)
+    {
+        if (!IsHttps(uri) || uri.PathAndQuery != "/")
+            throw new ArgumentException("aTrust 服务地址无效。");
+
+        // Reject empty userinfo and paths normalized away by Uri (such as /app/..).
+        var authority = uri.OriginalString.AsSpan("https://".Length);
+        if (authority.EndsWith('/'))
+            authority = authority[..^1];
+        if (authority.ContainsAny('/', '@'))
+            throw new ArgumentException("aTrust 服务地址无效。");
+        return uri;
+    }
+}
+
+internal sealed record ATrustIdentity(string DirectoryName, string LoginName, string AuthMethod,
+    string DirectoryType, string ExternalId, int Status)
+{
+    public override string ToString() => nameof(ATrustIdentity);
+}
