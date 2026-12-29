@@ -42,7 +42,7 @@ test('sidebar-groups', { tag: '@侧栏在公共导航与后台分组之间切换
   await expect(page).toHaveURL(/\/admin\/logs$/)
   await expect(system).toHaveAttribute('aria-current', 'location')
   await expect(heading).toHaveText('系统管理')
-  await expect(page.getByRole('tab')).toHaveText(['系统日志', '系统设置'])
+  await expect(page.getByRole('tab')).toHaveText(['系统日志', '系统设置', '往来同步'])
   await page.getByRole('tab', { name: '系统设置' }).click()
   await expect(page).toHaveURL(/\/admin\/settings$/)
   await page.reload()
@@ -1047,6 +1047,257 @@ test('password-dialog', { tag: '@账号密码弹窗复用统一表单样式，�
   await modal.getByRole('button', { name: '取消', exact: true }).click()
   await expect(modal).not.toBeVisible()
   await expect(open).toBeVisible()
+})
+
+test('directory-sync', { tag: '@管理员核对往来同步明细、跨批追溯，试算轮询后确认执行并查看冲突' }, async ({ page }) => {
+  await loginAdmin(page)
+  const id = '00000000-0000-0000-0000-000000000001'
+  const previewId = '00000000-0000-0000-0000-000000000002'
+  const startedAt = '2026-11-10T13:42:00Z'
+  const sourceId = 'C+A/07'
+  const writes: string[] = []
+  const reads: URLSearchParams[] = []
+  let polls = 0
+  await page.route(/\/api\/admin\/directory-sync(?:[/?]|$)/, (route) => {
+    const request = route.request()
+    const { pathname, searchParams } = new URL(request.url())
+    if (request.method() === 'POST') {
+      expect(request.headers()['x-csrf-token']).toBe('sync-fixture')
+      const body = request.postDataJSON()
+      const { mode } = body
+      expect(body).toEqual({ mode })
+      writes.push(mode)
+      return mode === 'preview' ? route.fulfill({ status: 202, json: { id: previewId } })
+        : route.fulfill({ status: 409, json: { message: '已有任务占用同步队列' } })
+    }
+    if (pathname.endsWith('/entries')) {
+      reads.push(searchParams)
+      const item = {
+        runId: searchParams.get('runId') ?? id, rules: 'directory-v1', mode: searchParams.get('runId') === previewId ? 'preview' : 'apply',
+        startedAt, kind: 'customer', sourceId, sourceCode: 'C-07',
+        name: '核对样例', targetId: 'b', action: 'updated', reason: '名称有差异', sourceModifiedAt: null,
+        changes: [{ field: '名称', before: '原名称', after: '新名称' }],
+      }
+      return route.fulfill({ json: { items: [item], total: 1, pageSize: 10 } })
+    }
+    const preview = writes.includes('preview')
+    const running = preview && ++polls === 1
+    const run = {
+      id: preview ? previewId : id, rules: 'directory-v1', mode: preview ? 'preview' : 'apply', trigger: 'manual', startedAt,
+      finishedAt: running ? null : '2026-11-10T13:42:10Z', status: running ? 'running' : 'succeeded', message: '',
+      counts: [{ kind: 'customer', read: 1, created: 0, updated: 1, merged: 0, skipped: 0, unchanged: 0, conflict: 0, issues: 1, missing: 0 }],
+    }
+    return route.fulfill({ json: {
+      configured: true, organizationEnabled: false, projectsEnabled: false, projectOwners: [],
+      intervalHours: 6, requestToken: 'sync-fixture', items: [run], total: 1, pageSize: 10,
+    } })
+  })
+
+  await page.goto('/admin/directory-sync')
+  await expect(page.getByRole('tab', { name: '往来同步' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByText('定时同步 · 每 6 小时')).toBeVisible()
+  await expect(page.getByRole('radiogroup', { name: '提交范围' })).toHaveCount(0)
+  await expect(page.getByText(/项目同步未启用.*负责人名单与人数/)).toBeVisible()
+  await page.getByRole('combobox', { name: '处理结果' }).click()
+  await page.getByRole('option', { name: '待核对', exact: true }).click()
+  await page.getByRole('button', { name: '核对样例' }).click()
+  expect(reads.at(-1)?.get('runId')).toBe(id)
+  expect(reads.at(-1)?.get('action')).toBe('issues')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('row', { name: '名称 原名称 新名称' })).toBeVisible()
+  await dialog.getByRole('button', { name: '追溯此条来源记录' }).click()
+  await expect.poll(() => reads.at(-1)?.get('search')).toBe(sourceId)
+  expect(reads.at(-1)?.get('kind')).toBe('customer')
+  expect(reads.at(-1)?.has('runId')).toBe(false)
+  expect(reads.at(-1)?.has('action')).toBe(false)
+
+  await page.getByRole('button', { name: '试算', exact: true }).click()
+  await expect(page.getByText('运行中', { exact: true })).toBeVisible()
+  const apply = page.getByRole('main').getByRole('button', { name: '执行同步', exact: true })
+  await expect(apply).toBeDisabled()
+  await expect(apply).toBeEnabled({ timeout: 7000 })
+  expect(reads.at(-1)?.get('runId')).toBe(previewId)
+  await apply.click()
+  await dialog.getByRole('button', { name: '取消' }).click()
+  expect(writes).toEqual(['preview'])
+  await apply.click()
+  await dialog.getByRole('button', { name: '执行同步' }).click()
+  await expect(page.getByRole('alert')).toContainText('已有任务占用同步队列')
+  expect(writes).toEqual(['preview', 'apply'])
+})
+
+test('directory-sync-organization', { tag: '@组织试算和执行按提交范围请求，历史与跨批明细按实际批次区分' }, async ({ page }) => {
+  await loginAdmin(page)
+  const count = { read: 1, created: 1, updated: 0, merged: 0, skipped: 0, unchanged: 0, conflict: 0, missing: 0, issues: 0 }
+  const directory = {
+    id: 'partners', rules: 'directory-v1', mode: 'apply', trigger: 'manual', status: 'succeeded', message: '',
+    startedAt: '2026-11-10T13:42:00Z', finishedAt: '2026-11-10T13:42:10Z', counts: [{ ...count, kind: 'customer' }],
+  }
+  const organization = { ...directory, rules: 'organization-v1', counts: ['department', 'employee'].map((kind) => ({ ...count, kind })) }
+  const runs = [directory]
+  const writes: unknown[] = []
+  let query = new URLSearchParams()
+  await page.route(/\/api\/admin\/directory-sync(?:[/?]|$)/, (route) => {
+    const request = route.request()
+    const { pathname, searchParams } = new URL(request.url())
+    if (request.method() === 'POST') {
+      const body = request.postDataJSON()
+      writes.push(body)
+      const id = `run-${writes.length}`
+      runs.unshift({ ...(body.scope === 'organization' ? organization : directory), id, mode: body.mode })
+      return route.fulfill({ status: 202, json: { id } })
+    }
+    if (pathname.endsWith('/entries')) {
+      query = searchParams
+      const items = runs.filter(({ id }) => !query.has('runId') || query.get('runId') === id)
+        .flatMap(({ id, rules, mode, startedAt, counts }) => counts.map(({ kind }) => ({
+          runId: id, rules, mode, startedAt, kind, sourceId: `${kind}+1`, sourceCode: null, name: `示例-${kind}`,
+          action: 'created', reason: '', targetId: null, sourceModifiedAt: null,
+          changes: kind === 'employee' ? [{ field: '所属部门', before: null, after: '示例部门' }] : [],
+        }))).filter(({ kind }) => !query.has('kind') || query.get('kind') === kind)
+      return route.fulfill({ json: { items, total: items.length, pageSize: 10 } })
+    }
+    return route.fulfill({ json: {
+      configured: true, organizationEnabled: true, projectsEnabled: false, projectOwners: [],
+      intervalHours: 0, requestToken: 'sync-fixture', items: runs, total: runs.length, pageSize: 10,
+    } })
+  })
+
+  await page.goto('/admin/directory-sync')
+  const scope = page.getByRole('radiogroup', { name: '提交范围' })
+  const views = page.getByRole('radiogroup', { name: '往来同步' })
+  await expect(scope.getByRole('radio', { name: '往来档案' })).toBeChecked()
+  await expect(page.getByRole('button', { name: '执行档案同步' })).toBeEnabled()
+  await page.getByRole('button', { name: '试算档案' }).click()
+  await expect(page.getByText('往来档案 · 试算')).toBeVisible()
+  expect(writes).toEqual([{ mode: 'preview' }])
+  await scope.getByText('组织架构').click()
+  await expect(page.getByText('往来档案 · 试算')).toBeVisible()
+  await page.getByRole('button', { name: '试算组织' }).click()
+  await expect(page.getByText('组织架构 · 试算')).toBeVisible()
+  expect(writes[1]).toEqual({ mode: 'preview', scope: 'organization' })
+  const stats = page.getByRole('table', { name: '批次统计' })
+  await expect(stats.getByRole('cell', { name: '部门' })).toBeVisible()
+  await expect(stats.getByRole('cell', { name: '员工' })).toBeVisible()
+  await views.getByText('历史批次').click()
+  const history = page.getByRole('table', { name: '历史批次' })
+  await expect(history.getByRole('row').filter({ hasText: 'run-1' })).toContainText('往来档案')
+  await expect(history.getByRole('row').filter({ hasText: 'run-2' })).toContainText('组织架构')
+  await views.getByText('跨批查询').click()
+  const entries = page.getByRole('table', { name: '同步明细' })
+  await expect(entries.getByRole('row').filter({ hasText: '示例-department' })).toContainText('组织架构')
+  await expect(entries.getByRole('row').filter({ hasText: '示例-customer' }).first()).toContainText('往来档案')
+  await page.getByRole('combobox', { name: '类型' }).click()
+  await page.getByRole('option', { name: '员工', exact: true }).click()
+  await expect.poll(() => query.get('kind')).toBe('employee')
+  await entries.getByRole('button', { name: '示例-employee' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('组织架构', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('row', { name: '所属部门 — 示例部门' })).toBeVisible()
+  await dialog.getByRole('button', { name: '追溯此条来源记录' }).click()
+  await expect.poll(() => query.get('search')).toBe('employee+1')
+  expect(query.get('kind')).toBe('employee')
+  expect(query.has('runId')).toBe(false)
+  await page.getByRole('button', { name: '执行组织同步' }).click()
+  await expect(dialog).toContainText(/仅核对已配置的组织子树.*只新增未启用的普通账号.*不复制密码或权限.*调岗需人工核对/)
+  expect(writes).toHaveLength(2)
+  await dialog.getByRole('button', { name: '执行组织同步' }).click()
+  await expect(page.getByText('组织架构 · 执行同步')).toBeVisible()
+  expect(writes[2]).toEqual({ mode: 'apply', scope: 'organization' })
+})
+
+test('directory-sync-projects', { tag: '@项目同步只允许已核实的负责人，核对来源变动、跳过原因和客户渠道补关联' }, async ({ page }) => {
+  await page.setViewportSize({ width: desktopMinWidth, height: 720 })
+  await loginAdmin(page)
+  const owners = Array.from({ length: 14 }, (_, i) => ({ id: `owner-${i}`, name: `示例负责人${i + 1}` }))
+  let projectsEnabled = false
+  let projectOwners = owners
+  const writes: unknown[] = []
+  const startedAt = '2026-11-10T13:42:00Z'
+  const count = { read: 1, created: 0, updated: 0, merged: 0, skipped: 0, unchanged: 0, conflict: 0, missing: 0, issues: 0 }
+  let mode = 'preview'
+  let query = new URLSearchParams()
+  await page.route(/\/api\/admin\/directory-sync(?:[/?]|$)/, (route) => {
+    const request = route.request()
+    const { pathname, searchParams } = new URL(request.url())
+    if (request.method() === 'POST') {
+      const body = request.postDataJSON()
+      writes.push(body)
+      mode = body.mode
+      return route.fulfill({ status: 202, json: { id: `projects-${mode}` } })
+    }
+    const batch = { rules: 'projects-v2', mode, startedAt }
+    const id = `projects-${mode}`
+    if (pathname.endsWith('/entries')) {
+      query = searchParams
+      const entry = { ...batch, runId: id, targetId: null, sourceModifiedAt: null, sourceCode: null }
+      const items = [
+        { ...entry, kind: 'project', sourceId: 'P+1', name: '项目样例', action: 'updated', reason: '',
+          changes: [{ field: 'Name', before: '原名称', after: '新名称' }, { field: '来源阶段', before: '立项', after: '投标' }] },
+        { ...entry, kind: 'project', sourceId: 'P+2', name: '跳过样例', action: 'skipped', reason: '客户来源不明确', changes: [] },
+        { ...entry, kind: 'projectChannel', sourceId: 'C+1', name: '关联样例', action: 'created', reason: '', changes: [] },
+      ].filter(({ kind }) => !query.has('kind') || query.get('kind') === kind)
+      return route.fulfill({ json: { items, total: items.length, pageSize: 10 } })
+    }
+    const items = writes.length ? [{
+      ...batch, id, trigger: 'manual', status: 'warning', finishedAt: '2026-11-10T13:42:10Z', message: '',
+      counts: [{ ...count, kind: 'project', read: 2, updated: 1, skipped: 1, issues: 1 }, { ...count, kind: 'projectChannel', created: 1 }],
+    }] : []
+    return route.fulfill({ json: {
+      configured: true, organizationEnabled: true, projectsEnabled, projectOwnerCount: owners.length, projectOwners,
+      intervalHours: 6, requestToken: 'sync-fixture', items, total: items.length, pageSize: 10,
+    } })
+  })
+
+  await page.goto('/admin/directory-sync')
+  const scope = page.getByRole('radiogroup', { name: '提交范围' })
+  const refresh = page.getByRole('button', { name: '刷新', exact: true })
+  await expect(page.getByText(/项目同步未启用/)).toBeVisible()
+  await expect(scope.getByRole('radio', { name: '项目' })).toHaveCount(0)
+  projectsEnabled = true
+  await refresh.click()
+  await scope.getByText('项目', { exact: true }).click()
+  await expect(page.getByText(/仅限14位指定负责人/)).toBeVisible()
+  const apply = page.getByRole('main').getByRole('button', { name: '执行项目同步' })
+  expect(Math.abs((await apply.boundingBox())!.y - (await refresh.boundingBox())!.y)).toBeLessThan(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.getByRole('button', { name: '试算项目' }).click()
+  await expect(page.getByText('项目 · 试算')).toBeVisible()
+  expect(writes).toEqual([{ mode: 'preview', scope: 'projects' }])
+  const stats = page.getByRole('table', { name: '批次统计' })
+  await expect(stats.getByRole('cell', { name: '项目', exact: true })).toBeVisible()
+  await expect(stats.getByRole('cell', { name: '客户渠道补关联' })).toBeVisible()
+  const entries = page.getByRole('table', { name: '同步明细' })
+  await expect(entries.getByRole('row').filter({ hasText: '关联样例' })).toContainText('客户渠道补关联')
+  const dialog = page.getByRole('dialog')
+  await page.getByRole('button', { name: '跳过样例' }).click()
+  await expect(dialog).toContainText('原因 · 客户来源不明确')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '项目样例' }).click()
+  const changes = dialog.getByRole('table', { name: '来源字段变动' })
+  await expect(changes.getByRole('row', { name: '名称 原名称 新名称' })).toBeVisible()
+  await expect(changes.getByRole('row', { name: '来源阶段 立项 投标' })).toBeVisible()
+  await dialog.getByRole('button', { name: '追溯此条来源记录' }).click()
+  await expect.poll(() => query.get('search')).toBe('P+1')
+  expect(query.get('kind')).toBe('project')
+  expect(query.has('runId')).toBe(false)
+  await apply.click()
+  await expect(dialog).toContainText('仅限14位指定负责人')
+  for (const { name } of owners) await expect(dialog).toContainText(name)
+  await expect(dialog).toContainText(/现有项目管理.*保留原阶段.*按确切来源补齐客户与渠道的关联.*不生成本地审批或业绩/)
+  await expect(dialog.getByRole('combobox')).toHaveCount(0)
+  expect(writes).toHaveLength(1)
+  await dialog.getByRole('button', { name: '执行项目同步' }).click()
+  await expect(page.getByText('项目 · 执行同步')).toBeVisible()
+  expect(writes[1]).toEqual({ mode: 'apply', scope: 'projects' })
+
+  projectOwners = [...owners.slice(0, -1), owners[0]]
+  await refresh.click()
+  await expect(page.getByText(/项目同步未启用/)).toBeVisible()
+  await expect(scope.getByRole('radio', { name: '项目' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '执行档案同步' })).toBeEnabled()
+  await expect(page.getByText('项目 · 执行同步')).toBeVisible()
+  expect(writes).toHaveLength(2)
 })
 
 test('system-logs', { tag: '@管理员可以打开系统日志页面且无脚本错误' }, async ({ page }) => {

@@ -10,7 +10,7 @@
   "deleteContactConfirm": "确定删除联系人「{{name}}」吗？此操作不影响渠道和其他联系人。",
   "fullName": "渠道全称",
   "channelType": "渠道类型",
-  "types": { "Core": "核心", "HighValue": "高价值", "Standard": "普通" },
+  "types": { "Core": "核心", "HighValue": "高价值", "Standard": "普通", "Unspecified": "未分类", "NoValue": "无价值", "Other": "其他" },
   "scale": "渠道规模",
   "mainVendors": "主要合作厂商",
   "cooperationNeeds": "合作诉求",

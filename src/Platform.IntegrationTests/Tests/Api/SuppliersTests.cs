@@ -101,8 +101,10 @@ public sealed class SuppliersTests(WebApplicationTestFactory factory)
         using var client = await Admin();
         var prefix = $"Acme{Guid.NewGuid():N}";
         var name = prefix + "集团";
-        var first = await Create(client, new($" {name} ", " 光纤\n跳线 ", " 地址 ", " 备注 "));
-        Assert.Equal(new SupplierModel(first.Id, name, "光纤\n跳线", "地址", "备注"), first);
+        var first = await Create(client, new($" {name} ", " 光纤\n跳线 ", " 地址 ", " 备注 ",
+            " 010-12345678 ", " Info@example.org ", " https://example.org "));
+        Assert.Equal(new SupplierModel(first.Id, name, "光纤\n跳线", "地址", "备注",
+            "010-12345678", "Info@example.org", "https://example.org"), first);
         var second = await Create(client, new($"乙{Guid.NewGuid():N}", $"产品{prefix}%_\\光模块"));
         await Create(client, new($"丙{Guid.NewGuid():N}", Address: prefix, Notes: prefix));
         var duplicate = new SupplierInput($"  {name} ");
@@ -112,9 +114,10 @@ public sealed class SuppliersTests(WebApplicationTestFactory factory)
         Assert.Equal(409, (await conflict.Content.ReadFromJsonAsync<RequestResponse>(Token))!.Status);
         Assert.Equal(HttpStatusCode.Conflict, rename.StatusCode);
         var url = $"{Url}/{first.Id}";
-        using var edit = await client.PutAsJsonAsync(url, new { fullName = $" {name}新 ", supplyScope = " \t", address = "" }, Token);
+        using var edit = await client.PutAsJsonAsync(url, new { fullName = $" {name}新 ", supplyScope = " \t", address = "",
+            phone = " ", email = " contact@example.org " }, Token);
         Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
-        var updated = new SupplierModel(first.Id, name + "新", null, null, null);
+        var updated = new SupplierModel(first.Id, name + "新", null, null, null, null, "contact@example.org", null);
         Assert.Equal(updated, await edit.Content.ReadFromJsonAsync<SupplierModel>(Token));
         var query = $"?search={prefix.ToLowerInvariant()}";
         var page = await List(client, query + "&pageSize=1");
@@ -140,10 +143,12 @@ public sealed class SuppliersTests(WebApplicationTestFactory factory)
         using var client = await Admin();
         var prefix = Guid.NewGuid().ToString("N");
         var text = new string('字', 2000);
-        var input = new SupplierInput(prefix.PadRight(200, '名'), text[..1000], text[..500], text);
+        var input = new SupplierInput(prefix.PadRight(200, '名'), text[..1000], text[..500], text,
+            new string('1', 100), "info@" + new string('a', 245) + ".org", "https://example.org/" + text[..480]);
         var supplier = await Create(client, input);
         object[] invalid = [new { supplyScope = "设备" }, input with { FullName = " \t" },
             input with { FullName = input.FullName + "字" }, input with { SupplyScope = text[..1001] },
+            input with { Phone = text[..101] }, input with { Email = text[..255] }, input with { Website = text[..501] },
             input with { Address = text[..501] }, input with { Notes = text + "字" }, input with { Notes = "空\0字符" }];
         foreach (var body in invalid)
         {
@@ -191,14 +196,15 @@ public sealed class SuppliersTests(WebApplicationTestFactory factory)
         Assert.Equal(HttpStatusCode.NotFound, deleteOther.StatusCode);
         var item = $"{url}/{contact.Id}";
         using var invalid = await client.PutAsJsonAsync(item, input with { emails = new[] { "a@b.c", " A@B.C " } }, Token);
-        using var noPhone = await client.PostAsJsonAsync(url, input with { phones = Array.Empty<string>() }, Token);
+        using var blankPhone = await client.PostAsJsonAsync(url, input with { phones = [" "] }, Token);
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, noPhone.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, blankPhone.StatusCode);
         Assert.Equivalent(contact, Assert.Single((await client.GetFromJsonAsync<SupplierContactsModel>(url, Token))!.Items), strict: true);
-        using var edit = await client.PutAsJsonAsync(item, new CustomerContactInput("李工", ["027-88888888"]), Token);
+        using var edit = await client.PutAsJsonAsync(item, new CustomerContactInput("李工", []), Token);
         Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
         var updated = (await edit.Content.ReadFromJsonAsync<SupplierContactModel>(Token))!;
         Assert.Equal("李工", updated.Name);
+        Assert.Empty(updated.Phones);
         Assert.Empty(updated.Emails);
         Assert.Null(updated.Gender);
         Assert.Null(updated.IsEmployed);
@@ -265,7 +271,8 @@ public sealed class SuppliersTests(WebApplicationTestFactory factory)
         }
         await Reject(new Supplier { FullName = " \t" }, "CK_Suppliers_FullName");
         await Reject(new Supplier { FullName = supplier.FullName }, "IX_Suppliers_FullName");
-        await Reject(new SupplierContact { SupplierId = supplier.Id, Name = "无电话" }, "CK_SupplierContacts_Phones");
+        await Reject(new SupplierContact { SupplierId = supplier.Id, Name = "电话过多",
+            Phones = Enumerable.Range(0, 11).Select(i => $"138001380{i:00}").ToArray() }, "CK_SupplierContacts_Phones");
         await Reject(new SupplierContact { SupplierId = Guid.NewGuid(), Name = "无归属", Phones = ["020-88888888"] },
             "FK_SupplierContacts_Suppliers_SupplierId");
     }

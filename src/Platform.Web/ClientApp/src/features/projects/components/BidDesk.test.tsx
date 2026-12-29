@@ -28,7 +28,7 @@ const project: ProjectDetail = {
   contacts: [{ id: 'ct1', name: '张经理' }], channels: null, ownerId: 'sales', ownerName: '销售甲', projectStatus: 'committed', isImportant: false, isLowRisk: false,
   projectType: 'initialContact', opportunityAmount: 50000, expectedSigningDate: '2026-12-31', stage: 4, stagePath: [1, 2, 3, 4, 5, 6],
   result: 'open', completedDate: null, createdAt: 1700000000000, updatedAt: 1700000000000, version: 1,
-  allowedProjectTypes: ['initialContact'], stageReady: false, canComplete: false,
+  allowedProjectTypes: ['initialContact', 'other'], stageReady: false, canComplete: false,
   content: { requirement: '', budget: '', stages: {}, quotes: [draft], followUps: [], events: [], completedBy: null },
 }
 function render(quote = draft, actor = meta, detail = project) {

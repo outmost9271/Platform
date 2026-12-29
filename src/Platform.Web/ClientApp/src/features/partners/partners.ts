@@ -3,7 +3,7 @@ import type { ContactRecord } from '@Features/customers/public/contracts'
 import type { PagedResponse } from '@Shared/api/moduleApi'
 
 export type Directory = 'channels' | 'suppliers'
-export const channelTypes = ['Core', 'HighValue', 'Standard'] as const
+export const channelTypes = ['Core', 'HighValue', 'Standard', 'Unspecified', 'NoValue', 'Other'] as const
 export const cooperationFields = ['cooperationNeeds', 'cooperationOpportunities', 'cooperationRecognition'] as const
 export type ChannelType = (typeof channelTypes)[number]
 export interface Channel {
@@ -20,6 +20,9 @@ export interface Supplier {
   id: string
   fullName: string
   supplyScope: string | null
+  phone: string | null
+  email: string | null
+  website: string | null
   address: string | null
   notes: string | null
 }
@@ -68,7 +71,15 @@ export function partnerDraft(kind: Directory, item?: Partner) {
   const fullName = item?.fullName ?? ''
   if (kind === 'suppliers') {
     const supplier = item && !('channelType' in item) ? item : undefined
-    return { fullName, supplyScope: supplier?.supplyScope ?? '', address: supplier?.address ?? '', notes: supplier?.notes ?? '' }
+    return {
+      fullName,
+      supplyScope: supplier?.supplyScope ?? '',
+      phone: supplier?.phone ?? '',
+      email: supplier?.email ?? '',
+      website: supplier?.website ?? '',
+      address: supplier?.address ?? '',
+      notes: supplier?.notes ?? '',
+    }
   }
   const channel = item && 'channelType' in item ? item : undefined
   return {

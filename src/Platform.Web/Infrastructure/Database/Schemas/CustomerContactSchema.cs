@@ -19,7 +19,7 @@ internal static class CustomerContactSchema
 
     private const string NameCheck = "length(btrim(\"Name\")) > 0";
     private const string PhonesCheck = """
-        cardinality("Phones") BETWEEN 1 AND 10 AND array_position("Phones", NULL) IS NULL
+        cardinality("Phones") BETWEEN 0 AND 10 AND array_position("Phones", NULL) IS NULL
         """;
     private const string GenderCheck = "\"Gender\" IN ('male', 'female')";
     private const string EmailsCheck = """

@@ -102,6 +102,12 @@ function CustomerProfile({ customer, counts, channels, requestToken, validating,
   const { t } = useTranslation()
   const editor = useCustomerForm()
   const session = usePermission()
+  const company = [
+    [t('customers.credit_code'), customer.creditCode],
+    [t('customers.industry'), customer.industry],
+    [t('customers.address'), customer.address],
+    [t('customers.notes'), customer.notes],
+  ].filter(([, value]) => value)
   return (
     <>
       <section aria-label={t('customerModules.base')} className={styles.profile} aria-busy={validating}>
@@ -120,6 +126,16 @@ function CustomerProfile({ customer, counts, channels, requestToken, validating,
             <CustomerDeleteAction name={customer.fullName} disabled={!requestToken || deleting || editor.opened} onDelete={onDelete} />
           </Group>
         </div>
+        {company.length > 0 && (
+          <Group align="start" gap="md" fz="sm">
+            {company.map(([label, value]) => (
+              <div key={label} className={styles.extension}>
+                <span>{label}</span>
+                <span className={styles.notes}>{value}</span>
+              </div>
+            ))}
+          </Group>
+        )}
         <div className={styles.extensions} role="group" aria-label={t('customerModules.extensions')}>
           <section className={styles.extension} aria-label={t('customers.short_name')}>
             <span>{t('customers.short_name')}</span>

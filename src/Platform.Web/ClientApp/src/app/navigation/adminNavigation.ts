@@ -6,6 +6,7 @@ import {
   mdiFileDocumentOutline,
   mdiShieldKeyOutline,
   mdiSitemapOutline,
+  mdiSync,
 } from '@mdi/js'
 
 interface AdminNavPage {
@@ -36,6 +37,7 @@ export const adminGroups: [AdminNavGroup, ...AdminNavGroup[]] = [
     pages: [
       { icon: mdiFileDocumentOutline, label: 'admin.tab.logs', link: '/admin/logs' },
       { icon: mdiSitemapOutline, label: 'admin.tab.settings', link: '/admin/settings' },
+      { icon: mdiSync, label: 'directorySync.title', link: '/admin/directory-sync' },
     ],
   },
 ]

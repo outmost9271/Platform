@@ -35,6 +35,10 @@ fi
 source_dir="$repo_dir/src/Platform.Web"
 recorder="$repo_dir/scripts/deployment/record.ts"
 compose=(docker compose --env-file "$root/.env" -f "$root/compose.yml")
+if [[ -f $root/branch && ( -e $root/fxiaoke.json || -L $root/fxiaoke.json ) ]]; then
+  [[ -f $root/fxiaoke.json && ! -L $root/fxiaoke.json && $(stat -c %a "$root/fxiaoke.json") == 600 ]] || { echo '纷享配置必须为权限 0600 的普通文件。' >&2; exit 1; }
+  compose+=(-f "$repo_dir/scripts/test-deploy/directory-sync.yml")
+fi
 export CONFIGURATION=Debug
 export PLAYWRIGHT_BROWSERS_PATH=/user/nodejs-usage/tool/cache/ms-playwright
 export PLATFORM_SMOKE_ENV_FILE=${PLATFORM_SMOKE_ENV_FILE:-$root/smoke.env}

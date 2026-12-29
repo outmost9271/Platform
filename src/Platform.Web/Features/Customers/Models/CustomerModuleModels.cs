@@ -15,10 +15,16 @@ public sealed record CustomerChannelsInput([Required] Guid[] ChannelIds);
 
 public sealed record CustomerBaseInput(
     [Required, StringLength(Customer.MaxNameLength)] string FullName,
-    [Required, StringLength(32)] string RegistrationStatus) : IValidatableObject
+    [Required, StringLength(32)] string RegistrationStatus,
+    [StringLength(Customer.MaxCreditCodeLength)] string? CreditCode = null,
+    [StringLength(Customer.MaxIndustryLength)] string? Industry = null,
+    [StringLength(Customer.MaxAddressLength)] string? Address = null,
+    [StringLength(Customer.MaxNotesLength)] string? Notes = null) : IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        if (new[] { CreditCode, Industry, Address, Notes }.Any(value => value?.Contains('\0') == true))
+            yield return new ValidationResult("Customer fields must not contain null characters.");
         if (!Customer.RegistrationStatuses.Contains(RegistrationStatus))
             yield return new ValidationResult("Select a valid registration status.", [nameof(RegistrationStatus)]);
     }
@@ -26,7 +32,7 @@ public sealed record CustomerBaseInput(
 
 public sealed record CustomerContactInput(
     [Required, StringLength(100)] string Name,
-    [Required, MinLength(1), MaxLength(10)] string[] Phones,
+    [Required, MaxLength(10)] string[] Phones,
     [StringLength(100)] string? Salutation = null,
     [StringLength(100)] string? Position = null,
     [StringLength(1000)] string? Notes = null) : IValidatableObject
@@ -51,7 +57,7 @@ public sealed record CustomerContactInput(
         if (Phones is null) yield break;
         if (Phones.Any(phone => string.IsNullOrWhiteSpace(phone) || !phone.Any(char.IsDigit) ||
             !Regex.IsMatch(phone.Trim(), @"^\+?[0-9()][0-9 ()xX#.\-]{2,39}$")))
-            yield return new ValidationResult("Enter at least one valid phone number; each entry must be valid.", [nameof(Phones)]);
+            yield return new ValidationResult("Enter a valid phone number for each entry.", [nameof(Phones)]);
         if (Phones.Select(phone => phone?.Trim()).Distinct().Count() != Phones.Length)
             yield return new ValidationResult("Phone numbers must not be duplicated.", [nameof(Phones)]);
 

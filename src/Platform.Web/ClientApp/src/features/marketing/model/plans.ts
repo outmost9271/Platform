@@ -32,7 +32,7 @@ export type PlanEntry = PlanBase & { completedAmount: number | null }
 export type PlanListResponse = { requestToken: string; items: PlanEntry[] }
 export type Plan = PlanBase & {
   lateEntry?: boolean
-  opportunities: { id: string; name: string; amount: number; date: string }[]
+  opportunities: { id: string; name: string; amount: number | null; date: string }[]
   opportunityItems: OpportunityItem[]
   projects: (ProjectItem & { followUpDate: string | null; actualStage: number | null; completed: boolean })[]
   breakthroughs: (BreakthroughItem & { followUpDate: string | null })[]
@@ -84,20 +84,25 @@ export function validPlanAmount(raw: string) {
 // Whole yuan only. Validate the original text so 1.0 and 1e2 cannot become valid integers.
 export const validGrossProfitGoal = (raw: string) => /^[1-9]\d{0,9}$/.test(raw)
 
+// Sum and replace rows in integer cents so an exact total at the limit is still valid.
+const cents = (amount: number) => Math.round(amount * 100)
+const sumOpportunityCents = (items: readonly { amount: number | null }[]) =>
+  items.reduce((total, { amount }) => amount == null ? total : total + cents(amount), 0)
+export const sumOpportunityAmounts = (items: readonly { amount: number | null }[]) => sumOpportunityCents(items) / 100
+
 export function opportunityAmountError(raw: string, items: OpportunityItem[], index: number) {
   if (!raw.trim()) return 'required'
-  if (!/^\d+$/.test(raw)) return 'integer'
-  const others = sumOpportunityAmounts(items) - (items[index]?.amount ?? 0)
-  if (!validPlanAmount(raw) || others + wanToYuan(raw) > maxPlanAmount) return 'total'
+  if (!validPlanAmount(raw)) return 'invalid'
+  const others = sumOpportunityCents(items) - cents(items[index]?.amount ?? 0)
+  if (others + cents(wanToYuan(raw)) > cents(maxPlanAmount)) return 'total'
 }
 
 export function validWeeklyGoal(items: OpportunityItem[]) {
-  return items.every(({ amount }) => Number.isSafeInteger(amount) && amount >= 0 && amount % 10_000 === 0)
-    && sumOpportunityAmounts(items) <= maxPlanAmount
+  return items.every(({ amount }) => amount >= 0 && amount <= maxPlanAmount && cents(amount) / 100 === amount)
+    && sumOpportunityCents(items) <= cents(maxPlanAmount)
 }
 
 // Ratios are display-only. Round once, in integer cents.
-const cents = (amount: number) => BigInt(Math.round(amount * 100))
 const rounded = (numerator: bigint, denominator: bigint) => (numerator + denominator / 2n) / denominator
 const hundredPercent = 1_000_000n // four decimal places in percentage points
 
@@ -109,7 +114,7 @@ export function percentageOf(draftWan: string, parentAmount: number | null) {
 // Actuals can exceed the maximum value allowed for an individual plan target.
 export function shareOfGoal(amount: number, parentAmount: number | null) {
   if (!parentAmount) return ''
-  const value = rounded(cents(amount) * hundredPercent, cents(parentAmount))
+  const value = rounded(BigInt(cents(amount)) * hundredPercent, BigInt(cents(parentAmount)))
   const fraction = String(value % 10000n).padStart(4, '0').replace(/0+$/, '')
   return `${value / 10000n}${fraction ? `.${fraction}` : ''}`
 }
@@ -204,9 +209,6 @@ export function planCommand(period: Period, draft: Draft, version: number) {
       ({ customerId, contactIds: contacts.map(({ id }) => id), description: description.trim() })),
   }
 }
-
-export const sumOpportunityAmounts = (items: readonly { amount: number }[]) =>
-  items.reduce((total, item) => total + item.amount, 0)
 
 export function entryFromPlan(plan: Plan): PlanEntry {
   const { id, kind, start, end, version, reviewedAt, opportunityCount, opportunityAmount, performanceGoal } = plan

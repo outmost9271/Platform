@@ -118,10 +118,14 @@ public sealed partial class CustomerModulesTests
         var otherContact = Contact(other, start, true);
         db.CustomerContacts.AddRange(firstContact, lastContact, Contact(customer, start.AddMicroseconds(-1), true),
             Contact(customer, until, false), otherContact);
-        db.CustomerContacts.AddRange(Enumerable.Range(1, 30).Select(i => Contact(customer, start.AddMinutes(i), null)));
+        var emailOnly = Contact(customer, start.AddMinutes(1), null);
+        emailOnly.Phones = [];
+        emailOnly.Emails = ["contact@example.org"];
+        db.CustomerContacts.Add(emailOnly);
+        db.CustomerContacts.AddRange(Enumerable.Range(2, 29).Select(i => Contact(customer, start.AddMinutes(i), null)));
 
         var today = BeijingToday;
-        SalesProject Project(CustomerContact contact, DateTimeOffset at, int stage, long amount, string result = "open") => new()
+        SalesProject Project(CustomerContact contact, DateTimeOffset at, int stage, decimal amount, string result = "open") => new()
         {
             CustomerId = contact.CustomerId, ContactIds = [contact.Id], ContactNames = [contact.Name],
             Name = "商机", OwnerId = owner.Id, CreatedAt = at, Stage = stage, OpportunityAmount = amount,
@@ -129,8 +133,8 @@ public sealed partial class CustomerModulesTests
             Result = result, CompletedDate = stage == 7 ? today : null
         };
         var closing = Project(firstContact, start, 6, 1);
-        var won = Project(firstContact, start, 7, 12, "won");
-        db.SalesProjects.AddRange(Project(firstContact, start, 2, 9_999_999_999), Project(lastContact, last, 2, 1),
+        var won = Project(firstContact, start, 7, 12.34m, "won");
+        db.SalesProjects.AddRange(Project(firstContact, start, 2, 9_999_999_999.99m), Project(lastContact, last, 2, 0.02m),
             Project(firstContact, start, 3, 4), closing, won, Project(firstContact, start, 7, 1, "lost"),
             Project(lastContact, last, 7, 2, "invalid"), Project(firstContact, start.AddMicroseconds(-1), 2, 42),
             Project(firstContact, until, 2, 42), Project(otherContact, start, 2, 42));
@@ -158,8 +162,8 @@ public sealed partial class CustomerModulesTests
         var projects = overview.Projects;
         Assert.NotNull(projects);
         Assert.Equal(23, projects.Total);
-        Assert.Equal(10_000_000_036m, projects.Amount);
-        Assert.Equal([new CustomerProjectResult("open", 20, 10_000_000_021m), new("won", 1, 12m),
+        Assert.Equal(10_000_000_036.35m, projects.Amount);
+        Assert.Equal([new CustomerProjectResult("open", 20, 10_000_000_021.01m), new("won", 1, 12.34m),
             new("lost", 1, 1m), new("invalid", 1, 2m)], projects.Results);
         Assert.Equal([16, 2, 1, 0, 0, 1, 3], projects.Stages.Select(s => s.Count));
         Assert.Equal(new CustomerProjectStage(6, "项目完结", 1), projects.Stages[^2]);
@@ -173,7 +177,9 @@ public sealed partial class CustomerModulesTests
         Assert.Equal(closing.Id, Assert.Single(open.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
         var drill = $"{list}&{range}&result=won";
         var match = await Read<JsonElement>(client, drill + "&stage=7");
-        Assert.Equal(won.Id, Assert.Single(match.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
+        var item = Assert.Single(match.GetProperty("items").EnumerateArray());
+        Assert.Equal(won.Id, item.GetProperty("id").GetGuid());
+        Assert.Equal(12.34m, item.GetProperty("opportunityAmount").GetDecimal());
         Assert.Equal(projects.Stages.Select(s => s.Count), match.GetProperty("stageCounts").Deserialize<int[]>());
         Assert.Equal(0, (await Read<JsonElement>(client, drill + "&stage=6")).GetProperty("total").GetInt32());
     }

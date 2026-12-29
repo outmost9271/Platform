@@ -60,11 +60,13 @@ public sealed partial class CustomerModulesTests(WebApplicationTestFactory facto
             var url = $"/api/customers/{customer.Id}";
             using var alias = await client.PutAsJsonAsync(url + "/alias", new CustomerAliasInput("  新简称  "), token);
             Assert.Equal(HttpStatusCode.NoContent, alias.StatusCode);
-            using var basic = await client.PutAsJsonAsync(url + "/base", new CustomerBaseInput(customer.FullName, "revoked"), token);
+            using var basic = await client.PutAsJsonAsync(url + "/base", new CustomerBaseInput(customer.FullName, "unverified"), token);
             Assert.Equal(HttpStatusCode.OK, basic.StatusCode);
             var details = (await client.GetFromJsonAsync<CustomerDetailsModel>(url, token))!;
             Assert.Equal("新简称", details.Customer.ShortName);
-            Assert.Equal("revoked", details.Customer.RegistrationStatus);
+            Assert.Equal("unverified", details.Customer.RegistrationStatus);
+            var filtered = await client.GetFromJsonAsync<CustomerListModel>($"/api/customers?status=unverified&search={customer.FullName}", token);
+            Assert.Equal(customer.Id, Assert.Single(filtered!.Items).Id);
             using var cleared = await client.PutAsJsonAsync(url + "/alias", new CustomerAliasInput("   "), token);
             Assert.Equal(HttpStatusCode.NoContent, cleared.StatusCode);
             Assert.Null((await client.GetFromJsonAsync<CustomerDetailsModel>(url, token))!.Customer.ShortName);
@@ -146,16 +148,17 @@ public sealed partial class CustomerModulesTests(WebApplicationTestFactory facto
         using (client)
         {
             var url = $"/api/customers/{customer.Id}/contacts";
-            var basic = new { name = "原联系人", phones = new[] { "13800138000" } };
+            var basic = new { name = "原联系人", phones = Array.Empty<string>() };
             using var created = await client.PostAsJsonAsync(url, basic, token);
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
             var json = await created.Content.ReadFromJsonAsync<JsonElement>(token);
             Assert.Equal(JsonValueKind.Null, json.GetProperty("gender").ValueKind);
             Assert.Equal(JsonValueKind.Null, json.GetProperty("isEmployed").ValueKind);
+            Assert.Empty(json.GetProperty("phones").EnumerateArray());
             Assert.Empty(json.GetProperty("emails").EnumerateArray());
             Assert.Equal(JsonValueKind.Null, json.GetProperty("attitude").ValueKind);
             var editUrl = $"{url}/{json.GetProperty("id").GetGuid()}";
-            var input = new CustomerContactInput(basic.name, basic.phones)
+            var input = new CustomerContactInput(basic.name, ["13800138000"])
             {
                 Gender = "female", IsEmployed = false, Emails = ["User@example.org"], Attitude = "支持"
             };
@@ -171,6 +174,7 @@ public sealed partial class CustomerModulesTests(WebApplicationTestFactory facto
                 Assert.Equal(empty.Name, stored.Name);
                 Assert.Null(stored.Gender);
                 Assert.Null(stored.IsEmployed);
+                Assert.Empty(stored.Phones);
                 Assert.Empty(stored.Emails);
                 Assert.Null(stored.Attitude);
             }
@@ -269,7 +273,8 @@ public sealed partial class CustomerModulesTests(WebApplicationTestFactory facto
         }
         await CheckConstraint(new() { CustomerId = Guid.NewGuid(), Name = "无客户", Phones = ["13800138000"] }, "FK_CustomerContacts_Customers_CustomerId");
         await CheckConstraint(new() { CustomerId = customerId, Name = " ", Phones = ["13800138000"] }, "CK_CustomerContacts_Name");
-        await CheckConstraint(new() { CustomerId = customerId, Name = "无电话" }, "CK_CustomerContacts_Phones");
+        await CheckConstraint(new() { CustomerId = customerId, Name = "电话过多",
+            Phones = Enumerable.Range(0, 11).Select(i => $"138001380{i:00}").ToArray() }, "CK_CustomerContacts_Phones");
         await CheckConstraint(new() { CustomerId = customerId, Name = "性别", Phones = ["13800138000"], Gender = "other" }, "CK_CustomerContacts_Gender");
         await CheckConstraint(new() { CustomerId = customerId, Name = "邮箱", Phones = ["13800138000"],
             Emails = Enumerable.Range(1, 11).Select(i => $"u{i}@example.org").ToArray() }, "CK_CustomerContacts_Emails");
@@ -286,7 +291,8 @@ public sealed partial class CustomerModulesTests(WebApplicationTestFactory facto
             foreach (var input in new[] {
                 new CustomerContactInput("  ", ["13800138000"]),
                 new CustomerContactInput(new string('a', 101), ["13800138000"]),
-                new CustomerContactInput("姓名", []), new CustomerContactInput("姓名", [""]),
+                new CustomerContactInput("姓名", null!), new CustomerContactInput("姓名", [""]),
+                new CustomerContactInput("姓名", ["13800138000", null!]),
                 new CustomerContactInput("姓名", ["invalid"]),
                 new CustomerContactInput("姓名", ["13800138000", " 13800138000 "]),
                 new CustomerContactInput("姓名", Enumerable.Range(0, 11).Select(i => $"138001380{i:00}").ToArray()),
@@ -296,6 +302,8 @@ public sealed partial class CustomerModulesTests(WebApplicationTestFactory facto
                 using var invalid = await client.PostAsJsonAsync(url, input, token);
                 Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
             }
+            using var missingPhones = await client.PostAsJsonAsync(url, new { name = "姓名" }, token);
+            Assert.Equal(HttpStatusCode.BadRequest, missingPhones.StatusCode);
             client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
             using var noCsrf = await client.PostAsJsonAsync(url, new CustomerContactInput("姓名", ["13800138000"]), token);
             Assert.Equal(HttpStatusCode.BadRequest, noCsrf.StatusCode);

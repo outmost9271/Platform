@@ -29,7 +29,8 @@ public sealed class CustomerModulesController(AppDbContext context, IAntiforgery
         var result = await context.Customers.AsNoTracking().AsSingleQuery().Where(c => c.Id == customerId)
             .Select(c => new
             {
-                Customer = new CustomerModel(c.Id, c.FullName, c.Alias == null ? null : c.Alias.Name, c.RegistrationStatus),
+                Customer = new CustomerModel(c.Id, c.FullName, c.Alias == null ? null : c.Alias.Name, c.RegistrationStatus,
+                    c.CreditCode, c.Industry, c.Address, c.Notes),
                 Counts = new CustomerRecordCounts(
                     context.CustomerContacts.Count(contact => contact.CustomerId == c.Id),
                     canReadProjects ? context.SalesProjects.Count(project => project.CustomerId == c.Id) : null,
@@ -64,6 +65,7 @@ public sealed class CustomerModulesController(AppDbContext context, IAntiforgery
     {
         var customer = await context.Customers.Include(c => c.Alias).SingleOrDefaultAsync(c => c.Id == customerId, token);
         if (customer is null) return Missing();
+        customer.SetCompanyInfo(input.CreditCode, input.Industry, input.Address, input.Notes);
         customer.FullName = input.FullName.Trim();
         customer.RegistrationStatus = input.RegistrationStatus;
         try { await context.SaveChangesAsync(token); }

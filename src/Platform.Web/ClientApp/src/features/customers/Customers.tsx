@@ -63,7 +63,8 @@ function CustomerListPage() {
     if (filtered || page !== 1) return reset()
     void mutate((current) => {
       if (!current || current.items.some((row) => row.id === customer.id)) return current
-      const items = [{ ...customer, contactCount: 0 }, ...current.items].slice(0, customerPageSize)
+      const { id, fullName, shortName, registrationStatus } = customer
+      const items = [{ id, fullName, shortName, registrationStatus, contactCount: 0 }, ...current.items].slice(0, customerPageSize)
       return { ...current, items, total: current.total + 1 }
     })
   }

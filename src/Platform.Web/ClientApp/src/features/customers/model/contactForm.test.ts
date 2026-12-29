@@ -19,6 +19,28 @@ describe('联系人可选资料', () => {
       .toMatchObject({ isEmployed: false, emails: ['First+one@example.org', 'b@host.test'], attitude: '认可\n服务' })
   })
 
+  it('无电话时保留一个可填写的输入框，清空后提交空数组', () => {
+    const edited = contactValues({ ...draft, id: 'one', supplierId: 'supplier', phones: [] })
+    expect(edited.phones).toEqual([''])
+    for (const phones of [[], edited.phones, ['   ']]) {
+      const values = { ...draft, phones }
+      expect(contactErrors(values, i18n.t)).toEqual({})
+      expect(contactPayload(values).phones).toEqual([])
+    }
+  })
+
+  it('多条电话不跳过空行，校验格式、原行号和数量上限', () => {
+    const phones = [' 13900139000 ', ' ', 'abc', '13900139000']
+    expect(contactErrors({ ...draft, phones }, i18n.t)).toEqual({
+      'phones.1': customerModules.phone_error,
+      'phones.2': customerModules.phone_error,
+      'phones.3': '与电话 1 重复。',
+    })
+    const ten = Array.from({ length: 10 }, (_, i) => `1390013900${i}`)
+    expect(contactErrors({ ...draft, phones: ten }, i18n.t)).toEqual({})
+    expect(contactErrors({ ...draft, phones: [...ten, '13900139010'] }, i18n.t)).toEqual({ phones: '最多填写 10 个电话。' })
+  })
+
   it('两类联系人共用相同表单和电话规则，不把归属编号带入提交内容', () => {
     const channel = contactValues({ ...draft, id: 'one', channelId: 'channel', phones: [' 13800138000 ', '13800138000'] })
     const customer = contactValues({ ...draft, id: 'two', customerId: 'customer', phones: channel.phones })
@@ -42,7 +64,7 @@ describe('联系人可选资料', () => {
     const longest = `${'x'.repeat(242)}@example.org`
     expect(errors([longest])).toEqual({})
     expect(errors([`x${longest}`])['emails.0']).toBeTruthy()
-    expect(contactErrors({ ...draft, phones: [''], emails }, i18n.t)['phones.0']).toBeTruthy()
+    expect(contactErrors({ ...draft, phones: [], emails }, i18n.t)).toEqual({})
   })
 
   it.each(['plain', 'a@', '@example.org', 'a@b', 'a@@b.org', 'a b@c.org', 'a..b@c.org', 'a@-b.org', 'a@b..org', '张三 <a@b.org>'])(

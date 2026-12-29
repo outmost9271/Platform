@@ -16,14 +16,20 @@ public sealed class SalesProject
     [MaxLength(40)] public string Code { get; set; } = "XM" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
     [MaxLength(200)] public string Name { get; set; } = "";
     public Guid CustomerId { get; set; }
+    // Source identity and labels on the same aggregate used by the list, board, and workflow.
+    public string? SourceId { get; set; }
+    public string? SourceStage { get; set; }
+    public string? SourceStatus { get; set; }
+    public string? SourceType { get; set; }
+    public string? SourceIssue { get; set; }
     // Ordered snapshots survive renames, deletions and changes to the customer's channel links.
     public Guid[] ContactIds { get; set; } = [];
     public string[] ContactNames { get; set; } = [];
     public Guid[] ChannelIds { get; set; } = [];
     public string[] ChannelNames { get; set; } = [];
     public Guid OwnerId { get; set; }
-    // Let the whole-yuan check see the original value, without rounding to a fixed scale first.
-    public decimal OpportunityAmount { get; set; }
+    // Keep numeric unconstrained so the check rejects sub-fen precision before any rounding.
+    public decimal? OpportunityAmount { get; set; }
     public int Stage { get; set; } = 1;
     [MaxLength(16)] public string Result { get; set; } = "open";
     [MaxLength(16)] public string ProjectStatus { get; set; } = "";

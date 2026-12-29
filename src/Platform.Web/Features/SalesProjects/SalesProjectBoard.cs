@@ -38,18 +38,26 @@ internal static partial class SalesProjectBoard
         return (pending, approved is { Total: > 0, CostTotal: >= 0 } ? approved : null);
     }
 
-    private sealed record Row(Guid CustomerId, decimal Amount, int Stage, string Status, string Type, string Result,
+    private sealed record Row(Guid CustomerId, decimal? Amount, int Stage, string Status, string Type, string Result,
         DateOnly SigningDate, DateOnly? CompletedDate, DateTimeOffset CreatedAt, bool IsImportant, bool IsLowRisk,
         Guid OwnerId, string OwnerName, Facts Facts)
     {
         public (bool Pending, ProjectQuote? Approved) Quote { get; } = ReadQuotes(Facts.Candidates);
     }
 
+    private readonly record struct AmountCount(decimal Amount, int Count)
+    {
+        public static AmountCount operator +(AmountCount total, decimal? amount) =>
+            new(amount is { } value ? total.Amount + value : total.Amount, total.Count + 1);
+        public static AmountCount operator +(AmountCount a, AmountCount b) => new(a.Amount + b.Amount, a.Count + b.Count);
+    }
+
     private sealed class Metrics
     {
         private readonly HashSet<Guid> customers = [];
-        public int Count { get; private set; }
-        public decimal OpportunityAmount { get; private set; }
+        private AmountCount total, open, highRisk, overdue;
+        public int Count => total.Count;
+        public decimal OpportunityAmount => total.Amount;
         public int ApprovedCount { get; private set; }
         public decimal ApprovedAmount { get; private set; }
         public int ContractCount { get; private set; }
@@ -60,19 +68,19 @@ internal static partial class SalesProjectBoard
         public decimal CostAmount { get; private set; }
         public decimal GrossProfit => PairedAmount - CostAmount;
         public decimal? GrossMargin => Percent(GrossProfit, PairedAmount);
-        public int Open { get; private set; }
+        public int Open => open.Count;
         public int Won { get; private set; }
         public int Lost { get; private set; }
         public int Invalid { get; private set; }
         public decimal? WinRate => Percent(Won, Won + Lost);
-        public int HighRisk { get; private set; }
-        public int Overdue { get; private set; }
+        public int HighRisk => highRisk.Count;
+        public int Overdue => overdue.Count;
         public int Pending { get; private set; }
         public int Unfollowed { get; private set; }
         public int CustomerCount => customers.Count;
-        public decimal OpenAmount { get; private set; }
-        public decimal HighRiskAmount { get; private set; }
-        public decimal OverdueAmount { get; private set; }
+        public decimal OpenAmount => open.Amount;
+        public decimal HighRiskAmount => highRisk.Amount;
+        public decimal OverdueAmount => overdue.Amount;
         public int NegativeProfitCount { get; private set; }
         public int QuotedCount { get; private set; }
         public int QuotePairedCount => ApprovedCount;
@@ -86,16 +94,14 @@ internal static partial class SalesProjectBoard
 
         public void Add(Row row, DateOnly today)
         {
-            Count++;
+            total += row.Amount;
             customers.Add(row.CustomerId);
-            OpportunityAmount += row.Amount;
             switch (row.Result)
             {
                 case "open":
-                    Open++;
-                    OpenAmount += row.Amount;
-                    if (row.Status == "highRisk") { HighRisk++; HighRiskAmount += row.Amount; }
-                    if (row.SigningDate < today) { Overdue++; OverdueAmount += row.Amount; }
+                    open += row.Amount;
+                    if (row.Status == "highRisk") highRisk += row.Amount;
+                    if (row.SigningDate < today) overdue += row.Amount;
                     if (!row.Facts.Followed) Unfollowed++;
                     break;
                 case "won": Won++; break;

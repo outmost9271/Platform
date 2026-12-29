@@ -11,7 +11,7 @@ export function contactValues<T extends ContactRecord>(contact?: T): ContactInpu
     name: contact?.name ?? '',
     gender: contact?.gender ?? null,
     isEmployed: contact?.isEmployed ?? null,
-    phones: contact ? [...contact.phones] : [''],
+    phones: contact?.phones.length ? [...contact.phones] : [''],
     emails: contact?.emails.length ? [...contact.emails] : [''],
     position: contact?.position ?? '',
     salutation: contact?.salutation ?? '',
@@ -20,11 +20,17 @@ export function contactValues<T extends ContactRecord>(contact?: T): ContactInpu
   }
 }
 
+// Only the single empty input represents no phones. In a multi-row list every entry must be valid.
+function phoneNumbers(phones: string[]) {
+  const numbers = phones.map((phone) => phone.trim())
+  return numbers.length === 1 && !numbers[0] ? [] : numbers
+}
+
 export function contactPayload(values: ContactInput): ContactInput {
   return {
     ...values,
     name: values.name.trim(),
-    phones: values.phones.map((phone) => phone.trim()),
+    phones: phoneNumbers(values.phones),
     emails: values.emails.map((email) => email.trim()).filter(Boolean),
     salutation: values.salutation.trim(),
     position: values.position.trim(),
@@ -44,10 +50,8 @@ function validEmail(value: string) {
 export function contactErrors({ name, phones, emails }: ContactInput, t: TFunction): FormErrors {
   const errors: FormErrors = {}
   if (!name.trim() || name.length > 100) errors.name = t('customerModules.name_error')
-  if (!phones.length || phones.length > maxPhones) {
-    errors.phones = t('customerModules.phone_count_error', { max: maxPhones })
-  }
-  const numbers = phones.map((value) => value.trim())
+  const numbers = phoneNumbers(phones)
+  if (numbers.length > maxPhones) errors.phones = t('customerModules.phone_count_error', { max: maxPhones })
   numbers.forEach((phone, index) => {
     const first = numbers.indexOf(phone)
     if (phone && first !== index) {

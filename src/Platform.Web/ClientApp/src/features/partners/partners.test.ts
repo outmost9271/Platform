@@ -25,14 +25,17 @@ it('编辑回写匹配到的厂商，移出不再匹配的名称或类型，不�
 })
 
 it('供应商表单与查询不发送渠道字段，编辑后的匹配只取全称和供货范围', () => {
-  const supplier: Supplier = { id: 's', fullName: '供应商甲', supplyScope: 'UPS + 电源', address: null, notes: '机房' }
-  expect(partnerDraft('suppliers', supplier)).toEqual({ fullName: '供应商甲', supplyScope: 'UPS + 电源', address: '', notes: '机房' })
+  const company = { phone: '010-12345678', email: 'info@example.org', website: 'https://example.org' }
+  const supplier: Supplier = { id: 's', fullName: '供应商甲', supplyScope: 'UPS + 电源', address: null, notes: '机房', ...company }
+  expect(partnerDraft('suppliers')).toMatchObject({ phone: '', email: '', website: '' })
+  expect(partnerDraft('suppliers', supplier)).toEqual({ fullName: '供应商甲', supplyScope: 'UPS + 电源', address: '', notes: '机房', ...company })
   expect(pageUrl('suppliers', 2, 'UPS +', 'Core')).toBe('/api/suppliers?page=2&pageSize=30&search=UPS+%2B')
   const suppliers = { items: [supplier], total: 1, requestToken: 'test' }
   const saved = { ...supplier, fullName: '供应商乙' }
   expect(updatePartnerPage(suppliers, supplier.id, saved, 'ups').items).toEqual([saved])
   expect(updatePartnerPage(suppliers, supplier.id, saved, '供应商甲').total).toBe(0)
   expect(updatePartnerPage(suppliers, supplier.id, saved, '机房').items).toEqual([])
+  expect(updatePartnerPage(suppliers, supplier.id, saved, 'example.org').items).toEqual([])
 })
 
 it('删除末页唯一记录后回到有效页，不重复扣减或移除其他记录', () => {

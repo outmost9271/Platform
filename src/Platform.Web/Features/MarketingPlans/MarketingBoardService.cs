@@ -132,7 +132,7 @@ internal sealed class MarketingBoardService(AppDbContext db, Guid actorId)
         var query = Opportunities(plans.Select(p => p.UserId).ToArray(), period);
         if (period.Kind != "week")
         {
-            var amounts = await query.GroupBy(p => p.OwnerId).Select(g => new { OwnerId = g.Key, Amount = g.Sum(p => p.OpportunityAmount) })
+            var amounts = await query.GroupBy(p => p.OwnerId).Select(g => new { OwnerId = g.Key, Amount = g.Sum(p => p.OpportunityAmount) ?? 0m })
                 .ToDictionaryAsync(g => g.OwnerId, g => g.Amount, token);
             // Keep the metrics shape without counting weekly work or opportunities.
             return plans.ToDictionary(p => p.UserId, p => new MarketingBoardMetrics(

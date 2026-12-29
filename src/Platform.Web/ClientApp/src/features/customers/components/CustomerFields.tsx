@@ -1,4 +1,4 @@
-import { Text, TextInput } from '@mantine/core'
+import { Grid, Text, Textarea, TextInput } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { notifications } from '@mantine/notifications'
 import axios from 'axios'
@@ -20,6 +20,20 @@ import { renderCustomerStatusOption } from './CustomerStatus'
 
 type Target = { mode: 'create' } | { mode: 'base' | 'alias'; customer: Customer }
 
+const baseFields = ['fullName', 'registrationStatus', 'creditCode', 'industry', 'address', 'notes'] as const
+
+function customerDraft(customer?: Customer) {
+  return {
+    fullName: customer?.fullName ?? '',
+    registrationStatus: customer?.registrationStatus ?? 'normal',
+    creditCode: customer?.creditCode ?? '',
+    industry: customer?.industry ?? '',
+    address: customer?.address ?? '',
+    notes: customer?.notes ?? '',
+    shortName: customer?.shortName ?? '',
+  } satisfies CustomerBase & { shortName: string }
+}
+
 export function useCustomerForm() {
   const { t } = useTranslation()
   const [opened, setOpened] = useState(false)
@@ -27,8 +41,8 @@ export function useCustomerForm() {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const alias = target.mode === 'alias'
-  const form = useForm<CustomerBase & { shortName: string }>({
-    initialValues: { fullName: '', registrationStatus: 'normal', shortName: '' },
+  const form = useForm({
+    initialValues: customerDraft(),
     validate: {
       fullName: (value) => (!alias && (!value.trim() || value.length > 200) ? t('customers.name_error') : null),
       registrationStatus: (value) =>
@@ -39,11 +53,7 @@ export function useCustomerForm() {
   // Keep the same fields and title through the closing transition. A new session always resets them.
   const open = (next: Target) => {
     const customer = next.mode === 'create' ? undefined : next.customer
-    form.setInitialValues({
-      fullName: customer?.fullName ?? '',
-      registrationStatus: customer?.registrationStatus ?? 'normal',
-      shortName: customer?.shortName ?? '',
-    })
+    form.setInitialValues(customerDraft(customer))
     form.reset()
     setTarget(next)
     setError('')
@@ -79,7 +89,7 @@ export function CustomerFields({
         original.id !== current.id ||
         (alias
           ? original.shortName !== current.shortName
-          : original.fullName !== current.fullName || original.registrationStatus !== current.registrationStatus)
+          : baseFields.some((field) => original[field] !== current[field]))
       ) {
         return setError(t('customers.changed'))
       }
@@ -87,13 +97,21 @@ export function CustomerFields({
     setSaving(true)
     setError('')
     try {
-      const base = { fullName: values.fullName.trim(), registrationStatus: values.registrationStatus }
+      const base = {
+        fullName: values.fullName.trim(),
+        registrationStatus: values.registrationStatus,
+        creditCode: values.creditCode.trim() || null,
+        industry: values.industry.trim() || null,
+        address: values.address.trim() || null,
+        notes: values.notes.trim() || null,
+      }
       if (target.mode === 'create') {
         const customer = await createCustomer(base, requestToken)
         onCreated?.(customer)
       } else if (target.mode === 'base') {
-        const { id, fullName, registrationStatus } = await updateCustomerBase(target.customer.id, base, requestToken)
-        await updateCache(id, { fullName, registrationStatus })
+        const { id, fullName, registrationStatus, creditCode, industry, address, notes } =
+          await updateCustomerBase(target.customer.id, base, requestToken)
+        await updateCache(id, { fullName, registrationStatus }, { creditCode, industry, address, notes })
       } else {
         const name = values.shortName.trim() || null
         await axios.put(`${customerUrl(target.customer.id)}/alias`, { name }, csrfOptions(requestToken))
@@ -154,6 +172,16 @@ export function CustomerFields({
             data={registrationStatuses.map((value) => ({ value, label: t(`customers.status.${value}`) }))}
             {...form.getInputProps('registrationStatus')}
           />
+          <Grid>
+            <Grid.Col span={7}>
+              <TextInput label={t('customers.credit_code')} maxLength={64} {...form.getInputProps('creditCode')} />
+            </Grid.Col>
+            <Grid.Col span={5}>
+              <TextInput label={t('customers.industry')} maxLength={200} {...form.getInputProps('industry')} />
+            </Grid.Col>
+          </Grid>
+          <TextInput label={t('customers.address')} maxLength={500} {...form.getInputProps('address')} />
+          <Textarea label={t('customers.notes')} maxLength={2000} autosize minRows={2} maxRows={6} {...form.getInputProps('notes')} />
           {target.mode === 'create' && (
             <Text size="sm" c="dimmed">
               {t('customers.create_hint')}

@@ -14,10 +14,13 @@ public sealed class ProjectStageHistoryTests
     private static SalesProject NewProject() => new() { CreatedAt = Midnight, ProjectType = "initialContact" };
     private static ProjectEvent Entry(DateTimeOffset time, string type) => new(time, Guid.Empty, "销售", type, "不含阶段或结果");
 
-    [Fact]
-    public void CreationAndTypeEditsFreezeThePathAtBeijingDayBoundaries()
+    [Theory]
+    [InlineData("initialContact")]
+    [InlineData("other")]
+    public void CreationAndTypeEditsFreezeThePathAtBeijingDayBoundaries(string standardType)
     {
         var project = NewProject();
+        project.ProjectType = standardType;
         var content = new ProjectContent();
         content.Record(Entry(Midnight, "create"), project);
         project.ProjectType = "renewal";
@@ -32,6 +35,7 @@ public sealed class ProjectStageHistoryTests
         project.Write(project.Read());
 
         var events = project.Read().Events;
+        Assert.Equal(standardType, events[0].StageChange!.ProjectType);
         Assert.Equal("renewal", events[1].StageChange!.ProjectType);
         Assert.Null(events[2].StageChange);
         Assert.Equal("under100k", events[3].StageChange!.ProjectType);
@@ -149,6 +153,50 @@ public sealed class ProjectStageHistoryTests
         Assert.Equal([1, 4, 6], Assert.IsType<int[]>(closed.Path));
         Assert.Equal(result, closed.Result);
         Assert.Equal(7, ProjectStageHistory.At(project, Start.AddDays(3), Start.AddDays(4)).Stage);
+    }
+
+    [Theory]
+    [InlineData("won")]
+    [InlineData("lost")]
+    [InlineData("invalid")]
+    public void UndatedSourceCompletionIsKnownNowButNotBackdatedToTheSync(string result)
+    {
+        var project = NewProject();
+        project.SourceId = "source-1";
+        project.Stage = 7;
+        project.Result = result;
+        project.UpdatedAt = Midnight.AddDays(1);
+        project.Write(new() { Events = [Entry(project.UpdatedAt, "directorySync")] });
+
+        var current = ProjectStageHistory.At(project, Start, BusinessDate.Today);
+        Assert.Equal(7, current.Stage);
+        Assert.Equal(result, current.Result);
+        Assert.Equal([1, 2, 3, 4, 5, 6], Assert.IsType<int[]>(current.Path));
+        var past = ProjectStageHistory.At(project, Start, Start.AddDays(2));
+        Assert.Null(past.Stage);
+        Assert.Null(past.Result);
+        Assert.Null(project.CompletedDate);
+        Assert.Null(Assert.Single(project.Read().Events).StageChange);
+    }
+
+    [Fact]
+    public void ImportedClosingStageHasNoInferredHistoryBeforeTheFirstLocalSnapshot()
+    {
+        var project = NewProject();
+        project.SourceId = "source-2";
+        project.Stage = 6;
+        project.UpdatedAt = Midnight.AddDays(1);
+        var content = new ProjectContent { Events = [Entry(project.UpdatedAt, "directorySync")] };
+        project.Write(content);
+        Assert.Equal(6, ProjectStageHistory.At(project, Start, BusinessDate.Today).Stage);
+        Assert.Null(ProjectStageHistory.At(project, Start, Start.AddDays(2)).Stage);
+
+        project.Stage = 1;
+        content.Record(Entry(Midnight.AddDays(3), "rollback"), project);
+        project.Write(content);
+        var rolled = ProjectStageHistory.At(project, Start, Start.AddDays(3));
+        Assert.Equal(1, rolled.Stage);
+        Assert.True(rolled.RolledBack);
     }
 
     [Fact]

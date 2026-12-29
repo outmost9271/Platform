@@ -26,7 +26,11 @@ export type BoardDetail = {
   userId: string; userName: string; id: string | null; name: string
   code: string | null; customerName: string | null; date: string | null
   completed: boolean
-} & ({ type: AmountKind; amount: number } | { type: Exclude<keyof Metrics, AmountKind> })
+} & (
+  | { type: 'opportunities'; amount?: number | null }
+  | { type: 'performance' | 'grossProfit'; amount: number }
+  | { type: Exclude<keyof Metrics, AmountKind>; amount?: never }
+)
 export type DetailResponse = Period & { dimension: DetailKind; items: BoardDetail[] }
 
 // Financial results and opportunity counts are outcomes, not follow-up work.

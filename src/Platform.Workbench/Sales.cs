@@ -96,9 +96,9 @@ internal static partial class Workbench
                     "订阅范围已确认。", "报价与交付安排均符合要求。", Pricing: new("categoryTotal", 208000, 40000, 16000, 0, new(0.72m, 0.6m, 0.9m)),
                     Partners: [Partner(qiaotong, 270000, ["商务推进"]), Partner(senxu, 279000, ["实施交付"])])]);
 
-        Add(13, 0, 4, 1, "办公区高密无线扩容", 125_000, "培训区同时接入人数增加，现有无线频繁掉线。", "综合布线与设备共十三万元。",
+        Add(13, 0, 4, 1, "办公区高密无线扩容", 125_000.09m, "培训区同时接入人数增加，现有无线频繁掉线。", "综合布线与设备共十三万元。",
             "分区布点并调整射频功率。", "允许利用现有桥架走线。", "培训区可供三百人同时接入。",
-            projectStatus: "sprint", isLowRisk: true,
+            projectStatus: "sprint", projectType: "other", isLowRisk: true,
             offers: [new("draft", "含安装调优，复用现有控制器。", [
                 new("高密无线接入点", "双频", 36, "台", 1785.60m, 2290.28m, 1, "无线网络设备", "13%", "吸顶安装", Category: "gateway"),
                 new("供电交换机", "24 口万兆上联", 3, "台", 4860, 6233.63m, 1, "无线网络设备", "13%", Category: "gateway"),
@@ -133,9 +133,9 @@ internal static partial class Workbench
                 "请单列整改复核服务，明确复核次数及费用。"),
                 new("draft", "含一次现场整改复核。", [new("资产风险评估", "覆盖总部及分支", 1, "项", 56160, 0),
                     new("整改复核", "逐项复查高风险问题", 1, "次", 11232, 0)], Pricing: new("categoryTotal", 0, 0, 91000, 0, new(1, 1, 0.8m)))]);
-        Add(18, 5, 5, 8, "备份存储防篡改加固", 312_000, "备份管理员可直接删除历史副本，需增加不可变存储。", "数据保护专项三十二万元。",
+        Add(18, 5, 5, 8, "备份存储防篡改加固", 312_000.28m, "备份管理员可直接删除历史副本，需增加不可变存储。", "数据保护专项三十二万元。",
             "启用保留锁，管理权限相互分离。", "客户接受单独设置审计账号。", "保留期内管理员也不能删除副本。",
-            visit: (0, "客户确认已收到含授权的清单。", "跟进评审结果，预留到货窗口。"),
+            visit: (0, "客户确认已收到含授权的清单。", "跟进评审结果，预留到货窗口。"), projectType: "other",
             offers: [
                 new("rejected", "沿用原备份软件。", [new("备份存储节点", "双电源，含三年维保", 2, "台", 102240, 142000, TaxRate: "13%", Category: "gateway")],
                     "节点配置与现有平台兼容。", "保留锁需要独立授权，请补入报价。"),
@@ -184,7 +184,7 @@ internal static partial class Workbench
                 var closed = !yearOpening && age >= 38 && slot % 4 != 3;
                 var path = SalesProjectRules.StagePath(SalesProjectRules.IsSimplifiedType(topic.ProjectType));
                 var stage = closed ? path[^1] : age < 7 ? path[0] : path[(slot + month) % path.Count];
-                var amount = random.Next(48, topic.ProjectType == "under100k" ? 100 : 481) * 1000L;
+                var amount = random.Next(48, topic.ProjectType == "under100k" ? 100 : 481) * 1000m;
                 var savedAgo = closed ? age - random.Next(14, Math.Min(52, age - 17)) : random.Next(Math.Min(age, 18) + 1);
                 var quote = closed || stage > SalesProjectRules.QuoteStage ? "approved" : ((month + slot / 5) % 3) switch {
                     0 => "pending", 1 => "rejected", _ => "draft"
@@ -211,7 +211,7 @@ internal static partial class Workbench
         }
         return [.. projects];
 
-        void Add(int client, int owner, int stage, int daysAgo, string title, long amount, string need, string budget,
+        void Add(int client, int owner, int stage, int daysAgo, string title, decimal amount, string need, string budget,
             string solution = "", string feedback = "", string criterion = "",
             (int Ago, string Text, string Next)? visit = null, SalesOffer[]? offers = null, (string Result, string Summary)? outcome = null,
             DateOnly? opened = null, string? projectStatus = null, string projectType = "initialContact", DateOnly? expectedSigningDate = null,
@@ -222,7 +222,7 @@ internal static partial class Workbench
             var stageIndex = path.FindIndex(s => s.Number == stage);
             if (stageIndex < 0) throw new InvalidOperationException($"{title} 的项目类型 {projectType} 不包含阶段 {stage}。");
             if (offers != null && stage < SalesProjectRules.QuoteStage) throw new InvalidOperationException($"{title} 尚未进入引导采购。");
-            if (amount is < 1 or > 9_999_999_999L) throw new InvalidOperationException($"{title} 的商机金额无效。");
+            if (!SalesProjectRules.ValidOpportunityAmount(amount)) throw new InvalidOperationException($"{title} 的商机金额无效。");
             var remaining = path.Count - stageIndex - 1;
             var account = clients[client % clients.Length];
             var customer = account.Customer;

@@ -144,6 +144,7 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         Assert.Equal(input.IsImportant, project.GetProperty("isImportant").GetBoolean());
         Assert.Equal(input.IsLowRisk, project.GetProperty("isLowRisk").GetBoolean());
         Assert.Equal(input.ProjectType, project.GetProperty("projectType").GetString());
+        Assert.Equal(input.OpportunityAmount, project.GetProperty("opportunityAmount").GetDecimal());
         Assert.Equal(input.ExpectedSigningDate, project.GetProperty("expectedSigningDate").Deserialize<DateOnly>());
     }
     private static ChannelOptionModel[] ChannelOptions(JsonElement options)
@@ -591,7 +592,7 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         var sales = await Login(); using var client = sales.Client;
         const string root = "/api/sales-projects";
         var input = (await Input(sales)) with {
-            ProjectStatus = "committed", ProjectType = "initialContact", ExpectedSigningDate = Expected, OpportunityAmount = 150000 };
+            ProjectStatus = "committed", ProjectType = "other", ExpectedSigningDate = Expected, OpportunityAmount = 150000.09m };
         var id = (await Send(client, root, input)).GetProperty("id").GetGuid();
         var p = await Detail(sales, id);
         var list = await Read(client, $"{root}?search={p.GetProperty("code").GetString()}");
@@ -622,7 +623,7 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
             input.ProjectStatus, input.ProjectType, input.ExpectedSigningDate, expectedDate = Expected });
         AssertProjectFields(await Detail(sales, id), input);
         p = await Send(client, $"{root}/{id}/stage", FirstStage(Version(p)), true);
-        AssertAllowedTypes(p, "initialContact", "under100k", "renewal");
+        AssertAllowedTypes(p, "initialContact", "other", "under100k", "renewal");
         var changed = input with { ProjectStatus = "sprint", ProjectType = "under100k", ExpectedSigningDate = Expected.AddDays(7) };
         var edit = new SalesProjectEdit(Version(p), changed);
         p = await Send(client, path, edit, true);
@@ -683,12 +684,12 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
     }
 
     [Fact]
-    public async Task OpportunityAmountRequiresPositiveWholeYuanOnCreateAndEdit()
+    public async Task OpportunityAmountRequiresPositiveYuanWithAtMostTwoDecimalsOnCreateAndEdit()
     {
         var sales = await Login(); using var client = sales.Client;
         const string root = "/api/sales-projects";
         var input = await Input(sales);
-        const long maximum = 9_999_999_999;
+        const decimal maximum = 9_999_999_999.99m;
         var id = (await Send(client, root, input with { OpportunityAmount = maximum })).GetProperty("id").GetGuid();
         var project = await Detail(sales, id);
         Assert.Equal(maximum, project.GetProperty("opportunityAmount").GetDecimal());
@@ -703,13 +704,13 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         }
         await Reject(new { input.Name, input.CustomerId, input.ContactIds, input.OwnerId,
             input.ProjectStatus, input.ProjectType, input.ExpectedSigningDate });
-        foreach (var opportunityAmount in new object?[] { null, "", "1", 0, -1, 0.01m, 1.5m, maximum + 1 })
+        foreach (var opportunityAmount in new object?[] { null, "", "1", "1.23", 0, -1, 0.009m, 1.230m, 1.239m, maximum + 0.01m })
             await Reject(new { input.Name, input.CustomerId, input.ContactIds, input.OwnerId,
                 input.ProjectStatus, input.ProjectType, input.ExpectedSigningDate, opportunityAmount });
         Assert.Equal(maximum, (await Detail(sales, id)).GetProperty("opportunityAmount").GetDecimal());
-        var minimum = input with { OpportunityAmount = 1 };
+        var minimum = input with { OpportunityAmount = 0.01m };
         await Send(client, path, new SalesProjectEdit(Version(project), minimum), true);
-        Assert.Equal(1m, (await Detail(sales, id)).GetProperty("opportunityAmount").GetDecimal());
+        Assert.Equal(0.01m, (await Detail(sales, id)).GetProperty("opportunityAmount").GetDecimal());
     }
 
     [Fact]
@@ -1260,7 +1261,10 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         await BadRequest(client, rollback, first);
         p = await Send(a, rollback, first);
         Assert.Equal(1, p.GetProperty("stage").GetInt32());
-        AssertAllowedTypes(p, "initialContact");
+        AssertAllowedTypes(p, "initialContact", "other");
+        p = await Send(a, path + "/basic", new SalesProjectEdit(Version(p), input with { ProjectType = "other" }), true);
+        Assert.Equal("other", p.GetProperty("projectType").GetString());
+        AssertStagePath(p, 1, 2, 3, 4, 5, 6);
         await BadRequest(a, path + "/basic", new SalesProjectEdit(Version(p), input with { ProjectType = "renewal" }), true);
         await BadRequest(a, rollback, new SalesRollbackInput(Version(p), 1));
         p = await Send(a, path + "/stage", FirstStage(Version(p)) with { Budget = "" }, true);
@@ -1326,8 +1330,8 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         }, 7, "won");
         last.CreatedAt = last.UpdatedAt = new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero);
         last.CompletedDate = new DateOnly(2024, 1, 1);
-        var smallest = ProjectRow(input with { OpportunityAmount = 1 });
-        var largest = ProjectRow(input with { OpportunityAmount = 9_999_999_999 });
+        var smallest = ProjectRow(input with { OpportunityAmount = 0.01m });
+        var largest = ProjectRow(input with { OpportunityAmount = 9_999_999_999.99m });
         await using (var scope = factory.Services.CreateAsyncScope()) {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             db.SalesProjects.AddRange(firstPage);
@@ -1364,8 +1368,8 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
 
         var exact = await Read(client, path + "&minAmount=100000&maxAmount=100000");
         Assert.Equal(last.Id, Assert.Single(exact.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
-        var low = await Read(client, path + "&maxAmount=1");
-        var high = await Read(client, path + "&minAmount=9999999999");
+        var low = await Read(client, path + "&maxAmount=0.01");
+        var high = await Read(client, path + "&minAmount=9999999999.99");
         Assert.Equal(smallest.Id, Assert.Single(low.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
         Assert.Equal(largest.Id, Assert.Single(high.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
     }
@@ -1470,22 +1474,22 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         await GrantProjectAccess(admin, sales);
         var key = Guid.NewGuid().ToString("N");
-        var input = (await Input(admin)) with { Name = key, ExpectedSigningDate = Expected, OpportunityAmount = 100 };
+        var input = (await Input(admin)) with { Name = key, ExpectedSigningDate = Expected, ProjectType = "other", OpportunityAmount = 100.01m };
         var first = Enumerable.Range(1, 20).Select(_ => ProjectRow(input)).ToArray();
         first[0].IsImportant = true;
         first[0].IsLowRisk = true;
         first[0].Write(new ProjectContent { FollowUps = [new(Guid.NewGuid(), Expected, "跟进正文", "", admin.UserId, "销售",
             DateTimeOffset.UtcNow, [new(input.ContactIds[0], "张工")], [])] });
         var won = ProjectRow(input with { OwnerId = sales.UserId, ProjectType = "renewal", ProjectStatus = "highRisk",
-            ExpectedSigningDate = Expected.AddMonths(1), OpportunityAmount = 200 }, 7, "won");
-        var secondCustomer = (await Input(admin)) with { Name = key, ExpectedSigningDate = Expected, OpportunityAmount = 100 };
+            ExpectedSigningDate = Expected.AddMonths(1), OpportunityAmount = 200.09m }, 7, "won");
+        var secondCustomer = (await Input(admin)) with { Name = key, ExpectedSigningDate = Expected, ProjectType = "other", OpportunityAmount = 100.01m };
         await SaveBoardRows([.. first, won, ProjectRow(input, 2), ProjectRow(input, 6), ProjectRow(input, 7, "lost"), ProjectRow(secondCustomer),
             ProjectRow(input with { Name = "其他项目" }), ProjectRow(input with { ProjectStatus = "committed" }),
-            ProjectRow(input with { ProjectType = "under100k" }), ProjectRow(input with { OpportunityAmount = 99 }),
-            ProjectRow(input with { OpportunityAmount = 201 }), ProjectRow(input with { ExpectedSigningDate = Expected.AddDays(-1) })]);
+            ProjectRow(input with { ProjectType = "under100k" }), ProjectRow(input with { OpportunityAmount = 100 }),
+            ProjectRow(input with { OpportunityAmount = 200.10m }), ProjectRow(input with { ExpectedSigningDate = Expected.AddDays(-1) })]);
 
         var query = $"?search={key}&ownerId={admin.UserId}&ownerId={sales.UserId}&stage=1&stage=7&result=open&result=won" +
-            "&projectType=initialContact&projectType=renewal&projectStatus=highRisk&projectStatus=sprint&minAmount=100&maxAmount=200" +
+            "&projectType=other&projectType=renewal&projectStatus=highRisk&projectStatus=sprint&minAmount=100.01&maxAmount=200.09" +
             $"&dateField=expectedSigningDate&from={Expected:yyyy-MM-dd}&to={Expected.AddMonths(1):yyyy-MM-dd}&page=2";
         var scoped = query + $"&customerId={input.CustomerId}";
         var list = await Read(other, "/api/sales-projects" + scoped);
@@ -1494,16 +1498,18 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         var board = await Read(other, path + scoped);
         var summary = board.GetProperty("summary");
         Assert.Equal(21, summary.GetProperty("count").GetInt32());
-        Assert.Equal(2200m, summary.GetProperty("opportunityAmount").GetDecimal());
+        Assert.Equal(2200.29m, summary.GetProperty("opportunityAmount").GetDecimal());
+        Assert.Equal(2000.20m, summary.GetProperty("openAmount").GetDecimal());
         Assert.Equal(19, summary.GetProperty("unfollowed").GetInt32());
         Assert.Equal(1, summary.GetProperty("customerCount").GetInt32());
         Assert.Equal(0, summary.GetProperty("contractCount").GetInt32());
         Assert.Equal(2, (await Read(other, path + query)).GetProperty("summary").GetProperty("customerCount").GetInt32());
         IEnumerable<string> Keys(string dimension) => board.GetProperty(dimension).EnumerateArray().Select(g => g.GetProperty("key").GetString()!);
         Assert.Equal(["1", "2", "3", "4", "5", "6", "7"], Keys("stages"));
-        Assert.Equal(["committed", "sprint", "highRisk"], Keys("statuses"));
+        Assert.Equal(["committed", "sprint", "highRisk", "unknown"], Keys("statuses"));
         Assert.Equal(20, BoardMetrics(board, "statuses", "sprint").GetProperty("count").GetInt32());
-        Assert.Equal(["initialContact", "under100k", "renewal"], Keys("types"));
+        Assert.Equal(["initialContact", "other", "under100k", "renewal"], Keys("types"));
+        Assert.Equal(2000.20m, BoardMetrics(board, "types", "other").GetProperty("opportunityAmount").GetDecimal());
         Assert.Equal(["open", "won", "lost", "invalid"], Keys("results"));
         Assert.Equal(["2027-03", "2027-04"], Keys("months"));
         Assert.Equal(2, board.GetProperty("owners").GetArrayLength());
@@ -1579,8 +1585,9 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
             "result=open&result=closed", "projectStatus=committed&projectStatus=risk", "projectType=unknown", "projectType=",
             "dateField=unknown", "dateField=", "dateField=updatedAt&from=2024-01-01", "from=&to=",
             "from=2024-01-02&to=2024-01-01", "from=2024-2-01&to=2024-02-29",
-            "minAmount=0", "maxAmount=-1", "minAmount=1.5", "maxAmount=10000000000", "minAmount=2&maxAmount=1",
-            "minAmount=", "minAmount=0x10", "maxAmount=1&maxAmount=2", "page=0", "mine=true&mine=false",
+            "minAmount=0", "maxAmount=-1", "minAmount=1.001", "maxAmount=1.230", "maxAmount=10000000000",
+            "minAmount=1.02&maxAmount=1.01", "minAmount=1e2", "maxAmount=1,000", "minAmount=1.", "minAmount=.01", "maxAmount=%2B1",
+            "minAmount=", "minAmount=0x10", "maxAmount=1&maxAmount=2", "filter.minAmount=1.001", "page=0", "mine=true&mine=false",
             "starred=", "starred=bad", "starred=true&starred=false"
         }) {
             using var response = await client.GetAsync("/api/sales-projects?" + query, Token);
@@ -1611,7 +1618,7 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
     }
 
     [Fact]
-    public async Task ProjectSchemaEnforcesRequiredFieldsWholeYuanAndTypeSpecificStages()
+    public async Task ProjectSchemaEnforcesRequiredFieldsFenPrecisionAndTypeSpecificStages()
     {
         var sales = await Login(); using var client = sales.Client;
         var input = await Input(sales);
@@ -1622,8 +1629,9 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
             WHERE table_schema = current_schema() AND table_name = 'SalesProjects' AND is_nullable = 'NO'
             """).ToArrayAsync(Token);
         foreach (var column in new[] { "ContactIds", "ContactNames", "ChannelIds", "ChannelNames",
-            "OpportunityAmount", "ProjectStatus", "ProjectType", "ExpectedSigningDate" })
+            "ProjectStatus", "ProjectType", "ExpectedSigningDate" })
             Assert.Contains(column, required);
+        Assert.DoesNotContain("OpportunityAmount", required);
         Assert.False(await db.Database.SqlQueryRaw<bool>("""
             SELECT EXISTS (SELECT FROM information_schema.columns WHERE table_schema = current_schema()
                 AND table_name = 'SalesProjects' AND column_name = 'IsSimplified') AS "Value"
@@ -1640,6 +1648,10 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         emptyContacts.ContactIds = [];
         emptyContacts.ContactNames = [];
         await CheckConstraint(emptyContacts, "CK_SalesProjects_Contacts");
+        var noAmount = ProjectRow(input);
+        noAmount.OpportunityAmount = null;
+        await CheckConstraint(noAmount, "CK_SalesProjects_OpportunityAmount");
+        await CheckConstraint(ProjectRow(input with { ProjectStatus = "unknown" }), "CK_SalesProjects_ProjectStatus");
         (Guid[] Ids, string[] Names)[] invalidSnapshots = [
             ([Guid.NewGuid()], []), ([], ["名称"]), ([Guid.NewGuid(), Guid.NewGuid()], ["名称"]),
             ([Guid.Empty], ["名称"]), ([Guid.NewGuid()], [""]), ([Guid.NewGuid()], [null!])
@@ -1657,7 +1669,7 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         await CheckConstraint(ProjectRow(input with { ProjectStatus = "open" }), "CK_SalesProjects_ProjectStatus");
         foreach (var status in new[] { "committed", "highRisk" })
             await CheckConstraint(ProjectRow(input with { ProjectStatus = status, IsLowRisk = true }), "CK_SalesProjects_LowRisk");
-        await CheckConstraint(ProjectRow(input with { ProjectType = "other" }), "CK_SalesProjects_ProjectType");
+        await CheckConstraint(ProjectRow(input with { ProjectType = "unknown" }), "CK_SalesProjects_ProjectType");
         await CheckConstraint(ProjectRow(input with { ProjectType = "renewal" }, 2), "CK_SalesProjects_StagePath");
         await CheckConstraint(ProjectRow(input with { ProjectType = "under100k" }, 5), "CK_SalesProjects_StagePath");
         var premature = ProjectRow(input, 6, "won");
@@ -1673,7 +1685,7 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         await CheckConstraint(ProjectRow(input, 7, "open"), "CK_SalesProjects_State");
         await CheckConstraint(ProjectRow(input, 8), "CK_SalesProjects_State");
         await CheckConstraint(ProjectRow(input with { ExpectedSigningDate = DateOnly.MaxValue }), "CK_SalesProjects_ExpectedSigningDate");
-        foreach (var amount in new[] { -1m, 0m, 1.001m, 9_999_999_999.01m, 10_000_000_000m }) {
+        foreach (var amount in new[] { -1m, 0m, 0.009m, 1.001m, 1.230m, 9_999_999_999.991m, 10_000_000_000m }) {
             var invalid = ProjectRow(input);
             invalid.OpportunityAmount = amount;
             await CheckConstraint(invalid, "CK_SalesProjects_OpportunityAmount");
@@ -2873,7 +2885,6 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         Assert.Equal(Version(p) + 1, Version(persisted));
         AssertRequirements(persisted, winner.Requirement!, winner.Budget!);
         AssertProjectFields(persisted, input);
-        Assert.Equal(876m, persisted.GetProperty("opportunityAmount").GetDecimal());
         Assert.Equal(winner == update, persisted.GetProperty("stageReady").GetBoolean());
     }
 

@@ -32,7 +32,7 @@ async function pick(page: Page, field: string, option: string | RegExp) {
   await dialog(page).getByLabel(field, { exact: true }).click()
   await page.getByRole('option', { name: option, exact: typeof option === 'string' }).click()
 }
-async function fixture(page: Page) {
+async function fixture(page: Page, phones = ['13800138000', '13800138001']) {
   await loginAdmin(page)
   const { requestToken, businessToday } = await (await page.request.get(root)).json() as TicketList
   // A digits-only query searches by ticket number, not by customer name.
@@ -45,7 +45,7 @@ async function fixture(page: Page) {
   }
   const customer = await post<{ id: string; fullName: string; shortName: string }>('/api/customers', { fullName: `客户甲公司-${suffix}`, shortName: `客户甲-${suffix}` })
   const other = await post<{ id: string; fullName: string }>('/api/customers', { fullName: `客户乙-${suffix}` })
-  const contact = await post<{ id: string }>(`/api/customers/${customer.id}/contacts`, { name: '甲联系人', salutation: '黎工', phones: ['13800138000', '13800138001'] })
+  const contact = await post<{ id: string }>(`/api/customers/${customer.id}/contacts`, { name: '甲联系人', salutation: '黎工', phones })
   const product = await post<{ id: string; name: string }>('/api/product-lines', { name: `产品线-${suffix}` })
   const input = {
     customerId: customer.id, contactId: contact.id,
@@ -823,11 +823,12 @@ test('followup-version', { tag: '@补录历史跟进后可继续登记今天，�
 })
 
 test('create-history', { tag: '@新增弹窗后退时可保留输入，保存后编辑工单仍需核对陈旧版本' }, async ({ page }) => {
-  const f = await fixture(page)
+  const f = await fixture(page, [])
   const ticket = await f.create()
   await page.goto(listPath)
   const link = page.getByRole('region', { name: '工单列表' }).getByRole('link', { name: f.customer.shortName })
   await link.click()
+  await expect(page.getByText('甲联系人 · 黎工', { exact: true })).toBeVisible()
   await openRecord(page)
   await label(page, '跟进内容').fill('待保留的协作记录')
   await page.evaluate(() => window.history.back())

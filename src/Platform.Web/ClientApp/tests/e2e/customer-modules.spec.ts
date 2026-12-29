@@ -166,11 +166,11 @@ test('customer-project-stages', { tag: '@客户概览按项目完结与已完结
   const stages = ['需求识别', '价值认可', '推动立项', '引导采购', '制定投标策略', '项目完结']
   const counts = [0, 0, 0, 0, 0, 1, 1]
   const projects = {
-    total: 2, amount: 200,
+    total: 2, amount: 100.09,
     stages: [...stages, '已完结'].map((name, i) => ({ name, stage: i + 1, count: counts[i] })),
     results: ['open', 'won', 'lost', 'invalid'].map((result) => {
       const count = Number(result === 'open' || result === 'invalid')
-      return { result, count, amount: count * 100 }
+      return { result, count, amount: result === 'open' ? 100.09 : 0 }
     }),
   }
   await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId: 'owner', role: 'Admin' } }))
@@ -187,16 +187,20 @@ test('customer-project-stages', { tag: '@客户概览按项目完结与已完结
     expect(query.get('customerId')).toBe(id)
     const stage = Number(query.get('stage'))
     const item = { stage, id: `p${stage}`, name: `商机${stage}`, code: `XM${stage}`, ownerName: '销售',
-      opportunityAmount: 100, result: stage === 6 ? 'open' : 'invalid' }
+      opportunityAmount: stage === 6 ? 100.09 : null, result: stage === 6 ? 'open' : 'invalid' }
     return route.fulfill({ json: { items: [item], total: 1, page: 1, stageCounts: counts } })
   })
   await page.goto(`/customers?customer=${id}`)
+  await expect(page.getByRole('button', { name: '查看商机金额明细' })).toContainText('100.09')
+  await expect(page.getByRole('region', { name: '项目概况' })).toContainText('100.09')
   for (const [stage, label, result] of [['6', '项目完结', '进行中'], ['7', '已完结', '失效']]) {
     await page.getByRole('region', { name: '项目概况' }).getByRole('button', { name: new RegExp(`^${label}`) }).click()
     await expect(page).toHaveURL((url) => url.searchParams.get('stage') === stage)
     await expect(page.getByRole('group', { name: '来自客户概览' })).toContainText(label)
     const row = page.getByRole('list', { name: '关联项目' }).getByRole('link')
     await expect(row).toContainText(`商机${stage}`)
+    await expect(row).toHaveAttribute('href', `/projects/p${stage}`)
+    await expect(row).toContainText(stage === '6' ? '100.09' : '—')
     await expect(row).toContainText(label)
     await expect(row).toContainText(result)
     await page.getByRole('button', { name: '返回概览' }).click()
@@ -343,7 +347,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(dialog).not.toBeVisible()
     await addContact.click()
     await dialog.getByLabel('联系人姓名').fill('张三')
-    await expect(dialog.getByLabel('电话 1', { exact: true })).toHaveAttribute('required', '')
+    await expect(dialog.getByLabel('电话 1', { exact: true })).not.toHaveAttribute('required', '')
     await expect(dialog.getByRole('button', { name: '移除电话', exact: true })).toBeDisabled()
     await expect(dialog.getByRole('checkbox')).toHaveCount(0)
     await expect(dialog.getByLabel('邮箱 1', { exact: true })).not.toHaveAttribute('required', '')
@@ -793,7 +797,6 @@ test('contact-email', { tag: '@联系人选填资料可新增和清空，邮箱�
   const add = dialog.getByRole('button', { name: '添加邮箱' })
   const remove = dialog.getByRole('button', { name: '移除邮箱' })
   await dialog.getByLabel('联系人姓名').fill('陈佳')
-  await dialog.getByLabel('电话 1', { exact: true }).fill('13900139000')
   await dialog.getByLabel('性别').click()
   await page.getByRole('option', { name: '女', exact: true }).click()
   await dialog.getByLabel('是否在职').click()
@@ -815,10 +818,16 @@ test('contact-email', { tag: '@联系人选填资料可新增和清空，邮箱�
   await save.click()
   await expect(dialog).toHaveCount(0)
   expect(mock.contacts[0]).toMatchObject({
-    gender: 'female', isEmployed: false, emails: ['Chen@example.com', 'chen+work@example.com'], attitude: '认可方案',
+    gender: 'female', isEmployed: false, phones: [], emails: ['Chen@example.com', 'chen+work@example.com'], attitude: '认可方案',
   })
   await page.reload()
+  await expect(page.getByRole('button', { name: '陈佳', exact: true })).toHaveAccessibleDescription('Chen@example.com')
   await editContact(page, '陈佳')
+  const phone = dialog.getByLabel('电话 1', { exact: true })
+  await expect(phone).toHaveValue('')
+  await phone.fill('13900139000')
+  await dialog.getByRole('button', { name: '移除电话' }).click()
+  await expect(phone).toHaveValue('')
   await expect(dialog.getByRole('combobox', { name: '是否在职' })).toHaveValue('否')
   await expect(dialog.getByRole('combobox', { name: '性别' })).toHaveValue('女')
   await expect(email(2)).toHaveValue('chen+work@example.com')
@@ -831,7 +840,9 @@ test('contact-email', { tag: '@联系人选填资料可新增和清空，邮箱�
   await expect(email(1)).toHaveValue('')
   await save.click()
   await expect(dialog).toHaveCount(0)
-  expect(mock.contacts[0]).toMatchObject({ gender: null, isEmployed: null, emails: [], attitude: '' })
+  expect(mock.contacts[0]).toMatchObject({ gender: null, isEmployed: null, phones: [], emails: [], attitude: '' })
+  const record = page.getByRole('dialog', { name: '陈佳', exact: true })
+  await expect(record.locator('dl > div').filter({ hasText: '电话' }).locator('dd')).toHaveText('—')
 })
 
 test('contact-phones', { tag: '@十个电话逐项标错，聚焦首错，增删行和修改原号码后更新重复提示' }, async ({ page }) => {

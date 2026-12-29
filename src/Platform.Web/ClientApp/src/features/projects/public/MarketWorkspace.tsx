@@ -53,7 +53,9 @@ export default function MarketWorkspace({ section, children }: {
     </Alert>
     if (session.status === 'pending') return <WorkspacePending />
     if (session.status === 'unavailable') return <ReadError error={session.error} retry={() => void session.mutate()} />
-    if (!allowed) return <Alert color="orange">{text('当前账号没有访问权限，请联系管理员。', 'Ask your administrator for access.')}</Alert>
+    if (!allowed) {
+      return <Alert color="orange">{text('当前账号没有访问权限，请联系管理员。', 'Ask your administrator for access.')}</Alert>
+    }
     if (section === 'approvals' && meta && !meta.canApprove) return <Alert color="orange">
       <Group gap="sm">
         {text('当前账号没有报价审批权限。', 'You cannot review quotes.')}

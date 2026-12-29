@@ -1,4 +1,5 @@
 import type { ChannelOption } from '@Features/partners/public/channelOptions'
+import { wanToYuan } from '@Shared/utils/currency'
 import type {
   Choice, ContactChoice, Discovery, ProjectDetail, ProjectIdentity, ProjectMetadata, ProjectQuote, ProjectStatus, ProjectType, StageData, StageDefinition,
 } from '../api/projectApi'
@@ -22,15 +23,25 @@ export function initialIdentity(meta: ProjectMetadata, project?: ProjectDetail):
     isLowRisk: project ? project.isLowRisk : false,
     projectType: project ? project.projectType : null,
     expectedSigningDate: project ? project.expectedSigningDate : null,
-    opportunityAmount: project ? String(project.opportunityAmount) : '',
+    opportunityAmount: project?.opportunityAmount?.toString() ?? '',
   }
 }
 
-export function projectAmount(value: string) {
+export type AmountUnit = 'yuan' | 'wan'
+
+export function projectAmount(value: string, unit: AmountUnit = 'yuan') {
   const raw = value.trim()
-  if (!/^\d+$/.test(raw)) return null
-  const amount = Number(raw)
-  return amount >= 1 && amount <= 9_999_999_999 ? amount : null
+  // Validate before converting: a seventh decimal in 万元 is less than one fen.
+  const pattern = unit === 'wan' ? /^\d+(\.\d{1,6})?$/ : /^\d+(\.\d{1,2})?$/
+  if (!pattern.test(raw)) return null
+  const amount = unit === 'wan' ? wanToYuan(raw) : Number(raw)
+  return amount >= 0.01 && amount <= 9_999_999_999.99 ? amount : null
+}
+
+export function projectAmountError(text: (zh: string, en: string) => string, unit: AmountUnit = 'yuan') {
+  return unit === 'wan'
+    ? text('请输入 0.000001 至 999999.999999 万元，最多六位小数', 'Enter 0.000001–999999.999999 in 10k CNY, up to six decimals.')
+    : text('请输入 0.01 至 9,999,999,999.99 元，最多两位小数', 'Enter CNY 0.01–9,999,999,999.99, up to two decimals.')
 }
 
 /** Only IDs are editable. A hidden selection is not a request to clear the links. */
@@ -47,7 +58,7 @@ export function projectInput(draft: IdentityDraft, canReadChannels: boolean): Pr
   const opportunityAmount = projectAmount(draft.opportunityAmount)
   const fields = identityFields(draft, canReadChannels)
   if (!draft.name.trim() || !draft.customerId || !fields.contactIds.length || !draft.ownerId ||
-    !projectStatus || !projectType || !expectedSigningDate || opportunityAmount === null) return null
+    !projectStatus || projectStatus === 'unknown' || !projectType || !expectedSigningDate || opportunityAmount === null) return null
   return { ...fields, name: draft.name.trim(), projectStatus, projectType, expectedSigningDate, opportunityAmount }
 }
 
@@ -104,9 +115,15 @@ export function applicableTasks(stage: StageDefinition, draft: StageDraft) {
 
 export function stageDraft(project: ProjectDetail, stage: StageDefinition): StageDraft {
   const saved = project.content.stages[stage.number]
+  const fields = Object.fromEntries(stage.fields.map((key) => [key, saved?.fields?.[key] ?? '']))
+  // Historical closures may have no stage form. Never infer an outcome from a source label.
+  if (stage.number === closingStage && project.result !== 'open') {
+    fields.项目结果 = project.result
+    fields.完结日期 ||= project.completedDate ?? ''
+  }
   return {
-    fields: Object.fromEntries(stage.fields.map((key) => [key, saved?.fields[key] ?? ''])),
-    completedTasks: stage.tasks.filter((task) => saved?.completedTasks.includes(task)),
+    fields,
+    completedTasks: stage.tasks.filter((task) => saved?.completedTasks?.includes(task)),
     requirement: project.content.requirement,
     budget: project.content.budget,
   }

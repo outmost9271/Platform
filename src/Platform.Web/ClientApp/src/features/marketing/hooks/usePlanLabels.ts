@@ -41,9 +41,14 @@ export function usePlanLabels() {
   }
   const unit = text('万元', '× 10,000 CNY')
   const money = (amount: number) => formatWan(amount, unit)
-  const boardMoney = (amount: number, withUnit = true) => wanNumber(amount, 'fixed2') + (withUnit ? ` ${unit}` : '')
   const grossProfitMoney = (value: number | null, withUnit = true) =>
     value === null ? '—' : yuan.format(value) + (withUnit ? text(' 元', ' CNY') : '')
+  const boardMoney = {
+    grossProfit: grossProfitMoney,
+    performance: (amount: number, withUnit = true) => wanNumber(amount, 'fixed2') + (withUnit ? ` ${unit}` : ''),
+    // Keep the two-decimal layout unless it would hide part of the opportunity amount.
+    opportunities: (amount: number, withUnit = true) => wanNumber(amount, amount % 100 === 0 ? 'fixed2' : 'full') + (withUnit ? ` ${unit}` : ''),
+  }
   function breakdown(period: Period, amount: number, parentAmount: number | null) {
     const parent = ancestorsOf(period).at(-1)
     if (!parent || parentAmount === null) return '—'

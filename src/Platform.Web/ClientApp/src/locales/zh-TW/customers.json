@@ -65,6 +65,10 @@
   "not_found": "該客戶已被刪除，請重新整理清單。",
   "delete_error": "刪除失敗，請稍後重試。客戶資訊已保留。",
   "full_name": "客戶名稱",
+  "credit_code": "統一社會信用代碼",
+  "industry": "所屬行業",
+  "address": "地址",
+  "notes": "備註",
   "short_name": "客戶簡稱",
   "registration_status": "狀態",
   "save": "儲存",
@@ -101,6 +105,7 @@
     "revoked": "吊銷",
     "revoked_not_cancelled": "吊銷，未註銷",
     "abnormal": "經營異常",
-    "other_abnormal": "其他異常"
+    "other_abnormal": "其他異常",
+    "unverified": "未核實"
   }
 }

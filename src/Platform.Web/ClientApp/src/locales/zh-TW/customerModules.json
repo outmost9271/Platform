@@ -53,7 +53,7 @@
   "total": "共 {{count}} 位聯絡人",
   "name_error": "請輸入不超過 100 個字元的聯絡人姓名。",
   "phone_error": "請輸入有效的電話號碼，最多 40 個字元。",
-  "phone_count_error": "請填寫 1 至 {{max}} 個電話。",
+  "phone_count_error": "最多填寫 {{max}} 個電話。",
   "follow_up": {
     "add": "新增跟進",
     "date": "跟進日期",

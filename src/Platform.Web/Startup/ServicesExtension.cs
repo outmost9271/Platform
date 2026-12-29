@@ -1,6 +1,7 @@
 using System.Net.Mime;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
+using Platform.Web.Features.DirectorySync;
 using Platform.Web.Infrastructure.Cache;
 using Platform.Web.Infrastructure.Configuration;
 using Platform.Web.Infrastructure.Logging;
@@ -50,6 +51,10 @@ internal static class ServicesExtension
             builder.Services.AddScoped<IBlobRepository, BlobRepository>();
             builder.Services.AddScoped<IApiTokenRepository, ApiTokenRepository>();
 
+            builder.Services.AddSingleton<FxReader>();
+            builder.Services.AddSingleton<SyncHistory>();
+            builder.Services.AddSingleton<SyncWorker>();
+            builder.Services.AddHostedService(sp => sp.GetRequiredService<SyncWorker>());
             builder.Services.AddSingleton<CacheHelper>();
             builder.Services.AddSingleton<IMailSender, MailSender>();
         }

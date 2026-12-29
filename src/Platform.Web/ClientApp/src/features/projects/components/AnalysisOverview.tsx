@@ -3,11 +3,11 @@ import { mdiArrowRight, mdiCheck, mdiInformationOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { Fragment } from 'react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
-import { formatMoney } from '@Shared/utils/currency'
 import type { ProjectDetail, ProjectMetadata } from '../api/projectApi'
 import { analysisRings, winOutlook, type AnalysisKey } from '../model/analysis'
-import { getStageName, useProjectLabels, useStageText } from '../model/projectLabels'
+import { formatOpportunityAmount, getStageName, useProjectLabels, useStageText } from '../model/projectLabels'
 import { projectQuotes } from '../model/workflow'
+import { ProjectSource } from './ProjectSource'
 import css from './ProjectAnalysis.module.css'
 
 export function AnalysisScore({ goals }: { goals: readonly AnalysisKey[] }) {
@@ -81,12 +81,13 @@ export function AnalysisOverview({ goals, project, meta }: { goals: AnalysisKey[
         <>{text('负责销售：', 'Owner: ')}<strong>{project.ownerName}</strong></>}</div>
       <Badge color={project.projectStatus === 'highRisk' ? 'red' : 'orange'} size="lg">{statusLabel(project)}</Badge>
       <div>{text('预算或资金情况：', 'Budget / funding: ')}<strong>{project.content.budget || '—'}</strong></div>
-      <div>{text('商机金额：', 'Opportunity: ')}<strong>{formatMoney(project.opportunityAmount)}</strong></div>
+      <div>{text('商机金额：', 'Opportunity: ')}<strong>{formatOpportunityAmount(project.opportunityAmount)}</strong></div>
       <Badge size="lg">{stageText(getStageName(meta.stages, project.stage, text('已完结', 'Closed')))}</Badge>
       <Group gap="xs" className={css.products}>
         {approved ? text('生效报价产品：', 'Products on approved quote: ') : text('最近报价产品：', 'Products on latest quote: ')}
         {products.length ? products.map(name => <Badge key={name} size="lg" tt="none">{name}</Badge>) : '—'}
       </Group>
+      <ProjectSource project={project} />
     </div>
   </Stack>
 }

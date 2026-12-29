@@ -69,12 +69,13 @@ async function mockDetails(page: Page) {
     const items = owners.flatMap((owner) => {
       const { userId, name } = owner
       const { opportunities, projects, breakthroughs } = owner[kind].metrics
+      const share = opportunities.amount / 6
+      const amounts = opportunities.count ? [share + 0.01, share - 0.01, share, share, 2 * share, undefined] : []
       const base = { userId, userName: name }
       const project = (i: number) => ({ ...base, id: `${userId}-${i}`, name: `${name}的项目 ${i + 1}`,
         code: `XM${userId}${i}`, customerName: `示例客户 ${i + 1}` })
       return [
-        ...Array.from({ length: opportunities.count }, (_, i) => ({ ...project(i), type: 'opportunities',
-          amount: opportunities.amount / opportunities.count, date: '2030-02-28', completed: true })),
+        ...amounts.map((amount, i) => ({ ...project(i), type: 'opportunities', amount, date: '2030-02-28', completed: true })),
         ...Array.from({ length: 3 }, (_, i) => ({ ...project(i), type: 'performance',
           amount: 10000.01, date: '2030-02-27', completed: true })),
         ...[3000.5, -500.25, 0].map((amount, i) => ({ ...project(i), type: 'grossProfit',
@@ -334,6 +335,8 @@ test('drill-down', { tag: '@本人、全组和成员明细使用对应周期，�
   const amounts = page.getByRole('dialog', { name: '商机金额明细' })
   await page.getByRole('button', { name: '查看商机工作明细', exact: true }).press('Enter')
   await expect(details.getByText('商机 6 个 · 金额合计 75.00 万元')).toBeVisible()
+  await expect(details.getByRole('cell', { name: '12.500001 万元' })).toBeVisible()
+  await expect(details.getByRole('row').filter({ hasText: '陈晓的项目 6' }).getByRole('cell').last()).toHaveText('—')
   await expect(details).toContainText('目标金额为周计划中各项商机金额之和')
   await expect(details).not.toContainText('业绩目标')
   await expect(details.getByText('周明的项目 1')).toHaveCount(0)
@@ -424,8 +427,8 @@ test('drill-down', { tag: '@本人、全组和成员明细使用对应周期，�
   await expect(amounts.getByText('陈晓的项目 1')).toHaveCount(0)
   expect(queries.at(-1)?.toString()).toBe('kind=quarter&date=2030-01-01&scope=team&dimension=opportunities&groupId=team&memberId=peer')
   const search = amounts.getByRole('textbox')
-  await search.fill('XMpeer3')
-  await expect(amounts.getByText('金额合计 12.50 万元', { exact: true })).toBeVisible()
+  await search.fill('XMpeer0')
+  await expect(amounts.getByText('金额合计 12.500001 万元', { exact: true })).toBeVisible()
   await search.press('Escape')
   await expect(search).toHaveValue('')
   await page.keyboard.press('Escape')

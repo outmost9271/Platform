@@ -21,8 +21,8 @@ type TargetProps = {
 }
 
 export function BoardAmount({ metrics, dimension }: { metrics: Metrics; dimension: AmountKind }) {
-  const { boardMoney, grossProfitMoney } = usePlanLabels()
-  const format = dimension === 'grossProfit' ? grossProfitMoney : boardMoney
+  const { boardMoney } = usePlanLabels()
+  const format = boardMoney[dimension]
   const { amount, amountGoal } = metrics[dimension]
   return <span className={classes.pair}>
     <span data-negative={amount < 0}>{format(amount, false)}</span> <span className={classes.muted}>/ {format(amountGoal)}</span>
@@ -31,7 +31,8 @@ export function BoardAmount({ metrics, dimension }: { metrics: Metrics; dimensio
 
 function AmountTarget({ period, metrics, dimension, team, open, returnTo }: TargetProps & { dimension: AmountKind }) {
   const text = useBilingualText()
-  const { boardMoney, grossProfitMoney, targets } = usePlanLabels()
+  const { boardMoney, targets } = usePlanLabels()
+  const format = boardMoney[dimension]
   const { actual, goal, rate } = boardMeasure(metrics, dimension)
   const profit = dimension === 'grossProfit'
   const metric = {
@@ -42,10 +43,10 @@ function AmountTarget({ period, metrics, dimension, team, open, returnTo }: Targ
   const attainment = boardRateText(rate)
   const progress = rate === null ? null : Math.max(0, Math.min(100, rate))
   const description = profit
-    ? text(`实际毛利 ${grossProfitMoney(actual)}，预估毛利 ${grossProfitMoney(goal)}，达成率 ${attainment}`,
-      `Gross profit ${grossProfitMoney(actual)}, estimated ${grossProfitMoney(goal)}, attainment ${attainment}`)
-    : text(`已完成 ${boardMoney(actual)}，目标 ${boardMoney(goal)}，达成率 ${attainment}`,
-      `Completed ${boardMoney(actual)}, target ${boardMoney(goal)}, attainment ${attainment}`)
+    ? text(`实际毛利 ${format(actual)}，预估毛利 ${format(goal)}，达成率 ${attainment}`,
+      `Gross profit ${format(actual)}, estimated ${format(goal)}, attainment ${attainment}`)
+    : text(`已完成 ${format(actual)}，目标 ${format(goal)}，达成率 ${attainment}`,
+      `Completed ${format(actual)}, target ${format(goal)}, attainment ${attainment}`)
   const source = `${period.kind}-${dimension}-amount`
   const { count, goal: planned } = metrics.opportunities
   return <div className={classes.metric}>

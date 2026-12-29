@@ -9,7 +9,7 @@ import { RowAction } from '@Shared/ui/RowAction'
 import { cooperationFields, type Directory, type Partner } from './partners'
 import styles from './PartnerList.module.css'
 
-const colors = { Core: 'teal', HighValue: 'blue', Standard: 'gray' }
+const colors = { Core: 'teal', HighValue: 'blue', Standard: 'gray', Unspecified: 'gray', NoValue: 'orange', Other: 'violet' }
 const columns = {
   channels: ['scale', 'mainVendors'],
   suppliers: ['supplyScope', 'address'],
@@ -41,7 +41,7 @@ export function PartnerList({ kind, items, deleting, replaced, onContacts, onEdi
         })),
       ]
     }
-    return (detail ? [...columns.suppliers, 'notes'] as const : columns.suppliers)
+    return (detail ? [...columns.suppliers, 'phone', 'email', 'website', 'notes'] as const : columns.suppliers)
       .map((field) => ({ label: t(`suppliers.${field}`), value: item[field] || '—' }))
   }
   return (

@@ -68,6 +68,10 @@
   "not_found": "This customer has been deleted. Refresh the list.",
   "delete_error": "Deletion failed. Customer information has been preserved. Please try again.",
   "full_name": "Customer name",
+  "credit_code": "Unified Social Credit Code",
+  "industry": "Industry",
+  "address": "Address",
+  "notes": "Notes",
   "short_name": "Short name",
   "registration_status": "Status",
   "save": "Save",
@@ -108,6 +112,7 @@
     "revoked": "Revoked",
     "revoked_not_cancelled": "Revoked, not deregistered",
     "abnormal": "Abnormal operations",
-    "other_abnormal": "Other abnormal status"
+    "other_abnormal": "Other abnormal status",
+    "unverified": "Unverified"
   }
 }

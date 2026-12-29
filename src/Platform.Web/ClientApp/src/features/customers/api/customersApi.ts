@@ -8,9 +8,16 @@ export const registrationStatuses = [
   'revoked_not_cancelled',
   'abnormal',
   'other_abnormal',
+  'unverified',
 ] as const
 export type RegistrationStatus = (typeof registrationStatuses)[number]
-export interface CustomerBase {
+export interface CustomerCompanyInfo {
+  creditCode: string | null
+  industry: string | null
+  address: string | null
+  notes: string | null
+}
+export interface CustomerBase extends CustomerCompanyInfo {
   fullName: string
   registrationStatus: RegistrationStatus
 }
@@ -19,7 +26,7 @@ export interface Customer extends CustomerBase {
   shortName: string | null
 }
 export interface CustomerList {
-  items: (Customer & { contactCount: number })[]
+  items: (Omit<Customer, keyof CustomerCompanyInfo> & { contactCount: number })[]
   total: number
   page: number
   requestToken: string

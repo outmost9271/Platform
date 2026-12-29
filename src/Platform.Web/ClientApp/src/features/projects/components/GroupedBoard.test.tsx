@@ -5,6 +5,7 @@ import { I18nextProvider } from 'react-i18next'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { LanguageProvider } from '@Shared/i18n/I18n'
+import { formatMoney } from '@Shared/utils/currency'
 import type { ProjectStatus, ProjectSummary } from '../api/projectApi'
 import type { ProjectLane, useProjectLanes } from '../hooks/useProjectLanes'
 import type { ForecastQuarter, ProjectBoardData } from '../model/projectBoard'
@@ -30,17 +31,17 @@ const boardData: ProjectBoardData = {
     weekNew: metric(100000, 1), monthNew: metric(300000, 3), createdAndWon: metric(200000, 1), nextSigning: metric(500000, 2),
   },
   summary: {
-    count: 4, opportunityAmount: 1150000, openAmount: 750000, contractAmount: 400000,
+    count: 4, opportunityAmount: 1150000.09, openAmount: 750000.09, contractAmount: 400000,
     highRisk: 1, overdue: 1, unfollowed: 2, pending: 1,
   },
-  months: [{ key: '2026-12', metrics: { count: 3, opportunityAmount: 650000 } }],
+  months: [{ key: '2026-12', metrics: { count: 3, opportunityAmount: 650000.09 } }],
   statuses: [
     { key: 'sprint', metrics: { count: 2, opportunityAmount: 300000 } },
-    { key: 'highRisk', metrics: { count: 1, opportunityAmount: 150000 } },
+    { key: 'highRisk', metrics: { count: 1, opportunityAmount: 150000.09 } },
     { key: 'committed', metrics: { count: 1, opportunityAmount: 300000 } },
   ],
   results: [
-    { key: 'open', metrics: { count: 3, opportunityAmount: 750000 } },
+    { key: 'open', metrics: { count: 3, opportunityAmount: 750000.09 } },
     { key: 'won', metrics: { count: 1, opportunityAmount: 400000 } },
     { key: 'lost', metrics: { count: 0, opportunityAmount: 0 } },
     { key: 'invalid', metrics: { count: 0, opportunityAmount: 0 } },
@@ -71,15 +72,17 @@ function renderBoard(expanded: ProjectStatus | null = null, disabledStatus?: Pro
       summaryItem({ id: '2', name: '已成交项目', projectStatus: 'sprint', isLowRisk: true, result: 'won', expectedSigningDate: '2026-12-15', opportunityAmount: 100000 }),
     ], disabledStatus !== 'sprint'),
     makeLane('highRisk', [
-      summaryItem({ id: '3', name: '高风险预警单', projectStatus: 'highRisk', expectedSigningDate: '2026-12-05', opportunityAmount: 150000 }),
+      summaryItem({ id: '3', name: '高风险预警单', projectStatus: 'highRisk', projectType: 'other', expectedSigningDate: '2026-12-05', opportunityAmount: 150000.09 }),
     ], disabledStatus !== 'highRisk'),
     makeLane('committed', [
-      summaryItem({ id: '4', name: '必签大单', projectStatus: 'committed', expectedSigningDate: '2026-12-28', opportunityAmount: 300000 }),
+      summaryItem({ id: '4', name: '必签大单', projectStatus: 'committed', expectedSigningDate: '2026-12-28', opportunityAmount: 300000,
+        sourceId: 'source-4', sourceStage: '商务谈判' }),
     ], disabledStatus !== 'committed'),
   ]
   const groups: ReturnType<typeof useProjectLanes> = {
     lanes, expanded, setExpanded: () => {}, reset: () => {}, unavailable: undefined, loading: false, refresh: () => {},
-    position: () => ({ expanded, sprint: { page: 1, top: 0 }, highRisk: { page: 1, top: 0 }, committed: { page: 1, top: 0 } }),
+    position: () => ({ expanded, sprint: { page: 1, top: 0 }, highRisk: { page: 1, top: 0 },
+      committed: { page: 1, top: 0 }, unknown: { page: 1, top: 0 } }),
   }
   return renderToStaticMarkup(
     <MemoryRouter>
@@ -117,7 +120,10 @@ describe('项目看板布局与字段', () => {
       expect(text).toContain(expected)
     }
     expect(text).toContain('已成交项目客户-2·XM-2赢单低风险')
+    expect(text).toContain('价值认可原阶段：商务谈判')
+    expect(html).not.toContain('待核对项目')
     expect(html).toContain('title="预签已逾期"')
+    for (const amount of [1150000.09, 750000.09, 650000.09, 150000.09]) expect(html).toContain(`title="${formatMoney(amount)}"`)
   })
 
   it('展开单栏时隐藏汇总并显示项目类型列', () => {
@@ -127,7 +133,8 @@ describe('项目看板布局与字段', () => {
     expect(html).not.toContain('aria-label="冲刺项目"')
     expect(html).toContain('aria-label="高风险项目"')
     expect(html).toContain('项目类型')
-    expect(html).toContain('接触类')
+    expect(html).toContain('>其他<')
+    expect(html).toContain(`title="${formatMoney(150000.09)}"`)
     expect(html).toContain('收起高风险项目')
   })
 
