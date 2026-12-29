@@ -23,10 +23,14 @@ export function usePerformance(month: string, query: string) {
   const data = read.query === query ? read.data : undefined
   const pending = read.query !== query || read.pending
 
+  // Reset before painting a new scope, including a quick back navigation while the next request is pending.
+  if (read.query !== query) {
+    setRead({ query, bothViews: read.bothViews, pending: true })
+    setFailure(undefined)
+  }
+
   useEffect(() => {
     let current = true
-    // Keep the authorized tab list stable during navigation, not the previous month's records.
-    setRead((last) => ({ query, bothViews: last.bothViews, data: last.query === query ? last.data : undefined, pending: true }))
     readPerformance(query).then((next) => {
       if (!current) return
       setRead(loaded(query, next))
@@ -40,6 +44,7 @@ export function usePerformance(month: string, query: string) {
 
   function refresh() {
     if (writing.current || pending) return
+    setRead((last) => ({ ...last, pending: true }))
     setAttempt((value) => value + 1)
   }
 

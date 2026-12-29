@@ -17,7 +17,8 @@ export function GroupDialog({ action, data, state, month, stage, close }: {
   const [memberIds, setMemberIds] = useState(() => {
     if (action !== 'roster' || !cycle) return []
     const eligible = new Set(candidates.map(({ id }) => id))
-    return cycle.members.map(({ id }) => id).filter((id) => eligible.has(id))
+    // When leadership changes, the active leader (not the previous month's) manages this draft.
+    return [data.selfId, ...cycle.members.map(({ id }) => id).filter((id) => id !== data.selfId && eligible.has(id))]
   })
   const removed = action === 'roster' ? cycle?.members.filter((member) => !memberIds.includes(member.id)) ?? [] : []
   const changed = action === 'roster' && (removed.length > 0 || memberIds.length !== cycle?.members.length)
@@ -31,7 +32,7 @@ export function GroupDialog({ action, data, state, month, stage, close }: {
 
   async function submit() {
     if (issue || state.saving || state.failure?.needsRefresh) return
-    if (action === 'roster' && (!cycle || !changed || !memberIds.includes(cycle.leaderId))) return
+    if (action === 'roster' && (!cycle || !changed || !memberIds.includes(data.selfId))) return
     const saved = await state.execute(action === 'create' ? { type: action, copyPrevious }
       : action === 'roster' ? { type: action, memberIds } : { type: action, stage })
     if (saved) close()
@@ -48,9 +49,9 @@ export function GroupDialog({ action, data, state, month, stage, close }: {
       {action === 'roster' && cycle && <>
         <AppMultiSelect label="当月参与人" searchable data-autofocus value={memberIds} nothingFoundMessage="没有匹配的组员"
           description="组长必须参与。首次提交计划后，不能再调整当月参与人。"
-          data={candidates.map(({ id, name, position }) => ({ value: id, disabled: id === cycle.leaderId,
-            label: `${name}${position ? ` · ${position}` : ''}${id === cycle.leaderId ? '（组长）' : ''}` }))}
-          onChange={(ids) => setMemberIds(ids.includes(cycle.leaderId) ? ids : [cycle.leaderId, ...ids])} />
+          data={candidates.map(({ id, name, position }) => ({ value: id, disabled: id === data.selfId,
+            label: `${name}${position ? ` · ${position}` : ''}${id === data.selfId ? '（组长）' : ''}` }))}
+          onChange={(ids) => setMemberIds(ids.includes(data.selfId) ? ids : [data.selfId, ...ids])} />
         {removed.length > 0 && <Text size="sm" c="red">保存后将从当月绩效表移除以下成员及其项目：{removed.map((m) => m.name).join('、')}。</Text>}
       </>}
       {action === 'submit' && cycle && <>

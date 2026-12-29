@@ -1,7 +1,7 @@
 import { Button, Group, Table, Text, Title } from '@mantine/core'
 import { useLayoutEffect, useRef } from 'react'
 import { BusinessTable, TableTrigger } from '@Shared/ui/BusinessTable'
-import { total, type Cycle, type Row } from './model'
+import { incompletePlan, incompleteResult, total, type Cycle, type Row } from './model'
 import classes from './Performance.module.css'
 
 export function MemberSummary({ cycle, selfId, activeId, editedRows, showScores, select, editRoster }: {
@@ -37,12 +37,15 @@ export function MemberSummary({ cycle, selfId, activeId, editedRows, showScores,
           const active = member.id === activeId
           const rows = active ? editedRows : member.rows
           const weight = rows && total(rows, 'weight')
+          const pending = !rows || weight !== 100 || rows.some((row) => !row.weight || incompletePlan(row))
+            ? '计划待完善' : showScores && rows.some(incompleteResult) ? '结果待完善' : ''
           const note = [member.id === cycle.leaderId && '组长', member.id === selfId && '本人', `${rows?.length ?? member.rows.length} 项`]
             .filter(Boolean).join(' · ')
           return <Table.Tr key={member.id} ref={active ? selected : undefined} data-selected={active || undefined}>
             <Table.Td>
               <TableTrigger aria-haspopup={false} aria-pressed={active} onClick={() => select(member.id)}>{member.name}</TableTrigger>
               <Text size="xs" c="dimmed" mt={2}>{note}</Text>
+              {pending && <Text size="xs" c="dimmed">{pending}</Text>}
             </Table.Td>
             <Table.Td ta="right">{weight === null ? '—' : `${weight}%`}</Table.Td>
             {showScores && <>

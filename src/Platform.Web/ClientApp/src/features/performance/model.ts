@@ -81,6 +81,7 @@ export function amountError(value: string, field: Amount) {
   if (value === '') return
   if (!/^\d+(?:\.\d{1,2})?$/.test(value) || !Number.isFinite(Number(value))) return '请填非负数，最多两位小数'
   if (field === 'weight' && Number(value) > 100) return '权重不能超过 100%'
+  if (field !== 'weight' && Number(value) > 999999999.99) return '分值整数部分最多九位'
 }
 
 const numberOrNull = (value: string) => value === '' ? null : Number(value)
@@ -100,6 +101,14 @@ export function total(rows: Row[], field: Amount) {
   return values.length ? values.reduce((sum, value) => sum + Math.round(value * 100), 0) / 100 : null
 }
 
+export function incompletePlan(row: Row) {
+  return !row.title.trim() || !row.requirement.trim() || !row.standard.trim() || !row.source.trim()
+}
+
+export function incompleteResult(row: Row) {
+  return !row.completion.trim() || row.selfScore === null || row.selfScore !== row.leaderScore
+}
+
 export function submissionIssue(cycle: Cycle, stage: Stage) {
   if (stage === 'plan' && cycle.resultSubmitted) return '结果已提交，计划已锁定。'
   if (stage === 'result' && (!cycle.planSubmitted || cycle.planChanged)) return '请先提交全组最新计划。'
@@ -110,9 +119,13 @@ export function submissionIssue(cycle: Cycle, stage: Stage) {
     if (rows.some((row) => row.weight === null || row.weight <= 0) || total(rows, 'weight') !== 100) {
       return `${name}：各项权重须大于 0，合计为 100%。`
     }
+    const missing = rows.findIndex(incompletePlan)
+    if (missing >= 0) return `${name}：请补全第 ${missing + 1} 项的考核项目、指标要求、评分标准和数据来源。`
     if (stage === 'plan') continue
-    const index = rows.findIndex(({ selfScore, leaderScore }) => selfScore === null || selfScore !== leaderScore)
-    if (index >= 0) return `${name}：第 ${index + 1} 项的自评得分和上级得分须填写且一致。`
+    const index = rows.findIndex(incompleteResult)
+    if (index >= 0) return rows[index].completion.trim()
+      ? `${name}：第 ${index + 1} 项的自评得分和上级得分须填写且一致。`
+      : `${name}：请填写第 ${index + 1} 项的完成情况。`
   }
 }
 

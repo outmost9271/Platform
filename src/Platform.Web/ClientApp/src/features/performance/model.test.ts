@@ -82,6 +82,10 @@ describe('全组提交条件', () => {
     expect(check([99.99])).toContain('组员乙')
     expect(check([100, 0])).toContain('组员乙')
     expect(check([])).toContain('组员乙')
+    const blank = { ...cycle, members: [{ ...member, rows: [{ ...row, source: '  ' }] }] }
+    expect(submissionIssue(blank, 'plan')).toContain('数据来源')
+    const unfinished = { ...cycle, members: [{ ...member, rows: [{ ...row, completion: '  ' }] }] }
+    expect(submissionIssue(unfinished, 'result')).toContain('完成情况')
     expect(submissionIssue({ ...cycle, planChanged: true }, 'result')).toBeTruthy()
     expect(submissionIssue({ ...cycle, resultSubmitted: true }, 'plan')).toBeTruthy()
   })
