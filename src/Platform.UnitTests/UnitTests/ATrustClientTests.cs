@@ -59,11 +59,11 @@ public sealed class ATrustClientTests
     [Fact]
     public async Task Exchange_SignsRawUtf8ValuesAndSendsOneEscapedGet()
     {
-        var sent = new List<(HttpMethod Method, string? Url, string? Type, long? Length, string Signature)>();
+        var sent = new List<(HttpMethod Method, string? Url, bool HasBody, string Agent, string Accept, string Signature)>();
         using var http = new HttpClient(new Stub(request =>
         {
-            sent.Add((request.Method, request.RequestUri?.AbsoluteUri, request.Content?.Headers.ContentType?.MediaType,
-                request.Content?.Headers.ContentLength, request.Headers.GetValues("X-SDP-Signature").Single()));
+            sent.Add((request.Method, request.RequestUri?.AbsoluteUri, request.Content != null,
+                request.Headers.UserAgent.ToString(), request.Headers.Accept.ToString(), request.Headers.GetValues("X-SDP-Signature").Single()));
             return Json("""
                 {"code":0,"data":{"name":"Example","userDirectoryName":"测试目录","userDirectoryType":"LDAP",
                 "authMethod":"custom","externalId":"ext-7","status":1}}
@@ -76,8 +76,9 @@ public sealed class ATrustClientTests
         Assert.Equal(HttpMethod.Get, actual.Method);
         Assert.Equal(Root + "/passport/v1/user/getUserInfoByCode?appid=unit%2Btest&code=%E7%A0%81%2B%2F%3F%26%3D",
             actual.Url);
-        Assert.Equal("application/json", actual.Type);
-        Assert.Equal(0L, actual.Length);
+        Assert.False(actual.HasBody);
+        Assert.Equal("Platform-ATrust/1.0", actual.Agent);
+        Assert.Equal("application/json", actual.Accept);
         using var mac = new HMACSHA256("fake-密钥"u8.ToArray());
         var expected = mac.ComputeHash("appid=unit+test\ncode=码+/?&="u8.ToArray());
         Assert.Equal(Convert.ToHexStringLower(expected), actual.Signature);
@@ -134,6 +135,16 @@ public sealed class ATrustClientTests
             return response;
         }));
         await Reject(() => Client(http).ExchangeAsync("fake-code", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Exchange_DiagnosticsReportOnlyFixedStagesAndNumericErrors()
+    {
+        var stages = new List<string>();
+        using var http = new HttpClient(new Stub(_ => Json("{\"code\":75591006,\"message\":\"sensitive\"}", HttpStatusCode.Unauthorized)));
+        var client = new ATrustClient(http, new Uri(Root), "app", "private", stages.Add);
+        await Reject(() => client.ExchangeAsync("private-code", TestContext.Current.CancellationToken));
+        Assert.Equal("http:401:json:provider:75591006", Assert.Single(stages));
     }
 
     [Fact]

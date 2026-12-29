@@ -9,13 +9,19 @@ using static System.Net.WebUtility;
 namespace Platform.ATrustLab;
 
 internal sealed record LabSession(string Nonce, ATrustIdentity? Actor = null, Guid? BindingId = null,
-    Guid? Revision = null, string? Stamp = null);
+    Guid? Revision = null, string? Stamp = null)
+{
+    // Public display generation, not a session key or an antiforgery token.
+    public Guid ViewId { get; init; } = Guid.NewGuid();
+    public DateTimeOffset ExpiresAt { get; init; }
+}
 
 // Never issue a Platform login cookie. The only resource on this listener is an identity check page.
 internal sealed class LabFlow(LabOptions options, HttpClient http, ILabSessions sessions,
     AppDbContext db, ILogger<LabFlow> logger)
 {
-    private readonly ATrustClient _client = new(http, options.Endpoint, options.AppId, options.AppSecret);
+    private readonly ATrustClient _client = new(http, options.Endpoint, options.AppId, options.AppSecret,
+        stage => logger.LogWarning("零信任票据兑换失败，阶段：{Stage}", stage));
     private const string Cookie = "__Host-ATrustLab";
     private const string Start = "/sso/atrust/start";
     private const string Callback = "/sso/atrust/callback";
@@ -23,7 +29,7 @@ internal sealed class LabFlow(LabOptions options, HttpClient http, ILabSessions 
     private const string Logout = "/sso/atrust/logout";
     private const string Retry = "<a href=\"" + Start + "\">使用零信任重新登录</a>";
     private static readonly TimeSpan Pending = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan Active = TimeSpan.FromMinutes(15);
+    private readonly TimeSpan _active = TimeSpan.FromSeconds(options.SessionSeconds);
     private static string RandomToken() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
     private sealed record Choice(Guid Id, Guid Revision, Guid UserId, string Name, string? Stamp);
 
@@ -31,7 +37,10 @@ internal sealed class LabFlow(LabOptions options, HttpClient http, ILabSessions 
     {
         var resp = ctx.Response;
         resp.Headers.CacheControl = "no-store";
-        resp.Headers["Referrer-Policy"] = "no-referrer";
+        // A no-referrer document sends Origin: null on ordinary browser form POSTs.
+        // Only the clean form URL may be sent to this origin. Never forward callback parameters.
+        resp.Headers["Referrer-Policy"] = ctx.Request.Path == "/" && !ctx.Request.QueryString.HasValue
+            ? "same-origin" : "no-referrer";
         resp.Headers.ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
         resp.Headers.XContentTypeOptions = "nosniff";
         if (!options.Accepts(ctx)) { resp.StatusCode = 403; return; }
@@ -88,7 +97,13 @@ internal sealed class LabFlow(LabOptions options, HttpClient http, ILabSessions 
             return;
         }
 
+        if (HttpMethods.IsGet(req.Method) && path == "/sso/atrust/signed-out")
+        {
+            await Page(ctx, 200, "已退出本次联调", "零信任仍可能在线，换人使用前请先退出零信任。" + Retry);
+            return;
+        }
         var get = HttpMethods.IsGet(req.Method) && path == "/";
+        if (get && req.QueryString.HasValue) { RedirectHome(ctx); return; }
         var post = HttpMethods.IsPost(req.Method) && path is Choose or Logout;
         if (!get && !post) { ctx.Response.StatusCode = 404; return; }
         var session = key == null ? null : await sessions.ReadAsync(key, false);
@@ -100,16 +115,24 @@ internal sealed class LabFlow(LabOptions options, HttpClient http, ILabSessions 
         if (post)
         {
             if (!req.HasFormContentType || req.Headers.Origin.ToString() != options.PublicOrigin.GetLeftPart(UriPartial.Authority))
-            { ctx.Response.StatusCode = 403; return; }
+            {
+                logger.LogWarning("拒绝来源或格式不符的联调表单。");
+                await Page(ctx, 403, "请求来源验证失败", Retry);
+                return;
+            }
             var form = await req.ReadFormAsync(ctx.RequestAborted);
             if (form["nonce"].Count != 1 || form["nonce"][0] != session.Nonce || await sessions.ReadAsync(key!, true) != session)
-            { ctx.Response.StatusCode = 403; return; }
+            {
+                await Page(ctx, 403, "表单已失效", Retry);
+                return;
+            }
             ctx.Response.Cookies.Delete(Cookie, CookieOptions());
             if (path == Logout)
             {
                 logger.LogInformation("退出联调：目录 {Directory}，登录名 {Login}，绑定 {Binding}",
                     current.DirectoryName, current.LoginName, session.BindingId);
-                await Page(ctx, 200, "已退出本次联调", "零信任仍可能在线，换人使用前请先退出零信任。" + Retry);
+                await Page(ctx, 200, "已退出本次联调", "零信任仍可能在线，换人使用前请先退出零信任。" + Retry,
+                    signedOut: true);
                 return;
             }
             if (session.BindingId != null || form["choice"].Count != 1 || !options.Allows(current))
@@ -139,12 +162,12 @@ internal sealed class LabFlow(LabOptions options, HttpClient http, ILabSessions 
         {
             var buttons = string.Concat(permitted.Select(c =>
                 $"<button name=choice value=\"{c.Id:N}:{c.Revision:N}\">{HtmlEncode(c.Name)}</button>"));
-            await Page(ctx, 200, "选择登录身份", who + $"<form method=post action=\"{Choose}\">{nonce}{buttons}</form>" + exit);
+            await Page(ctx, 200, "选择登录身份", who + $"<form method=post action=\"{Choose}\">{nonce}{buttons}</form>" + exit, session);
         }
         else
         {
             var change = permitted.Length > 1 ? $"<a href=\"{Start}\">重新验证并切换身份</a>" : "";
-            await Page(ctx, 200, "身份验证通过", who + $"<p>本地身份：{HtmlEncode(active.Name)}</p>" + change + exit);
+            await Page(ctx, 200, "身份验证通过", who + $"<p>本地身份：{HtmlEncode(active.Name)}</p>" + change + exit, session);
         }
     }
 
@@ -161,7 +184,7 @@ internal sealed class LabFlow(LabOptions options, HttpClient http, ILabSessions 
 
     private async Task SignInAsync(HttpContext ctx, ATrustIdentity actor, Choice choice)
     {
-        await SetAsync(ctx, new LabSession(RandomToken(), actor, choice.Id, choice.Revision, choice.Stamp), Active);
+        await SetAsync(ctx, new LabSession(RandomToken(), actor, choice.Id, choice.Revision, choice.Stamp), _active);
         logger.LogInformation("联调验证通过：目录 {Directory}，登录名 {Login}，本地用户 {LocalUser}，绑定 {Binding}",
             actor.DirectoryName, actor.LoginName, choice.UserId, choice.Id);
     }
@@ -174,7 +197,7 @@ internal sealed class LabFlow(LabOptions options, HttpClient http, ILabSessions 
     private async Task SetAsync(HttpContext ctx, LabSession value, TimeSpan ttl)
     {
         var key = RandomToken();
-        await sessions.PutAsync(key, value, ttl);
+        await sessions.PutAsync(key, value with { ExpiresAt = DateTimeOffset.UtcNow + ttl }, ttl);
         ctx.Response.Cookies.Append(Cookie, key, CookieOptions());
     }
 
@@ -186,14 +209,52 @@ internal sealed class LabFlow(LabOptions options, HttpClient http, ILabSessions 
 
     private static Task Unavailable(HttpContext ctx) => Page(ctx, 403, "没有可用的本地身份", "请联系管理员核对账号绑定。" + Retry);
 
-    private static Task Page(HttpContext ctx, int code, string heading, string content)
+    private static Task Page(HttpContext ctx, int code, string heading, string content,
+        LabSession? session = null, bool signedOut = false)
     {
+        var script = "";
+        if (session != null || signedOut)
+        {
+            var nonce = RandomToken();
+            var policy = ctx.Response.Headers.ContentSecurityPolicy.ToString();
+            ctx.Response.Headers.ContentSecurityPolicy = $"{policy}; script-src 'nonce-{nonce}'";
+            // A hidden tab must not keep rendering a previous identity. Never poll the gateway
+            // (that would also distort its inactivity timeout). Redis remains authoritative.
+            var remaining = session == null ? 0 : Math.Max(0, (long)(session.ExpiresAt - DateTimeOffset.UtcNow).TotalMilliseconds);
+            script = $$"""
+                <script nonce="{{nonce}}">
+                (() => {
+                  const version = '{{session?.ViewId.ToString("N") ?? "logout"}}';
+                  const channel = 'BroadcastChannel' in window ? new BroadcastChannel('atrust-lab-view') : null;
+                  if (version === 'logout') {
+                    history.replaceState(null, '', '/sso/atrust/signed-out');
+                    channel?.postMessage(version);
+                    return;
+                  }
+                  const main = document.querySelector('main');
+                  const deadline = Date.now() + {{remaining}};
+                  const clear = () => { main.hidden = true; main.replaceChildren(); };
+                  const refresh = () => { clear(); location.replace('/'); };
+                  if (channel) {
+                    channel.onmessage = e => { if (e.data !== version) refresh(); };
+                    channel.postMessage(version);
+                  }
+                  addEventListener('pagehide', () => { channel?.close(); clear(); });
+                  addEventListener('pageshow', e => { if (e.persisted) refresh(); });
+                  document.addEventListener('visibilitychange', () => {
+                    if (!document.hidden && Date.now() >= deadline) refresh();
+                  });
+                  setTimeout(refresh, {{remaining}} + 200);
+                })();
+                </script>
+                """;
+        }
         ctx.Response.ContentType = "text/html; charset=utf-8";
         ctx.Response.StatusCode = code;
         return ctx.Response.WriteAsync($$"""
             <!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>{{heading}} · 零信任联调</title>
             <style>body{font:16px/1.65 system-ui;color:#202b3c;background:#f5f7fa;margin:0}main{margin:12vh auto;max-width:28rem;padding:32px;background:white;border-radius:12px}small{color:#53657a}h1{font-size:24px}a,button{display:block;margin-top:14px;color:#1758b0}button{font:inherit;width:100%;background:#eff5fc;border:1px solid #c4d7f0;padding:10px;border-radius:5px;cursor:pointer}form+form button{background:white;color:#394458}</style>
-            <main><small>CRM · 隔离联调，不含业务数据</small><h1>{{heading}}</h1>{{content}}</main></html>
+            <main><small>CRM · 隔离联调，不含业务数据</small><h1>{{heading}}</h1>{{content}}</main>{{script}}</html>
             """, ctx.RequestAborted);
     }
 }

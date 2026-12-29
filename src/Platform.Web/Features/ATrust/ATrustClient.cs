@@ -12,7 +12,8 @@ using System.Threading.Tasks;
 namespace Platform.Web.Features.ATrust;
 
 // The caller supplies a dedicated client with redirects, cookies and HTTP logging disabled.
-internal sealed class ATrustClient(HttpClient http, Uri endpoint, string appId, string appSecret)
+internal sealed class ATrustClient(HttpClient http, Uri endpoint, string appId, string appSecret,
+    Action<string>? reportFailure = null)
 {
     private const int MaxResponseBytes = 64 * 1024;
     private readonly Uri _endpoint = RequireRoot(endpoint);
@@ -31,16 +32,17 @@ internal sealed class ATrustClient(HttpClient http, Uri endpoint, string appId, 
 
     internal async Task<ATrustIdentity> ExchangeAsync(string code, CancellationToken cancellationToken)
     {
+        // Fixed stage names and numeric protocol codes only. Never include the URL or raw response.
+        var stage = "code";
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
             RequireText(code, 4096);
             var url = new Uri(_endpoint, "/passport/v1/user/getUserInfoByCode" +
                 $"?appid={Uri.EscapeDataString(_appId)}&code={Uri.EscapeDataString(code)}");
-            using var request = new HttpRequestMessage(HttpMethod.Get, url)
-            {
-                Content = new StringContent(string.Empty, Encoding.UTF8, "application/json")
-            };
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.UserAgent.ParseAdd("Platform-ATrust/1.0");
+            request.Headers.Accept.ParseAdd("application/json");
             // Sign the unescaped UTF-8 values separated by one LF, not the URL query.
             var signature = HMACSHA256.HashData(Encoding.UTF8.GetBytes(_appSecret),
                 Encoding.UTF8.GetBytes($"appid={_appId}\ncode={code}"));
@@ -49,36 +51,59 @@ internal sealed class ATrustClient(HttpClient http, Uri endpoint, string appId, 
             // ResponseHeadersRead stops HttpClient's own timeout at the headers.
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(http.Timeout);
+            stage = "transport";
             using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-            if (response.StatusCode != HttpStatusCode.OK)
-                throw new HttpRequestException();
-
+            stage = response.StatusCode == HttpStatusCode.OK ? "body" : $"http:{(int)response.StatusCode}";
             await response.Content.LoadIntoBufferAsync(MaxResponseBytes, timeout.Token);
             var bytes = await response.Content.ReadAsByteArrayAsync(timeout.Token);
+            if (response.StatusCode != HttpStatusCode.OK)
+                stage += bytes.Length == 0 ? ":empty" : response.Content.Headers.ContentType?.MediaType switch
+                {
+                    "text/html" => ":html",
+                    "application/json" => ":json",
+                    _ => ":other"
+                };
             if (bytes.Length > MaxResponseBytes || !Utf8.IsValid(bytes))
                 throw new JsonException();
             using var document = JsonDocument.Parse(bytes);
-            return ReadIdentity(document.RootElement);
+            if (response.StatusCode != HttpStatusCode.OK)
+            {
+                if (document.RootElement.TryGetProperty("code", out var errorCode) &&
+                    int.TryParse(errorCode.ToString(), out var error)) stage += $":provider:{error}";
+                throw new HttpRequestException();
+            }
+            return ReadIdentity(document.RootElement, step => stage = step);
         }
         catch (Exception)
         {
             // Never propagate a transport URL, response text or an inner exception, even on cancellation.
             cancellationToken.ThrowIfCancellationRequested();
+            reportFailure?.Invoke(stage);
             throw new InvalidOperationException("aTrust 身份验证失败。");
         }
     }
 
-    private static ATrustIdentity ReadIdentity(JsonElement root)
+    private static ATrustIdentity ReadIdentity(JsonElement root, Action<string> stage)
     {
+        stage("envelope");
         RejectAmbiguousKeys(root);
-        if (root.GetProperty("code").GetInt32() != 0)
+        var result = root.GetProperty("code").GetInt32();
+        if (result != 0)
+        {
+            stage($"provider:{result}");
             throw new JsonException();
+        }
 
+        stage("identity");
         var data = root.GetProperty("data");
         RejectAmbiguousKeys(data);
+        stage("status");
         var status = data.GetProperty("status").GetInt32();
         if (status != 1)
+        {
+            stage($"status:{status}");
             throw new JsonException();
+        }
 
         return new ATrustIdentity(
             Field("userDirectoryName", 128), Field("name", 128), Field("authMethod", 64),
@@ -86,6 +111,7 @@ internal sealed class ATrustClient(HttpClient http, Uri endpoint, string appId, 
 
         string Field(string name, int limit, bool optional = false)
         {
+            stage(name);
             var value = data.TryGetProperty(name, out var property) ? property.GetString() : null;
             return optional && string.IsNullOrEmpty(value) ? string.Empty : RequireText(value, limit);
         }

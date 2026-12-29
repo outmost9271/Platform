@@ -197,6 +197,7 @@ public sealed class ATrustBindingTests : IDisposable
             Allowed = [new("East", "alex", "test-corp", "test-scan"), new("West", "alex", "test-corp", "test-scan")]
         };
         settings.Validate();
+        Assert.Equal(900, settings.SessionSeconds);
         var source = new IdentityResponse();
         using var http = new HttpClient(source);
         var sessions = new TestSessions();
@@ -233,6 +234,7 @@ public sealed class ATrustBindingTests : IDisposable
             var query = QueryHelpers.ParseQuery(new Uri(start.Headers.Location.ToString()).Query);
             var callback = $"/sso/atrust/callback?state={query["state"]}&code=demo";
             var result = await Send(callback);
+            Assert.Equal("no-referrer", result.Headers["Referrer-Policy"].ToString());
             Assert.Equal(403, (await Send(callback)).StatusCode);
             return result.StatusCode;
         }
@@ -241,13 +243,20 @@ public sealed class ATrustBindingTests : IDisposable
         Assert.Equal(303, await Enter());
         var picker = await sessions.ReadAsync(key!, false);
         Assert.Null(picker!.BindingId);
+        var formPage = await Send("/");
+        Assert.Equal("same-origin", formPage.Headers["Referrer-Policy"].ToString());
+        Assert.Contains("script-src 'nonce-", formPage.Headers.ContentSecurityPolicy.ToString());
+        Assert.Equal(303, (await Send("/?unexpected=1")).StatusCode);
         Assert.Equal(403, (await Send("/sso/atrust/choose", "bad", $"{personal.Id:N}:{personal.Revision:N}")).StatusCode);
         Assert.Equal(403, (await Send("/sso/atrust/choose", picker.Nonce, $"{other.Id:N}:{other.Revision:N}")).StatusCode);
         Assert.Equal(303, await Enter());
         picker = await sessions.ReadAsync(key!, false);
         Assert.Equal(303, (await Send("/sso/atrust/choose", picker!.Nonce, $"{shared.Id:N}:{shared.Revision:N}")).StatusCode);
         var oldKey = key!;
-        Assert.Equal(shared.Id, (await sessions.ReadAsync(oldKey, false))!.BindingId);
+        var active = await sessions.ReadAsync(oldKey, false);
+        Assert.Equal(shared.Id, active!.BindingId);
+        Assert.NotEqual(picker.ViewId, active.ViewId);
+        Assert.InRange((active.ExpiresAt - DateTimeOffset.UtcNow).TotalSeconds, 890, 900);
         Assert.Equal(200, (await Send("/")).StatusCode);
         source.Directory = "West";
         Assert.Equal(303, await Enter());
@@ -266,6 +275,9 @@ public sealed class ATrustBindingTests : IDisposable
         Assert.Equal(200, exit.StatusCode);
         Assert.False(exit.Headers.ContainsKey("Location"));
         Assert.Null(await sessions.ReadAsync(logoutKey, false));
+        var signedOut = await Send("/sso/atrust/signed-out");
+        Assert.Equal(200, signedOut.StatusCode);
+        Assert.False(signedOut.Headers.ContainsKey("Location"));
     }
 
     [Fact]

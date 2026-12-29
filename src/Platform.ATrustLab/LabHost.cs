@@ -100,6 +100,7 @@ internal sealed class LabOptions
     public required string AppId { get; init; }
     public required string AppSecret { get; init; }
     public LabGrant[] Allowed { get; init; } = [];
+    public int SessionSeconds { get; init; } = 900;
 
     public void Validate()
     {
@@ -107,7 +108,7 @@ internal sealed class LabOptions
             !PublicOrigin.IsAbsoluteUri || PublicOrigin.Scheme != Uri.UriSchemeHttps ||
             PublicOrigin.HostNameType != UriHostNameType.Dns || PublicOrigin.PathAndQuery != "/" ||
             PublicOrigin.UserInfo != "" || PublicOrigin.Fragment != "" || PublicOrigin.Host == Endpoint.Host ||
-            Allowed.Any(g => !g.Valid))
+            SessionSeconds is < 30 or > 900 || Allowed.Any(g => !g.Valid))
             throw new InvalidOperationException("联调入口、网关或允许的企业微信身份配置无效。");
     }
 
