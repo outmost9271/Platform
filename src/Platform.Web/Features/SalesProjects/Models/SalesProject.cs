@@ -126,6 +126,9 @@ public sealed class ProjectContent
     public string Requirement { get; set; } = "";
     public string Budget { get; set; } = "";
     public Dictionary<int, ProjectStageData> Stages { get; set; } = new();
+    // Only the explicit early-closing command sets this. A missing historical form is not evidence of a shortcut.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? EarlyClosingFrom { get; set; }
     public List<ProjectFollowUp> FollowUps { get; set; } = [];
     public List<ProjectQuote> Quotes { get; set; } = [];
     public int NextQuoteNumber { get; set; } = 1;

@@ -405,6 +405,7 @@ seed
         "ProjectType" AS project_type, "OpportunityAmount" AS amount, "EstimatedGrossProfit" AS estimate, "OwnerId" AS owner_id,
         ("CreatedAt" AT TIME ZONE $$Asia/Shanghai$$)::date AS created,
         ("Content"::jsonb->>$$completedBy$$)::uuid AS completed_by, "Content"::jsonb->$$stages$$ AS stages,
+        ("Content"::jsonb->>$$earlyClosingFrom$$)::int AS early_from,
         CASE WHEN "ProjectType" IN ($$under100k$$, $$renewal$$) THEN ARRAY[1, 4, 6] ELSE ARRAY[1, 2, 3, 4, 5, 6] END AS path,
         ARRAY(SELECT k::int FROM jsonb_object_keys("Content"::jsonb->$$stages$$) k ORDER BY 1) AS saved,
         ("Content"::jsonb->>$$nextQuoteNumber$$)::int AS next_number, "Content"::jsonb->$$events$$ AS events, offers.*
@@ -421,7 +422,7 @@ seed
     SELECT *, stages->$$6$$->$$fields$$ AS fields, stages->$$6$$->$$completedTasks$$ AS tasks
     FROM projects WHERE stage IN (6, 7)
   ), history AS (
-    SELECT stage, result, path, saved, n, jsonb_array_length(events) AS last_event,
+    SELECT stage, result, path, saved, early_from, n, jsonb_array_length(events) AS last_event,
         item->>$$type$$ AS kind, item->>$$description$$ AS description, item->$$stageChange$$ AS change,
         (item->>$$time$$)::timestamptz < lag((item->>$$time$$)::timestamptz) OVER w AS out_of_order,
         count(*) FILTER (WHERE item->>$$type$$ = $$advance$$) OVER w AS advances,
@@ -437,10 +438,14 @@ seed
     AND count(DISTINCT project_type) FILTER (WHERE stage = 1) = 3
     AND count(DISTINCT project_type) FILTER (WHERE stage = 4) = 4
     AND count(DISTINCT project_type) FILTER (WHERE stage = 7) = 3
-    AND bool_and((stage = ANY(path) OR stage = 7) AND saved = ARRAY(SELECT s FROM unnest(path) s WHERE s <= stage))
+    AND count(*) FILTER (WHERE early_from IS NOT NULL) = 1
+    AND bool_and(CASE WHEN early_from IS NULL THEN
+        (stage = ANY(path) OR stage = 7) AND saved = ARRAY(SELECT s FROM unnest(path) s WHERE s <= stage)
+        ELSE (name LIKE $$%园区网络年度巡检$$ AND early_from = 1 AND stage = 7 AND result = $$invalid$$
+            AND saved = ARRAY[1, 6] AND stages->$$1$$->$$completedTasks$$ = $$[]$$::jsonb AND quote_count = 0) IS TRUE END)
     AND bool_and((CASE WHEN stage = 7 THEN result IN ($$won$$, $$lost$$, $$invalid$$) AND completed IS NOT NULL AND completed_by = owner_id
         ELSE result = $$open$$ AND completed IS NULL AND completed_by IS NULL END) IS TRUE)
-    AND (SELECT bool_and((jsonb_array_length(data->$$completedTasks$$) BETWEEN CASE WHEN number::int < stage THEN 3 ELSE 0 END AND 3) IS TRUE)
+    AND (SELECT bool_and((jsonb_array_length(data->$$completedTasks$$) BETWEEN CASE WHEN number::int < coalesce(early_from, stage) THEN 3 ELSE 0 END AND 3) IS TRUE)
         FROM projects, jsonb_each(stages) AS form(number, data) WHERE number::int < 6)
     -- A saved win is still editable until the owner confirms completion. Only wins carry money and tasks.
     AND (SELECT bool_or(stage = 6 AND name = $$麓衡传动生产网接入改造$$ AND fields->>$$项目结果$$ = $$won$$
@@ -455,12 +460,12 @@ seed
             AND (stage = 6 OR (fields->>$$项目结果$$ = result AND (fields->>$$完结日期$$)::date = completed
                 AND length(btrim(fields->>$$项目总结$$)) > 0))) IS TRUE) FROM closing)
     AND bool_and(next_number IS NOT DISTINCT FROM quote_count + 1 AND active <= 1)
-    AND bool_and((stage >= 4) = (quote_count > 0))
+    AND bool_and((4 = ANY(saved)) = (quote_count > 0))
     AND bool_or(stage = 4 AND quote_count = 1 AND drafts = 1)
     AND bool_or(stage = 4 AND drafts >= 2 AND active = 0)
     AND bool_or(stage = 4 AND rejected AND drafts > 0 AND active = 0)
     AND bool_or(stage = 4 AND pending) AND bool_or(stage = 4 AND later_draft)
-    AND bool_and(stage < 5 OR approved_total IS NOT NULL)
+    AND bool_and(early_from IS NOT NULL OR stage < 5 OR approved_total IS NOT NULL)
     AND bool_or(result = $$won$$ AND completed IS NOT NULL AND later_draft
         AND approved_total = 360500 AND approved_total <> amount AND approved_total <> draft_total)
     AND bool_and(events->0->>$$type$$ IS NOT DISTINCT FROM $$create$$)
@@ -470,7 +475,8 @@ seed
             OR (change->>$$stage$$)::int IS DISTINCT FROM CASE WHEN kind = $$complete$$ THEN 7 ELSE saved[advances::int + 1] END
             OR change->>$$result$$ IS DISTINCT FROM CASE WHEN kind = $$complete$$ THEN result END))
         OR (kind = $$advance$$ AND (saves <> advances OR (path = ARRAY[1, 4, 6] AND description IS DISTINCT FROM
-            CASE advances WHEN 1 THEN $$需求识别 → 引导采购$$ ELSE $$引导采购 → 项目完结$$ END)))
+            CASE WHEN early_from = 1 THEN $$提前完结：需求识别 → 项目完结（仅输单或无效）$$
+                WHEN advances = 1 THEN $$需求识别 → 引导采购$$ ELSE $$引导采购 → 项目完结$$ END)))
         OR (kind = $$advance$$ AND saved[advances::int] = 4 AND quote_events < 2)
         OR (kind IN ($$quote$$, $$submit$$, $$approval$$, $$withdraw$$) AND (saves <> advances + 1 OR saved[saves::int] IS DISTINCT FROM 4))
         OR (kind = $$complete$$ AND n <> last_event)

@@ -87,7 +87,7 @@ public static class SalesProjectRules
     public static bool StageReady(int stage, ProjectContent content) => StageError(stage, content) == null;
 
     // Local and imported projects use the same gate: only the saved work of the current stage.
-    internal static string? StageError(int number, ProjectContent content)
+    internal static string? StageError(int number, ProjectContent content, DateOnly created = default)
     {
         if (number is < 1 or > ClosingStage) return "当前项目阶段不可推进";
         var stage = Stages[number - 1];
@@ -108,7 +108,7 @@ public static class SalesProjectRules
             var tasks = stage.Tasks.Where(t => !data.CompletedTasks.Contains(t)).ToArray();
             if (tasks.Length > 0) actions.Add("勾选：" + string.Join('、', tasks));
         }
-        if (stage.Number == ClosingStage && ClosingError(data, DateOnly.MinValue) is { } invalid) actions.Add(invalid);
+        if (stage.Number == ClosingStage && ClosingError(data, created, content.EarlyClosingFrom.HasValue) is { } invalid) actions.Add(invalid);
         if (actions.Count > 0) actions.Add("保存阶段");
         if (stage.Number == QuoteStage && !QuoteApproved(content))
             actions.Add(content.Quotes.Any(q => q.Status == "pending") ? "等待报价审批通过" : "在「报价单」中提交报价并通过全部审批");
@@ -116,9 +116,10 @@ public static class SalesProjectRules
     }
 
     // Incomplete drafts are allowed. Signed amounts and fulfilment checks belong only to wins.
-    internal static string? ClosingError(ProjectStageData data, DateOnly created)
+    internal static string? ClosingError(ProjectStageData data, DateOnly created, bool earlyClosing)
     {
         var result = data.Fields.GetValueOrDefault("项目结果", "");
+        if (earlyClosing && result == "won") return "提前完结只能选择输单或无效，赢单请回退后按正常流程推进";
         if (result.Length > 0 && !IsCompletionResult(result)) return "请选择有效的项目结果";
         var date = data.Fields.GetValueOrDefault("完结日期", "");
         if (date.Length > 0 && (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
@@ -158,8 +159,8 @@ public static class SalesProjectRules
 
     public static bool CanComplete(int stage, ProjectContent content) => CompletionError(stage, content) == null;
 
-    internal static string? CompletionError(int stage, ProjectContent content) => stage == ClosingStage
-        ? StageError(stage, content) : "请先按流程进入「项目完结」阶段";
+    internal static string? CompletionError(int stage, ProjectContent content, DateOnly created = default) => stage == ClosingStage
+        ? StageError(stage, content, created) : "请先按流程进入「项目完结」阶段";
 
     internal static ProjectApprovalSettings ApprovalSettings(List<ProjectApprovalRoute> routes, Guid? defaultRouteId,
         List<ProjectApprovalAssignment> assignments)

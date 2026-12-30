@@ -157,9 +157,7 @@ internal static partial class Workbench
                 "人员成本已含跨区交通。", "备件边界明确，可以提交。")],
             outcome: ("lost", "客户选择在三个办公点均有常驻人员的供应商。下次续签前先核实各办公点的驻场要求和人力成本。"), analysis: AnalysisProgress.Negotiation);
         Add(7, 1, SalesProjectRules.ClosingStage, 43, "园区网络年度巡检", 88_000, "接入设备分散，缺少端口和链路健康记录。", "年度维护费已留九万元。",
-            criterion: "关键设备覆盖率达到百分之百。", projectType: "under100k",
-            offers: [new("approved", "季度巡检配合月度远程检查。", [
-                new("园区网络巡检", "含关键设备巡查和端口利用率月报", 4, "季", 15480, 21500)], "设备清单已确认。", "符合本期采购范围。")],
+            criterion: "关键设备覆盖率达到百分之百。", projectType: "under100k", closeFromDiscovery: true,
             outcome: ("invalid", "集团改为统一采购巡检服务，分公司撤销本次采购。已把设备清单移交集团采购负责人，后续跟进统采安排。"));
         Add(0, 0, SalesProjectRules.ClosingStage, 0, "生产网接入改造", 152_000, "车间接入设备端口不足，新工位无法联网。", "产线改造费已列十六万元。",
             "分区更换接入交换机，保留现有上联。", "车间主管同意利用换班时间切换。", "新增工位全部上线，原有采集终端保持连接。",
@@ -216,9 +214,14 @@ internal static partial class Workbench
             (int Ago, string Text, string Next)? visit = null, SalesOffer[]? offers = null, (string Result, string Summary)? outcome = null,
             DateOnly? opened = null, string? projectStatus = null, string projectType = "initialContact", DateOnly? expectedSigningDate = null,
             AnalysisProgress analysis = AnalysisProgress.Evaluation, UserInfo? visitAuthor = null,
-            bool isImportant = false, bool isLowRisk = false)
+            bool isImportant = false, bool isLowRisk = false, bool closeFromDiscovery = false)
         {
             var path = SalesProjectRules.StagePath(SalesProjectRules.IsSimplifiedType(projectType)).Select(n => SalesProjectRules.Stages[n - 1]).ToList();
+            if (closeFromDiscovery) {
+                if (stage != SalesProjectRules.ClosingStage || offers != null || outcome?.Result is not ("lost" or "invalid"))
+                    throw new InvalidOperationException($"{title} 的需求识别提前完结样例无效。");
+                path.RemoveRange(1, path.Count - 2);
+            }
             var stageIndex = path.FindIndex(s => s.Number == stage);
             if (stageIndex < 0) throw new InvalidOperationException($"{title} 的项目类型 {projectType} 不包含阶段 {stage}。");
             if (offers != null && stage < SalesProjectRules.QuoteStage) throw new InvalidOperationException($"{title} 尚未进入引导采购。");
@@ -300,9 +303,11 @@ internal static partial class Workbench
             var closing = outcome ?? (Result: "won", Summary: "");
             string[] ClosingFields()
             {
-                var quote = SalesProjectRules.ApprovedQuote(content) ?? throw new InvalidOperationException($"{project.Name} 缺少生效报价。");
-                return [closing.Result, closingDay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                    closing.Result == "won" ? quote.Total.ToString("0.00", CultureInfo.InvariantCulture) : "", closing.Summary];
+                var signedAmount = closing.Result == "won"
+                    ? SalesProjectRules.ApprovedQuote(content)?.Total.ToString("0.00", CultureInfo.InvariantCulture)
+                        ?? throw new InvalidOperationException($"{project.Name} 缺少生效报价。")
+                    : "";
+                return [closing.Result, closingDay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), signedAmount, closing.Summary];
             }
             // 采购审批和推进最迟落在下一阶段当天，不能晚于投标策略的保存时间。
             DateOnly StageDay(int i) => i == stageIndex ? saved : created.AddDays(i * (saved.DayNumber - created.DayNumber) / stageIndex);
@@ -321,7 +326,7 @@ internal static partial class Workbench
                     _ => throw new InvalidOperationException($"未配置阶段 {def.Number} 的项目资料。")
                 };
                 var tasks = def.Tasks.ToList();
-                if (def.Number == SalesProjectRules.ClosingStage && closing.Result != "won") tasks.Clear();
+                if ((def.Number == 1 && closeFromDiscovery) || (def.Number == SalesProjectRules.ClosingStage && closing.Result != "won")) tasks.Clear();
                 else if (i == stageIndex && offers == null && client % 2 == 0) tasks.RemoveAt(tasks.Count - 1);
                 content.Stages[def.Number] = new() { Fields = def.Fields.Zip(values).ToDictionary(x => x.First, x => x.Second), CompletedTasks = tasks };
                 // 年初多个阶段可能落在同一天，给采购报价和审批预留 14、15 点两个时段。
@@ -338,6 +343,12 @@ internal static partial class Workbench
                     for (var slot = 0; slot < bids.Length; slot++) AddOffer(bids[slot], day, end, slot);
                 }
                 if (i == stageIndex) break;
+                if (closeFromDiscovery) {
+                    content.EarlyClosingFrom = project.Stage;
+                    project.Stage = SalesProjectRules.ClosingStage;
+                    Log(At(day, hour, 45), "advance", $"提前完结：{def.Name} → 项目完结（仅输单或无效）", stageChange: project);
+                    continue;
+                }
                 if (!SalesProjectRules.StageReady(def.Number, content)) throw new InvalidOperationException(project.Name);
                 if (def.Number == 2) Follow(day, $"{contact.Name}反馈：{feedback}", $"与技术组核对验收口径：{criterion}",
                     customerCount: 1, contactsPerChannel: 0, at: At(day, hour, 30));
@@ -444,7 +455,7 @@ internal static partial class Workbench
                 project.Result = closing.Result;
                 project.CompletedDate = closingDay;
                 content.CompletedBy = seller.Id;
-                var label = closing.Result switch { "won" => "赢单", "lost" => "输单", _ => "失效" };
+                var label = closing.Result switch { "won" => "赢单", "lost" => "输单", _ => "无效" };
                 Log(At(closingDay, 19), "complete", $"项目完结：{label}", stageChange: project);
             }
             content.Events = [.. content.Events.OrderBy(e => e.Time)];

@@ -109,6 +109,8 @@ public sealed record SalesStageInput(long Version, int Stage, Dictionary<string,
     [StringLength(4000)] string? Requirement = null, [StringLength(2000)] string? Budget = null);
 public sealed record SalesVersionInput(long Version);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SalesEarlyClosingInput([property: JsonRequired] long Version, Guid? WithdrawQuoteId = null);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesRollbackInput(long Version, int TargetStage);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 [JsonNumberHandling(JsonNumberHandling.Strict)]
