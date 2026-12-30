@@ -170,6 +170,7 @@
 @media (min-height: 38rem) {
   .commands { position: sticky; bottom: 0; z-index: 3; }
   .desk:has(.commands) :is(input, textarea, button, [data-bid-invalid]) { scroll-margin-block-end: 9rem; }
+  .desk:has(.commands [role='status']) :is(input, textarea, button, [data-bid-invalid]) { scroll-margin-block-end: 12rem; }
   @container bid-paper (width >= 64rem) {
     .toolbar { position: sticky; top: 0; z-index: 3; padding-block: var(--mantine-spacing-xs); }
     .section :is(input, textarea, button, [data-bid-invalid]) { scroll-margin-block-start: 6rem; }

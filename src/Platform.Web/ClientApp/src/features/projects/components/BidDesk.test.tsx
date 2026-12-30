@@ -1,6 +1,7 @@
 import { MantineProvider } from '@mantine/core'
 import { ModalsProvider } from '@mantine/modals'
 import { createInstance } from 'i18next'
+import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { MemoryRouter } from 'react-router'
@@ -8,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { LanguageProvider } from '@Shared/i18n/I18n'
 import type { ProjectDetail, ProjectMetadata, ProjectQuote } from '../api/projectApi'
 import BidDesk from './BidDesk'
+import ProjectJourney from './ProjectJourney'
 
 const i18n = createInstance()
 await i18n.init({ lng: 'zh-CN', resources: { 'zh-CN': { translation: {} } } })
@@ -26,18 +28,67 @@ const draft: ProjectQuote = {
 const project: ProjectDetail = {
   id: 'p1', code: 'XM001', name: '安全网关升级项目', customerId: 'c1', customerName: '示例客户',
   contacts: [{ id: 'ct1', name: '张经理' }], channels: null, ownerId: 'sales', ownerName: '销售甲', projectStatus: 'committed', isImportant: false, isLowRisk: false,
-  projectType: 'initialContact', opportunityAmount: 50000, expectedSigningDate: '2026-12-31', stage: 4, stagePath: [1, 2, 3, 4, 5, 6],
+  projectType: 'initialContact', opportunityAmount: 50000, estimatedGrossProfit: 10, expectedSigningDate: '2026-12-31', stage: 4, stagePath: [1, 2, 3, 4, 5, 6],
   result: 'open', completedDate: null, createdAt: 1700000000000, updatedAt: 1700000000000, version: 1,
-  allowedProjectTypes: ['initialContact', 'other'], stageReady: false, canComplete: false,
+  allowedProjectTypes: ['initialContact', 'other'], stageReady: false, canComplete: false, progressBlockReason: null,
   content: { requirement: '', budget: '', stages: {}, quotes: [draft], followUps: [], events: [], completedBy: null },
 }
-function render(quote = draft, actor = meta, detail = project) {
+function renderView(view: ReactNode) {
   return renderToStaticMarkup(<MemoryRouter><I18nextProvider i18n={i18n}><LanguageProvider><MantineProvider><ModalsProvider>
-    <BidDesk meta={actor} project={{ ...detail, content: { ...detail.content, quotes: [quote] } }} quoteId={quote.id}
-      listPosition={null} rememberList={() => {}} backLink={null} refresh={null}
-      onSelect={() => {}} onChange={() => {}} onHandled={() => {}} onLock={() => {}} />
+    {view}
   </ModalsProvider></MantineProvider></LanguageProvider></I18nextProvider></MemoryRouter>)
 }
+function render(quote = draft, actor = meta, detail = project) {
+  return renderView(<BidDesk meta={actor} project={{ ...detail, content: { ...detail.content, quotes: [quote] } }} quoteId={quote.id}
+    listPosition={null} rememberList={() => {}} backLink={null} refresh={null}
+    onSelect={() => {}} onChange={() => {}} onHandled={() => {}} onLock={() => {}} />)
+}
+function journey(detail: ProjectDetail) {
+  const stages = [
+    { number: 1, name: '需求识别', fields: [], tasks: [] },
+    { number: 4, name: '引导采购', fields: ['采购方式', '采购要求'], tasks: ['厂商/渠道竞合分析'] },
+    { number: 6, name: '项目完结', fields: ['项目结果', '完结日期', '实际签约金额', '项目总结'], tasks: ['完成合同链签约'] },
+  ]
+  return renderView(<ProjectJourney meta={{ ...meta, stages }} project={{ ...detail, projectType: 'renewal', stagePath: [1, 4, 6] }}
+    onChange={() => {}} onLock={() => {}} onQuote={() => {}} onCloseProject={() => {}} />)
+}
+function button(html: string, label: string) {
+  const match = html.match(/<button\b.*?<\/button>/gs)?.find(tag => tag.includes(`>${label}<`))
+  expect(match).toBeDefined()
+  return match
+}
+
+describe('项目推进与报价提交', () => {
+  it('项目资料缺项与报价、阶段缺项同时可见，不影响保存报价或回退', () => {
+    const progressBlockReason = '请到「项目资料」补充联系人、预估毛利。'
+    const detail = { ...project, progressBlockReason }
+    const bid = render({ ...draft, lines: [] }, meta, detail)
+    expect(bid).toContain('暂不能提交报价')
+    expect(bid).toContain(progressBlockReason)
+    expect(bid).toContain('请配置 1 至 100 条物料')
+    expect(button(bid, '提交审批')).toContain(' disabled=')
+    expect(button(bid, '保存报价')).not.toContain(' disabled=')
+    const stage = journey({ ...detail, content: { ...detail.content, stages: { 4: { fields: { 采购方式: '招标' }, completedTasks: [] } } } })
+    const visible = stage.replace(/<[^>]+>/g, '')
+    expect(visible).toContain(`暂不能推进：${progressBlockReason}`)
+    expect(visible).toContain('还需填写 1 项信息：采购要求')
+    expect(visible).toContain('还需确认 1 个事项：厂商/渠道竞合分析')
+    expect(visible).toContain('尚无生效报价')
+    expect(button(stage, '回退项目阶段')).toContain('aria-disabled="false"')
+  })
+
+  it('完结处显示回退指引和赢单实际字段，不把前置阻断误报为已就绪', () => {
+    const progressBlockReason = '请先回退到「引导采购」，完成报价审批。'
+    const fields = { 项目结果: 'won', 项目总结: '如期签约' }
+    const stage = journey({ ...project, stage: 6, canComplete: true, progressBlockReason,
+      content: { ...project.content, stages: { 6: { fields, completedTasks: [] } } } })
+    const visible = stage.replace(/<[^>]+>/g, '')
+    expect(visible).toContain(`暂不能完结：${progressBlockReason}`)
+    expect(visible).toContain('还需填写 2 项信息：实际签约日期、实际签约金额（元）')
+    expect(visible).toContain('还需确认 1 个事项：完成合同链签约')
+    expect(button(stage, '确认完结')).toContain(' disabled=')
+  })
+})
 
 describe('独立报价单', () => {
   it('编制中直接编辑，概览置于明细和计价区之前，保留保存、复制、删除与审批操作', () => {

@@ -2,7 +2,7 @@ import { Alert, Badge, Button, Group, Stack, Text, Title, Tooltip } from '@manti
 import { notifications } from '@mantine/notifications'
 import { mdiCheck, mdiContentCopy, mdiContentSaveOutline, mdiDownloadOutline, mdiInformationOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Empty } from '@Shared/ui/Empty'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
@@ -14,7 +14,7 @@ import { ImportQuote } from './ImportQuote'
 import { ExportQuote } from './ExportQuote'
 import { externalQuote, type ExternalQuote } from '../model/quoteExport'
 import { BidList, type BidListPosition } from './BidList'
-import { draftFromSheet, quoteStage, sameDraft, selectBid, validateSheet, type BidDraft } from '../model/bidDraft'
+import { draftFromSheet, firstBidIssue, quoteStage, sameDraft, selectBid, validateSheet, type BidDraft } from '../model/bidDraft'
 import { useQuoteLabels } from '../model/projectLabels'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
@@ -48,7 +48,8 @@ export default function BidDesk({
 }: BidDeskProps) {
   const text = useBilingualText()
   const statuses = useQuoteLabels()
-  const { quote, active, canEdit, canCreate, canCopy, canWithdraw, canSubmit, decisionStep, missing } = selectBid(project, meta, quoteId)
+  const { quote, active, canEdit, canCreate, canCopy, canWithdraw, showSubmit, canSubmit, decisionStep, missing } = selectBid(project, meta, quoteId)
+  const hintId = useId()
   const [conflict, setConflict] = useState<Conflict | null>(null)
   const preview = useBidChain(canEdit, meta)
   const [changes, setChanges] = useState<BidDraft | null>(null)
@@ -231,6 +232,10 @@ export default function BidDesk({
           success(text('报价已保存', 'Quote saved'))
           return
         }
+        if (saved.progressBlockReason) {
+          setFailure(text('报价已保存，未提交审批。', 'Quote saved but not submitted. ') + saved.progressBlockReason)
+          return
+        }
         // Do not silently submit after a settings refresh or a change in the confirmed amount.
         if (approvalVersion.current !== preview.version || savedQuote.total !== report.total || savedQuote.costTotal !== report.costTotal ||
           !selectBid(saved, meta, quote.id).canSubmit) {
@@ -273,7 +278,11 @@ export default function BidDesk({
   }
 
   function guidance() {
-    if (canEdit && project.stage !== quoteStage) return text('仅在引导采购阶段可提交审批。', 'Submit quotes only at procurement guidance.')
+    if (quote?.status === 'draft' && project.result === 'open' && !canEdit) return text(
+      '仅项目负责人或管理员可提交报价。', 'Only the project owner or an administrator can submit a quote.')
+    if (canEdit && project.stage !== quoteStage) return project.stage > quoteStage && !project.progressBlockReason
+      ? text('请先回退到「引导采购」再提交报价。', 'Move back to Procurement before submitting a quote.')
+      : text('仅在引导采购阶段可提交审批。', 'Submit quotes only at procurement guidance.')
     if (canEdit && active) return active.status === 'approved'
       ? text(`${active.code} 已通过，须由原提交人撤回后才能提交其他报价单。`, `${active.code} is approved. Its submitter must withdraw it before another submission.`)
       : text(`${active.code} 正在审批，暂不能提交其他报价单。`, `${active.code} is in review. No other quote can be submitted yet.`)
@@ -286,7 +295,27 @@ export default function BidDesk({
     return null
   }
 
-  const hint = guidance()
+  function approvalHint() {
+    if (!canSubmit || preview.ready) return null
+    if (preview.chain.status === 'failed') return text('请在「审批预览」重新读取审批链。', 'Reload reviewers in the approval preview.')
+    if (preview.chain.status === 'unconfigured') return text('尚未配置审批路线，需由管理员在「审批设置」配置至少两级审批。',
+      'An administrator must configure at least two approval levels in Approval settings.')
+    return preview.issue
+  }
+
+  function draftHint() {
+    if (!canEdit || !draft || !report) return null
+    if (conflict) return text('项目已更新，请在页首刷新最新数据并核对。', 'Project changed. Reload and review the latest data at the top of the page.')
+    if (channelLookupBlocked) {
+      if (!channels.canRead) return text('渠道访问权限已变化，请刷新项目。', 'Reseller access changed. Refresh the project.')
+      return channels.failed ? text('请在「合同链」重新加载渠道。', 'Reload resellers in the contract chain.')
+        : text('正在核对合同链中的渠道。', 'Checking resellers in the contract chain.')
+    }
+    return firstBidIssue(draft, report, text)
+  }
+
+  const submissionHint = [quote?.status === 'draft' && project.progressBlockReason, guidance(), approvalHint()].filter(Boolean).join(' ')
+  const inputIssue = draftHint()
   const submitLabel = text('提交审批', 'Submit for approval')
   const saveLabel = text('保存报价', 'Save quote')
   const create = canCreate && <Button type="button" h="var(--app-toolbar-field-size)"
@@ -347,9 +376,9 @@ export default function BidDesk({
               onImport={canEdit && !conflict ? () => setImporting(true) : undefined} />
               : <Empty appearance="panel" title={text('未找到指定报价单', 'Quote not found')} />}
           </Stack>
-          {hint && <Group gap={8} className={styles.hint} wrap="nowrap">
+          {!canEdit && submissionHint && <Group gap={8} className={styles.hint} wrap="nowrap">
             <Icon path={mdiInformationOutline} size={0.8} aria-hidden />
-            <Text size="sm" c="dimmed">{hint}</Text>
+            <Text size="sm" c="dimmed">{submissionHint}</Text>
           </Group>}
           {quote && (quote.status !== 'draft' || canEdit) && <BidReview key={project.version} meta={meta} quote={quote} preview={preview}
             decision={decisionStep !== null ? {
@@ -358,6 +387,12 @@ export default function BidDesk({
               pending: busy === 'approve' || busy === 'reject' ? busy : null,
             } : undefined} />}
           {canEdit && <Group className={styles.commands} justify="space-between" wrap="wrap" gap="sm">
+            {(submissionHint || inputIssue) && <Stack id={hintId} role="status" gap={2} w="100%">
+              {submissionHint && <Text size="sm"><strong>{text('暂不能提交报价：', 'Cannot submit quote: ')}</strong>{submissionHint}</Text>}
+              {inputIssue && <Text size="sm"><strong>{text('暂不能保存或提交：', 'Cannot save or submit: ')}</strong>
+                {attempted && inputIssue === report?.totalError
+                  ? text('请核对「产品明细」下方的合计金额。', 'Check the totals under Product items.') : inputIssue}</Text>}
+            </Stack>}
             {draft && report && <Group gap="lg" className={styles.totals}>
               <div><Text size="xs" c="dimmed">{text('采购成本', 'Purchase cost')}</Text>
                 <strong>{report.costTotal === null ? '—' : formatMoney(report.costTotal)}</strong></div>
@@ -375,8 +410,9 @@ export default function BidDesk({
                 leftSection={<Icon path={mdiContentSaveOutline} size={0.85} aria-hidden />}
                 disabled={Boolean(conflict) || channelLookupBlocked} loading={busy === 'save'}
                 onClick={() => { void run('save') }}>{saveLabel}</Button>
-              {canSubmit && <Button type="button" variant="default" aria-haspopup="dialog" onClick={() => ask('submit')}
-                loading={busy === 'submit'} disabled={!preview.ready || Boolean(conflict) || channelLookupBlocked}>{submitLabel}</Button>}
+              {showSubmit && <Button type="button" variant="default" aria-haspopup="dialog" onClick={() => ask('submit')}
+                aria-describedby={submissionHint || inputIssue ? hintId : undefined}
+                loading={busy === 'submit'} disabled={!canSubmit || !preview.ready || Boolean(conflict) || channelLookupBlocked}>{submitLabel}</Button>}
             </Group>
           </Group>}
         </>}
@@ -392,20 +428,20 @@ export default function BidDesk({
         }} />}
       {confirm && quote && <BidConfirmation command={confirm.command} quote={quote} draftTotal={report?.total}
         route={preview.version === confirm.approvalVersion && preview.ready ? preview.chain.route?.name : undefined}
-        invalidQuote={!report?.input || channelLookupBlocked}
+        submitIssue={submissionHint || inputIssue}
         dirty={dirty} busy={Boolean(busy)} cancel={() => setConfirm(null)} proceed={() => { void run(confirm.command) }} />}
     </div>
   )
 }
 
-function BidConfirmation({ command, quote, draftTotal, route, invalidQuote, dirty, busy, cancel, proceed }: {
-  command: Confirmation; quote: ProjectQuote; draftTotal?: number | null; route?: string; invalidQuote: boolean
+function BidConfirmation({ command, quote, draftTotal, route, submitIssue, dirty, busy, cancel, proceed }: {
+  command: Confirmation; quote: ProjectQuote; draftTotal?: number | null; route?: string; submitIssue: string | null
   dirty: boolean; busy: boolean; cancel: () => void; proceed: () => void
 }) {
   const text = useBilingualText()
   const submit = command === 'submit'
   const deleting = command === 'delete'
-  const stale = submit && (!route || invalidQuote)
+  const stale = submit && (!route || !!submitIssue)
   const title = submit ? text('提交报价审批？', 'Submit for approval?')
     : deleting ? text('删除报价单？', 'Delete quote?') : text('撤回报价单？', 'Withdraw quote?')
   const label = submit ? text('确认提交', 'Confirm submission')
@@ -423,10 +459,10 @@ function BidConfirmation({ command, quote, draftTotal, route, invalidQuote, dirt
     onClose={() => { if (!busy) cancel() }} title={title}>
     <Stack gap="md">
       <Text fw={600}>{quote.code} · {formatMoney(submit ? draftTotal ?? quote.total : quote.total)}</Text>
-      {stale ? <Alert color="orange" role="alert">{invalidQuote
-        ? text('请取消并核对合同链中的渠道。', 'Cancel and check the selected resellers.')
-        : text('审批路线已失效，请取消并核对最新预览。', 'Cancel and check the latest approval preview.')}</Alert>
+      {stale ? <Alert color="orange" role="alert">{submitIssue ||
+        text('审批路线已失效，请取消并核对最新预览。', 'Cancel and check the latest approval preview.')}</Alert>
         : <Text size="sm" className={styles.prose}>{description}</Text>}
+      {submit && dirty && !stale && <Text size="sm">{text('确认提交时会先保存本次修改。', 'Submitting will save your changes first.')}</Text>}
       {!submit && dirty && <Text size="sm" c="red">{text('未保存的修改将丢失。', 'Unsaved changes will be lost.')}</Text>}
       <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={cancel} cancelDisabled={busy}
         submitLabel={label} submitColor={submit ? undefined : deleting ? 'red' : 'orange'} submitDisabled={stale}

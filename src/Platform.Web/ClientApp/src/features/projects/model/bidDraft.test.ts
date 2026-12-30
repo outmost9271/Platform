@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeBid, draftFromSheet, opinionError, sameDraft, selectBid, submissionIssue, validateSheet, type BidDraft, type BidLine } from './bidDraft'
+import { activeBid, draftFromSheet, firstBidIssue, opinionError, sameDraft, selectBid, submissionIssue, validateSheet, type BidDraft, type BidLine } from './bidDraft'
 import { defaultPricing, priceByMargin, replaceProducts, switchPricing } from './quotePricing'
 import { editDeal, removeChannel, type DealField } from './contractChain'
 import type { ApprovalStep, ProjectQuote } from '../api/projectApi'
@@ -276,6 +276,20 @@ describe('报价编制', () => {
     expect(validateSheet({ ...draft, lines: [...lines, line] }, text).input).toBeNull()
   })
 
+  it('报价按当前输入依次指出物料行、折扣和合同链缺项，修正后不保留旧提示', () => {
+    const issue = (values: Partial<BidDraft>) => {
+      const next = { ...draft, ...values }
+      return firstBidIssue(next, validateSheet(next, text), text)
+    }
+    const pricing = { ...draft.pricing, rates: { ...draft.pricing.rates, service: '' } }
+    const partners = [{ channelId: 'a', name: '甲', amount: '2', roles: [] }]
+    expect(issue({ lines: [] })).toContain('物料')
+    expect(issue({ lines: [line, { ...line, key: 2, unitPrice: '' }], pricing, partners })).toContain('第 2 行销售单价')
+    expect(issue({ pricing, partners })).toContain('服务原厂折扣率')
+    expect(issue({ partners })).toContain('第 1 家渠道：请选择角色分工')
+    expect(issue({})).toBeNull()
+  })
+
   it('比较内容而非临时行键，改回初始值不再拦截离开', () => {
     const restored = { ...draft, lines: [{ ...line, key: 9 }] }
     expect(sameDraft(draft, restored)).toBe(true)
@@ -286,7 +300,7 @@ describe('报价编制', () => {
 
 const owner = { isAdmin: false, canApprove: false, userId: 'sales' }
 const admin = { isAdmin: true, canApprove: true, userId: 'admin' }
-const project = { stage: 4, result: 'open' as const, ownerId: 'sales', content: { quotes: [quote] } }
+const project = { stage: 4, result: 'open' as const, ownerId: 'sales', progressBlockReason: null, content: { quotes: [quote] } }
 const first: ApprovalStep = {
   userId: 'a', userName: '甲', label: '初审', status: 'approved', opinion: '', decidedAt: 1,
 }
@@ -333,6 +347,14 @@ describe('独立报价单与审批权限', () => {
     }
   })
 
+  it('前置缺项仅阻止提交，仍可维护草稿、处理审批和撤回', () => {
+    const blocked = { ...project, progressBlockReason: '请到项目资料补充联系人' }
+    expect(selectBid(blocked, owner, quote.id)).toMatchObject({ canEdit: true, canCopy: true, canCreate: true, showSubmit: true, canSubmit: false })
+    const pending = { ...blocked, content: { quotes: [current] } }
+    expect(selectBid(pending, reviewer, current.id).decisionStep).toBe(1)
+    expect(selectBid(pending, owner, current.id).canWithdraw).toBe(true)
+  })
+
   it('审批中或通过的单据不因新建报价失效，驳回和撤回释放提交资格但原单只可复制', () => {
     for (const status of ['pending', 'approved', 'rejected', 'withdrawn'] as const) {
       const submitted = { ...current, status }
@@ -375,9 +397,9 @@ describe('独立报价单与审批权限', () => {
   it('阻止重复、停用及本人参与的审批链', () => {
     const users = current.steps.map((step) => ({ id: step.userId, name: step.userName }))
     expect(submissionIssue(current.steps, { ...owner, users }, text)).toBeNull()
-    expect(submissionIssue(current.steps, { ...reviewer, users }, text)).toBeTruthy()
-    expect(submissionIssue(current.steps, { ...owner, users: users.slice(1) }, text)).toBeTruthy()
-    expect(submissionIssue([first, first], { ...owner, users }, text)).toBeTruthy()
+    expect(submissionIssue(current.steps, { ...reviewer, users }, text)).toContain('第 2 级审批人')
+    expect(submissionIssue(current.steps, { ...owner, users: users.slice(1) }, text)).toContain('第 1 级审批人不可用')
+    expect(submissionIssue([first, first], { ...owner, users }, text)).toContain('第 2 级审批人重复')
   })
 
   it('通过可以不填意见，驳回要求非空白意见，原文最多 2000 字', () => {

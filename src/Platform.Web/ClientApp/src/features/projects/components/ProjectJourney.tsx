@@ -5,14 +5,14 @@ import {
   mdiFlagOutline, mdiInformationOutline, mdiLockOutline, mdiPencilOutline, mdiUndoVariant,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { useLayoutEffect, useState } from 'react'
+import { useId, useLayoutEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AppSelect } from '@Shared/ui/AppSelect'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
-import { useQuoteLabels, useStageText } from '../model/projectLabels'
+import { useQuoteLabels, useStageFieldLabel, useStageText } from '../model/projectLabels'
 import { formatMoney } from '@Shared/utils/currency'
 import { activeBid, quoteStage } from '../model/bidDraft'
 import { computeGrossProfit } from '../model/quoteMath'
@@ -41,21 +41,21 @@ function StageFields({ step, draft, edit }: {
   step: StageDefinition; draft: StageDraft; edit?: (patch: Partial<StageDraft>) => void
 }) {
   const text = useBilingualText()
-  const stageText = useStageText()
+  const fieldLabel = useStageFieldLabel()
   const { t } = useTranslation()
   const minRows = step.number === quoteStage ? 1 : step.fields.length > 3 ? 2 : 3
   const fields = step.fields.map((name) => ({
-    label: stageText(name), value: draft.fields[name], minRows, maxLength: 4000,
+    label: fieldLabel(name), value: draft.fields[name], minRows, maxLength: 4000,
     placeholder: t(`projects.hints.${name}`, { defaultValue: '' }),
     update: (value: string) => edit?.({ fields: { ...draft.fields, [name]: value } }),
   }))
   if (step.number === 1) {
     fields.unshift({
-      label: text('客户需求', 'Customer needs'), value: draft.requirement, minRows: 4, maxLength: 4000,
+      label: fieldLabel('客户需求'), value: draft.requirement, minRows: 4, maxLength: 4000,
       placeholder: text('客户遇到了什么问题？希望达到什么目标？', 'Describe the problem and expected outcome'),
       update: (requirement) => edit?.({ requirement }),
     }, {
-      label: text('预算或资金情况', 'Budget or funding'), value: draft.budget, minRows: 2, maxLength: 2000,
+      label: fieldLabel('预算或资金情况'), value: draft.budget, minRows: 2, maxLength: 2000,
       placeholder: text('记录预算范围、资金来源或待确认事项', 'Budget range, funding source or open questions'),
       update: (budget) => edit?.({ budget }),
     })
@@ -129,6 +129,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   const position = closed ? stages.length - 1 : project.stagePath.indexOf(project.stage)
   const current = stages[position]
   const finalStage = current.number === closingStage
+  const blockedTitle = finalStage ? text('暂不能完结', 'Cannot close yet') : text('暂不能推进', 'Cannot advance yet')
   const enteringClosing = stages[position + 1]?.number === closingStage
   const [view, setView] = useState(current.number)
   const [initial] = useState(() => stageDraft(project, current))
@@ -148,6 +149,8 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   const editing = canManage && !beforeDiscovery
   const shown = viewingCurrent ? draft : stageDraft(project, step)
   const gaps = stageGaps(step, shown)
+  const fieldLabel = useStageFieldLabel(shown.fields.项目结果 === 'won')
+  const hintId = useId()
   const patch = (values: Partial<StageDraft>) => setDraft((prev) => ({ ...prev, ...values }))
   const procurement = view === quoteStage
   const quote = procurement ? activeBid(quotes) ?? quotes.findLast(item => item.status === 'draft') ?? quotes.at(-1) : undefined
@@ -156,7 +159,6 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   const quoteLabels = useQuoteLabels()
   const [quoteLabel, quoteColor] = quote ? quoteLabels[quote.status] : [text('未编制', 'Not created'), 'gray']
   const needsApproval = project.stage === quoteStage && !approved
-  const ready = !!latestSaved && (finalStage ? project.canComplete : project.stageReady) && !needsApproval && !locked
   const tasks = applicableTasks(step, shown)
   function changeTask(task: string, checked: boolean) {
     if (!editing || busy || !tasks.includes(task)) return
@@ -165,24 +167,63 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   const confirmed = tasks.length - gaps.tasks
   const signed = draft.fields.实际签约金额
   const invalidAmount = finalStage && !!signed && !validSignedAmount(signed)
+  const ready = canManage && !!latestSaved && (finalStage ? project.canComplete : project.stageReady) && !needsApproval &&
+    !project.progressBlockReason && !invalidAmount && !locked
   const rollback = stageRollback(project, meta)
   const blocked = conflict ? text('请先刷新最新数据', 'Load the latest version first')
     : dirty ? text('请先保存当前阶段的修改', 'Save your current stage changes first')
       : rollback?.pending ? text('报价审批中，审批结束后才能回退', 'Wait for the quote review to finish') : null
 
+  function approvalHint() {
+    if (!needsApproval) {
+      return finalStage && !approved && !project.progressBlockReason
+        ? text('请回退到「引导采购」，提交报价并完成审批。', 'Move back to Procurement and obtain quote approval.') : null
+    }
+    if (quote?.status === 'pending') {
+      if (project.progressBlockReason || dirty || gaps.fields || gaps.tasks) return text(
+        `${quote.code} 审批中，还需等待全部通过。`, `${quote.code} is in review. Wait for all approvals.`)
+      const next = enteringClosing ? text('报价审批通过后可进入项目完结', 'Approval is required before closing')
+        : text('报价审批通过后可进入制定投标策略阶段', 'Approval is required before bid strategy')
+      return text(`${quote.code} 审批中，${next}。`, `${quote.code} is in review. ${next}.`)
+    }
+    if (quote?.status === 'approved') return text('请在「报价单」核对是否只有一张报价全部审批通过且未撤回。',
+      'Check that exactly one quote has all approvals and has not been withdrawn.')
+    if (quote?.status === 'rejected' || quote?.status === 'withdrawn') return text(
+      `${quote.code} ${quoteLabel}，请新建或复制报价单并重新提交审批。`,
+      `${quote.code}: ${quoteLabel}. Create or copy a quote and submit it for approval.`)
+    return text('尚无生效报价，需在「报价单」提交审批并等待全部通过。', 'Submit a quote under Quotes and wait for all approvals.')
+  }
+
   function progressHint() {
-    if (conflict) return text('请先刷新最新数据', 'Load the latest version first')
-    if (invalidAmount) return text('请核对实际签约金额', 'Check the signed amount')
-    if (gaps.fields && gaps.tasks) return text(`还需填写 ${gaps.fields} 项信息、确认 ${gaps.tasks} 个事项`,
-      `${gaps.fields} fields and ${gaps.tasks} checks remaining`)
-    if (gaps.fields) return text(`还需填写 ${gaps.fields} 项信息`, `Fields remaining: ${gaps.fields}`)
-    if (gaps.tasks) return text(`还需确认 ${gaps.tasks} 个事项`, `Checks remaining: ${gaps.tasks}`)
-    if (dirty) return text('请先保存阶段信息', 'Save progress first')
-    if (!latestSaved) return t('projects.quote.saveItems')
-    if (ready) return finalStage ? text('已满足完结条件', 'Ready to close') : text('已满足推进条件', 'Ready to proceed')
-    if (needsApproval) return enteringClosing ? text('报价审批通过后可进入项目完结', 'Quote approval is required before closing')
-      : text('报价审批通过后可进入制定投标策略阶段', 'Quote approval is required before bidding strategy')
-    return null
+    if (ready) return <Text size="sm">{finalStage ? text('已满足完结条件', 'Ready to close') : text('已满足推进条件', 'Ready to proceed')}</Text>
+    const separator = text('、', ', ')
+    const fields = gaps.missingFields.map(name => {
+      const label = fieldLabel(name)
+      return step.number === 1 ? label.split(/[（(]/)[0].trim() : label
+    })
+    const notices = [
+      project.progressBlockReason,
+      !canManage && text('仅项目负责人或管理员可推进或完结项目。', 'Only the owner or an administrator can advance or close this project.'),
+      conflict && text('请先刷新最新数据', 'Load the latest version first'),
+      invalidAmount && text('实际签约金额须为不超过一万亿元的正数，最多两位小数。', 'Enter a positive signed amount up to CNY 1 trillion with at most two decimals.'),
+      !latestSaved && t('projects.quote.saveItems'),
+      approvalHint(),
+      dirty && !conflict && (gaps.fields || gaps.tasks || invalidAmount
+        ? text('当前阶段的修改尚未保存。', 'Current stage changes are unsaved.') : text('请先保存阶段信息', 'Save progress first')),
+    ].filter((notice): notice is string => !!notice)
+    if (!notices.length && !gaps.fields && !gaps.tasks) {
+      if (locked) return null
+      notices.push(text('请刷新项目，核对已保存的阶段信息和报价审批记录。', 'Refresh the project and check the saved stage and quote approvals.'))
+    }
+    return <Stack gap={2}>
+      <Text size="sm"><strong>{blockedTitle}</strong>
+        {notices.length > 0 && <>{text('：', ': ')}<span>{notices[0]}</span></>}</Text>
+      {gaps.fields > 0 && <Text size="sm"><span>{text(`还需填写 ${gaps.fields} 项信息`, `Fields to complete (${gaps.fields})`)}</span>
+        {text('：', ': ')}{fields.join(separator)}</Text>}
+      {gaps.tasks > 0 && <Text size="sm"><span>{text(`还需确认 ${gaps.tasks} 个事项`, `Items to confirm (${gaps.tasks})`)}</span>
+        {text('：', ': ')}{gaps.missingTasks.map(stageText).join(separator)}</Text>}
+      {notices.slice(1).map(notice => <Text size="sm" key={notice}>{notice}</Text>)}
+    </Stack>
   }
 
   function update(advance: boolean) {
@@ -195,7 +236,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
     })
   }
 
-  const hint = editing ? progressHint() : null
+  const hint = !closed && viewingCurrent ? progressHint() : null
   return <div className={horizontal ? css.horizontalJourney : css.journey}>
     {horizontal ? <HorizontalStages stages={stages} position={position} view={view} closed={closed} saved={project.content.stages}
       draft={draft} editing={editing} busy={busy} onView={setView} onCheck={changeTask} /> :
@@ -237,6 +278,10 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
             {closed ? text('查看完结结果', 'View outcome') : text('查看当前阶段', 'View current stage')}</Button>}
         </Group>}
       </Group>
+      {!closed && !viewingCurrent && project.progressBlockReason && <Alert color="orange" role="status" title={blockedTitle}>
+        {project.progressBlockReason}
+      </Alert>}
+      {rollback && blocked && !viewingCurrent && <Text size="sm" c="dimmed">{text(`暂不能回退：${blocked}`, `Cannot move back: ${blocked}`)}</Text>}
       {rollbackOpen && rollback && <RollbackDialog project={project} meta={meta} onChange={onChange} current={current}
         selected={viewingCurrent ? undefined : step} options={rollback} dismiss={() => setRollbackOpen(false)} />}
       <div className={css.main} inert={busy || undefined} aria-busy={busy}>
@@ -286,19 +331,19 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
         </aside>
       </div>
       {feedback}
-      {canManage && <Group justify="space-between" className={css.commands}>
-        {hint && <Group gap={8} role="status" wrap="nowrap" className={css.hint} data-ready={ready}>
+      {(hint || canManage) && <Group justify="space-between" className={css.commands}>
+        {hint && <Group gap={8} id={hintId} role="status" wrap="nowrap" align="flex-start" className={css.hint} data-ready={ready}>
           <Icon path={ready ? mdiCheckCircleOutline : mdiInformationOutline} size={0.8} aria-hidden />
-          <Text size="sm">{hint}</Text>
+          {hint}
         </Group>}
-        <Group gap="xs" className={css.stageButtons}>
+        {canManage && <Group gap="xs" className={css.stageButtons}>
           {editing && <Button variant={ready ? 'default' : 'filled'} leftSection={<Icon path={mdiContentSaveOutline} size={0.8} aria-hidden />}
             onClick={() => update(false)} loading={busy && dirty} disabled={conflict || !dirty || invalidAmount}>
             {text('保存阶段', 'Save progress')}</Button>}
-          <Button rightSection={<Icon path={finalStage ? mdiFlagOutline : mdiArrowRight} size={0.8} aria-hidden />} disabled={!ready}
+          <Button rightSection={<Icon path={finalStage ? mdiFlagOutline : mdiArrowRight} size={0.8} aria-hidden />} disabled={!ready} aria-describedby={hint ? hintId : undefined}
             loading={busy && !dirty} onClick={() => finalStage ? onCloseProject() : update(true)}>
             {finalStage ? text('确认完结', 'Confirm closure') : enteringClosing ? text('进入项目完结', 'Start closing') : text('进入下一阶段', 'Next stage')}</Button>
-        </Group>
+        </Group>}
       </Group>}
     </Stack>
   </div>

@@ -183,11 +183,12 @@ export function stageRollback(project: ProjectDetail, meta: ProjectMetadata) {
 }
 
 export function stageGaps(stage: StageDefinition, draft: StageDraft) {
-  const required = stage.fields.filter(key => stage.number !== closingStage || key !== '实际签约金额' || draft.fields.项目结果 === 'won')
-    .map((field) => draft.fields[field])
-  if (stage.number === 1) required.push(draft.requirement, draft.budget)
-  return {
-    fields: required.filter((value) => !value?.trim()).length,
-    tasks: applicableTasks(stage, draft).filter((task) => !draft.completedTasks.includes(task)).length,
+  const missingFields = stage.fields.filter(key => stage.number !== closingStage || key !== '实际签约金额' || draft.fields.项目结果 === 'won')
+    .filter(key => !draft.fields[key]?.trim())
+  if (stage.number === 1) {
+    if (!draft.budget?.trim()) missingFields.unshift('预算或资金情况')
+    if (!draft.requirement?.trim()) missingFields.unshift('客户需求')
   }
+  const missingTasks = applicableTasks(stage, draft).filter(task => !draft.completedTasks.includes(task))
+  return { fields: missingFields.length, tasks: missingTasks.length, missingFields, missingTasks }
 }
