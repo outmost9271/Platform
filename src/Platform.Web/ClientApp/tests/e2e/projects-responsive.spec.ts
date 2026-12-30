@@ -134,7 +134,7 @@ test('long-records', { tag: '@最小桌面宽度的长项目、客户及审批�
   await page.goto('/projects?view=list')
   const title = page.getByRole('heading', { level: 1 })
   await expect(title).toHaveText('项目管理')
-  await expectCenteredRow(page.getByPlaceholder('搜索项目、客户或编号'), page.getByRole('button', { name: '刷新', exact: true }),
+  await expectCenteredRow(page.getByPlaceholder('搜索项目、客户或项目编号'), page.getByRole('button', { name: '刷新', exact: true }),
     page.getByRole('button', { name: '新建项目' }))
   const row = page.getByRole('link', { name: /安装项目/ })
   await expect(row).toContainText(project.contacts[0].name)

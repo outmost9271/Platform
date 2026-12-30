@@ -6,8 +6,6 @@ export const salesOrderDepartment = '云信安销售部'
 export const kindsByRules = {
   'directory-v1': ['customer', 'channel', 'supplier', 'customerContact', 'channelContact'],
   'organization-v1': ['department', 'employee'],
-  'projects-v1': ['project', 'projectChannel'],
-  'projects-v2': ['project', 'projectChannel'],
   'sales-orders-v1': ['salesOrder'],
 } as const
 export const kinds = [...new Set(Object.values(kindsByRules).flat())]
@@ -15,7 +13,7 @@ export const actions = ['created', 'updated', 'merged', 'skipped', 'unchanged', 
 export const metrics = ['read', 'created', 'updated', 'merged', 'skipped', 'unchanged', 'conflict', 'missing', 'issues'] as const
 
 export type SyncMode = 'preview' | 'apply'
-export type SyncScope = 'directory' | 'organization' | 'projects' | 'sales-orders'
+export type SyncScope = 'directory' | 'organization' | 'sales-orders'
 export type SyncPage<T> = PagedResponse<T> & { pageSize: number }
 
 export interface Run {
@@ -33,9 +31,6 @@ export interface Run {
 export interface RunPage extends SyncPage<Run> {
   configured: boolean
   organizationEnabled: boolean
-  projectsEnabled: boolean
-  projectOwnerCount: number
-  projectOwners: { id: string; name: string }[]
   salesOrdersEnabled: boolean
   salesOrderConnected?: boolean
   salesOrderDepartment: string

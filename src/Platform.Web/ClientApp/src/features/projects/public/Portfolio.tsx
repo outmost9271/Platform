@@ -20,7 +20,6 @@ import { isProjectBoard, type ProjectBoardData } from '../model/projectBoard'
 import { getStageName, useProjectLabels, useProjectResults, useStageText } from '../model/projectLabels'
 import ProjectEntry from '../components/ProjectEntry'
 import { ProjectName } from '../components/ProjectName'
-import { SourceStage } from '../components/ProjectSource'
 import { emptyFilters, projectQuery, selectStage, type ProjectFilters } from '../model/projectFilters'
 import { formatDateTime } from '@Shared/utils/businessDate'
 import { isResourceUnavailable } from '@Shared/api/httpError'
@@ -43,9 +42,7 @@ function usePortfolio(grouped: boolean) {
     keepPreviousData: false, shouldRetryOnError: false, dedupingInterval: 0,
     onSuccess: response => onPageLoaded('items' in response ? response : { total: response.summary.count }),
   })
-  const hasUnknown = !!(request.data && 'statuses' in request.data &&
-    request.data.statuses.some(({ key, metrics }) => key === 'unknown' && metrics.count > 0))
-  const groups = useProjectLanes({ enabled: grouped && !search.pending, filters, search: search.query, hasUnknown }, initial.grouped)
+  const groups = useProjectLanes({ enabled: grouped && !search.pending, filters, search: search.query }, initial.grouped)
   const position = { filters, search: search.query }
   // Read column offsets at navigation time, not on every render or scroll event.
   const snapshot = () => grouped ? { ...position, grouped: groups.position() } : position
@@ -67,7 +64,7 @@ function usePortfolio(grouped: boolean) {
   }
   const filtered = Boolean(search.input) || query !== (grouped ? '' : `page=${page}`)
   const searchBox = <SearchInput flex="1 1 208px" maw={320} miw={0} value={search.input} maxLength={200} loading={search.pending || request.isLoading}
-    placeholder={text('搜索项目、客户或编号', 'Search name, customer or code')}
+    placeholder={text('搜索项目、客户或项目编号', 'Search name, customer or project code')}
     onChange={(event) => changeSearch(event.currentTarget.value)}
     onKeyDown={(event) => {
       if (event.nativeEvent.isComposing) return
@@ -163,7 +160,6 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
             <div>{item.result !== 'open' ? <Badge variant="light" color={item.result === 'won' ? 'teal' : 'gray'}>{results[item.result]}</Badge>
               : <><Text size="sm" fw={500}>{stageText(getStageName(meta.stages, item.stage, ''))}</Text>
                 <StagePosition stage={item.stage} stagePath={item.stagePath} /></>}
-              <SourceStage project={item} />
             </div>
             <div data-label={statusLabel}>{item.projectStatus === 'highRisk'
               ? <Badge variant="light" color="red">{statuses[item.projectStatus]}</Badge>

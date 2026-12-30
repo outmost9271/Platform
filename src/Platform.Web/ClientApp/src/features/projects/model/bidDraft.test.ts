@@ -347,11 +347,10 @@ describe('独立报价单与审批权限', () => {
     }
   })
 
-  it('引导采购未就绪且没有项目资料和历史阶段时，仍可提交、处理审批和撤回', () => {
-    const source = { ...project, contacts: [], opportunityAmount: null, estimatedGrossProfit: null, projectStatus: 'unknown',
-      stageReady: false, content: { ...project.content, stages: {} } }
-    expect(selectBid(source, owner, quote.id)).toMatchObject({ canEdit: true, canCopy: true, canCreate: true, canSubmit: true })
-    const pending = { ...source, content: { ...source.content, quotes: [current] } }
+  it('引导采购未就绪且没有历史阶段时，仍可提交、处理审批和撤回', () => {
+    const procurement = { ...project, stageReady: false, content: { ...project.content, stages: {} } }
+    expect(selectBid(procurement, owner, quote.id)).toMatchObject({ canEdit: true, canCopy: true, canCreate: true, canSubmit: true })
+    const pending = { ...procurement, content: { ...procurement.content, quotes: [current] } }
     expect(selectBid(pending, reviewer, current.id).decisionStep).toBe(1)
     expect(selectBid(pending, owner, current.id).canWithdraw).toBe(true)
   })

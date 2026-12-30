@@ -62,43 +62,40 @@ function button(html: string, label: string) {
 }
 
 describe('项目推进与报价提交', () => {
-  const source: ProjectDetail = {
-    ...project, sourceId: 'source', contacts: [], opportunityAmount: null, estimatedGrossProfit: null, projectStatus: 'unknown',
-    content: { ...project.content, quotes: [] },
-  }
+  const unquoted: ProjectDetail = { ...project, content: { ...project.content, quotes: [] } }
 
   it('简化流程无报价也可编辑并保存需求识别', () => {
-    const stage = journey({ ...source, stage: 1, projectType: 'renewal', stagePath: [1, 4, 6] })
+    const stage = journey({ ...unquoted, stage: 1, projectType: 'renewal', stagePath: [1, 4, 6] })
     expect(stage).toContain('可编辑')
     expect(stage).toContain('保存阶段')
     expect(stage).toContain('编制报价')
     expect(button(stage, '进入下一阶段')).toContain(' disabled=')
   })
 
-  it.each([2, 3, 5])('阶段 %i 保存齐全后，无基础资料、前序记录或报价也可推进', stage => {
+  it.each([2, 3, 5])('阶段 %i 保存齐全后，无前序记录或报价也可推进', stage => {
     const { fields, tasks } = meta.stages[stage - 1]
     const saved = { fields: Object.fromEntries(fields.map(field => [field, '已确认'])), completedTasks: tasks }
-    const html = journey({ ...source, stage, stageReady: true, content: { ...source.content, stages: { [stage]: saved } } })
+    const html = journey({ ...unquoted, stage, stageReady: true, content: { ...unquoted.content, stages: { [stage]: saved } } })
     expect(html).toContain('已满足推进条件')
     expect(button(html, stage === 5 ? '进入项目完结' : '进入下一阶段')).not.toContain(' disabled=')
   })
 
   it('简化流程的第二步仍是引导采购，已保存采购信息和报价明细但未审批时不可推进', () => {
     const saved = { fields: { 采购方式: '招标', 采购要求: '按期交付' }, completedTasks: meta.stages[3].tasks }
-    const stage = journey({ ...source, projectType: 'renewal', stagePath: [1, 4, 6],
-      content: { ...source.content, quotes: [draft], stages: { 4: saved } } })
+    const stage = journey({ ...project, projectType: 'renewal', stagePath: [1, 4, 6],
+      content: { ...project.content, stages: { 4: saved } } })
     expect(stage).toContain('尚无生效报价')
     expect(stage).not.toMatch(/还需填写|还需确认/)
     expect(button(stage, '进入项目完结')).toContain(' disabled=')
   })
 
   it('报价提示自身缺项，引导采购提示本阶段缺项和审批条件，不影响保存报价或回退', () => {
-    const bid = render({ ...draft, lines: [] }, meta, source)
+    const bid = render({ ...draft, lines: [] })
     expect(bid).toContain('暂不能保存或提交')
     expect(bid).toContain('请配置 1 至 100 条物料')
     expect(button(bid, '提交审批')).toContain(' disabled=')
     expect(button(bid, '保存报价')).not.toContain(' disabled=')
-    const stage = journey({ ...source, content: { ...source.content, stages: { 4: { fields: { 采购方式: '招标' }, completedTasks: [] } } } })
+    const stage = journey({ ...unquoted, content: { ...unquoted.content, stages: { 4: { fields: { 采购方式: '招标' }, completedTasks: [] } } } })
     const visible = stage.replace(/<[^>]+>/g, '')
     expect(visible).toContain('暂不能推进：尚无生效报价')
     expect(visible).toContain('还需填写 1 项信息：采购要求')
@@ -109,7 +106,7 @@ describe('项目推进与报价提交', () => {
 
   it('完结只提示赢单本身的缺项，保存齐全后无报价也可确认完结', () => {
     const fields = { 项目结果: 'won', 项目总结: '如期签约' }
-    const stage = journey({ ...source, stage: 6, content: { ...source.content, stages: { 6: { fields, completedTasks: [] } } } })
+    const stage = journey({ ...unquoted, stage: 6, content: { ...unquoted.content, stages: { 6: { fields, completedTasks: [] } } } })
     const visible = stage.replace(/<[^>]+>/g, '')
     expect(visible).toContain('暂不能完结')
     expect(visible).not.toMatch(/回退到|报价审批|生效报价/)
@@ -117,9 +114,11 @@ describe('项目推进与报价提交', () => {
     expect(visible).toContain('还需确认 1 个事项：完成合同链签约')
     expect(button(stage, '确认完结')).toContain(' disabled=')
     const saved = { fields: { ...fields, 完结日期: '2026-12-10', 实际签约金额: '200' }, completedTasks: ['完成合同链签约'] }
-    const ready = journey({ ...source, stage: 6, stageReady: true, canComplete: true,
-      content: { ...source.content, stages: { 6: saved } } })
-    expect(button(ready, '确认完结')).not.toContain(' disabled=')
+    const ready = { ...unquoted, stage: 6, stageReady: true, canComplete: true, content: { ...unquoted.content, stages: { 6: saved } } }
+    expect(button(journey(ready), '确认完结')).not.toContain(' disabled=')
+    const missingDate = { ...saved, fields: { ...saved.fields, 完结日期: '' } }
+    const incomplete = journey({ ...ready, content: { ...ready.content, stages: { 6: missingDate } } })
+    expect(button(incomplete, '确认完结')).toContain(' disabled=')
   })
 })
 
@@ -183,7 +182,7 @@ describe('独立报价单', () => {
     }, { ...meta, userId: 'reviewer', canApprove: true })
     expect(review).toContain('待我审批')
     expect(review).toContain('审批意见')
-    for (const html of [review, render(draft, { ...meta, userId: 'other' }), render(draft, meta, { ...project, stage: 7, result: 'won' })]) {
+    for (const html of [review, render(draft, { ...meta, userId: 'other' }), render(draft, meta, { ...project, stage: 7, result: 'won', completedDate: '2026-12-10' })]) {
       expect(html).not.toMatch(/保存报价|删除报价|导入合同清单|aria-label="第 1 行采购单价"/)
       expect(html).toContain('0.45')
     }

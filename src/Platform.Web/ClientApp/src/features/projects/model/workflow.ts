@@ -1,8 +1,9 @@
 import type { ChannelOption } from '@Features/partners/public/channelOptions'
 import { wanToYuan } from '@Shared/utils/currency'
 import { estimatedMargin, estimatedProfitAtMargin } from './quoteMath'
-import type {
-  Choice, ContactChoice, Discovery, ProjectDetail, ProjectIdentity, ProjectMetadata, ProjectQuote, ProjectStatus, ProjectType, StageData, StageDefinition,
+import {
+  projectStatuses, type Choice, type ContactChoice, type Discovery, type ProjectDetail, type ProjectIdentity, type ProjectMetadata,
+  type ProjectQuote, type ProjectStatus, type ProjectType, type StageData, type StageDefinition,
 } from '../api/projectApi'
 
 type IdentityDraft = Pick<ProjectDetail, 'name' | 'customerId' | 'ownerId' | 'contacts' | 'channels' | 'isImportant' | 'isLowRisk'> & {
@@ -14,14 +15,19 @@ type IdentityDraft = Pick<ProjectDetail, 'name' | 'customerId' | 'ownerId' | 'co
   estimate: { basis: 'profit' | 'margin'; value: string }
 }
 
+export function isProjectStatus(value: string | null): value is ProjectStatus {
+  return projectStatuses.some(status => status === value)
+}
+
 export function initialIdentity(meta: ProjectMetadata, project?: ProjectDetail): IdentityDraft {
+  const ownerId = meta.isAdmin && project ? project.ownerId : meta.userId
   return {
     name: project?.name ?? '',
     customerId: project?.customerId ?? '',
     contacts: project?.contacts ?? [],
     channels: meta.canReadChannels ? (project ? project.channels : []) : null,
-    ownerId: meta.isAdmin && project ? project.ownerId : meta.userId,
-    projectStatus: project ? project.projectStatus : null,
+    ownerId: meta.users.some(user => user.id === ownerId) ? ownerId : '',
+    projectStatus: project && isProjectStatus(project.projectStatus) ? project.projectStatus : null,
     isImportant: project ? project.isImportant : false,
     isLowRisk: project ? project.isLowRisk : false,
     projectType: project ? project.projectType : null,
@@ -90,7 +96,7 @@ export function projectInput(draft: IdentityDraft, canReadChannels: boolean): Pr
   const { estimate, ...fields } = identityFields(draft, canReadChannels)
   const { estimatedGrossProfit } = projectEstimate(opportunityAmount, estimate)
   if (!draft.name.trim() || !draft.customerId || !fields.contactIds.length || !draft.ownerId ||
-    !projectStatus || projectStatus === 'unknown' || !projectType || !expectedSigningDate ||
+    !isProjectStatus(projectStatus) || !projectType || !expectedSigningDate ||
     opportunityAmount === null || estimatedGrossProfit === null) return null
   return { ...fields, name: draft.name.trim(), projectStatus, projectType, expectedSigningDate, opportunityAmount, estimatedGrossProfit }
 }
@@ -158,10 +164,10 @@ export function stageDraft(project: ProjectDetail, stage: StageDefinition): Stag
     }
     fields.实际签约金额 = ''
   }
-  // Historical closures may have no stage form. Never infer an outcome from a source label.
+  // For read-only closures use the recorded outcome and date, never the expected signing date.
   if (stage.number === closingStage && project.result !== 'open') {
     fields.项目结果 = project.result
-    fields.完结日期 ||= project.completedDate ?? ''
+    fields.完结日期 = project.completedDate ?? fields.完结日期
   }
   return {
     fields,

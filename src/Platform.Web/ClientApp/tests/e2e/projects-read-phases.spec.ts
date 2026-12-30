@@ -103,7 +103,7 @@ test('search-projects', { tag: '@项目非首页搜索仅提交新词第一页�
   const old = page.getByRole('listitem').filter({ hasText: project('旧').name })
   await expect(old).toBeVisible()
   try {
-    await page.getByPlaceholder('搜索项目、客户或编号').fill(' 目标 ')
+    await page.getByPlaceholder('搜索项目、客户或项目编号').fill(' 目标 ')
     await expect.poll(() => reads.at(-1)).toEqual(['目标', 1])
     await expect(old).toHaveCount(0)
   } finally {

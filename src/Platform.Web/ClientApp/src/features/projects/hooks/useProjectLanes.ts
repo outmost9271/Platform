@@ -102,15 +102,13 @@ function useLane(
   }
 }
 
-export function useProjectLanes(options: LaneOptions & { hasUnknown: boolean }, initial?: GroupedPosition) {
+export function useProjectLanes(options: LaneOptions, initial?: GroupedPosition) {
   const [expanded, setExpanded] = useState<ProjectStatus | null>(initial?.expanded ?? null)
   const sprint = useLane('sprint', options, initial?.sprint)
   const highRisk = useLane('highRisk', options, initial?.highRisk)
   const committed = useLane('committed', options, initial?.committed)
-  const unknown = useLane('unknown', { ...options, enabled: options.enabled && options.hasUnknown }, initial?.unknown)
 
   const lanes: ProjectLane[] = [sprint, highRisk, committed]
-  if (options.hasUnknown) lanes.push(unknown)
   const unavailable = lanes.find((lane) => isResourceUnavailable(lane.error))?.error
   const loading = lanes.some((lane) => lane.loading)
 
@@ -119,23 +117,20 @@ export function useProjectLanes(options: LaneOptions & { hasUnknown: boolean }, 
     sprint.reset()
     highRisk.reset()
     committed.reset()
-    unknown.reset()
-  }, [sprint.reset, highRisk.reset, committed.reset, unknown.reset])
+  }, [sprint.reset, highRisk.reset, committed.reset])
 
   const refresh = useCallback(() => {
     sprint.refresh()
     highRisk.refresh()
     committed.refresh()
-    unknown.refresh()
-  }, [sprint.refresh, highRisk.refresh, committed.refresh, unknown.refresh])
+  }, [sprint.refresh, highRisk.refresh, committed.refresh])
 
   const position = useCallback((): GroupedPosition => ({
     expanded,
     sprint: sprint.position(),
     highRisk: highRisk.position(),
     committed: committed.position(),
-    unknown: unknown.position(),
-  }), [expanded, sprint.position, highRisk.position, committed.position, unknown.position])
+  }), [expanded, sprint.position, highRisk.position, committed.position])
 
   return { lanes, expanded, setExpanded, reset, unavailable, loading, refresh, position }
 }

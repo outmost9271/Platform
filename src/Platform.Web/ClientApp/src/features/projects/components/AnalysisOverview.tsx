@@ -7,7 +7,6 @@ import type { ProjectDetail, ProjectMetadata } from '../api/projectApi'
 import { analysisRings, winOutlook, type AnalysisKey } from '../model/analysis'
 import { formatOpportunityAmount, getStageName, useProjectLabels, useStageText } from '../model/projectLabels'
 import { projectQuotes } from '../model/workflow'
-import { ProjectSource } from './ProjectSource'
 import css from './ProjectAnalysis.module.css'
 
 export function AnalysisScore({ goals }: { goals: readonly AnalysisKey[] }) {
@@ -87,7 +86,6 @@ export function AnalysisOverview({ goals, project, meta }: { goals: AnalysisKey[
         {approved ? text('生效报价产品：', 'Products on approved quote: ') : text('最近报价产品：', 'Products on latest quote: ')}
         {products.length ? products.map(name => <Badge key={name} size="lg" tt="none">{name}</Badge>) : '—'}
       </Group>
-      <ProjectSource project={project} />
     </div>
   </Stack>
 }

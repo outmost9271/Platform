@@ -17,7 +17,7 @@ function Matching({ data, row, claimed, change }: Pick<Props, 'data' | 'change'>
   const { money } = usePlanLabels()
   const options = candidates(data, row.index).map((deal) => {
     const disabled = claimed.has(deal.id) && row.projectId !== deal.id
-    const label = `${deal.name} · ${deal.date} · ${deal.amount == null ? '—' : money(deal.amount)}`
+    const label = `${deal.name} · ${deal.date} · ${Number.isFinite(deal.amount) ? money(deal.amount) : '—'}`
     return { value: deal.id, label: disabled ? label + text('（已匹配）', ' (in use)') : label, disabled }
   })
   if (!options.length) return <Text c="dimmed" size="sm">

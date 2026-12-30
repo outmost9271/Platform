@@ -6,8 +6,8 @@ export interface ProjectMetrics {
   opportunityAmount: number
 }
 
-interface ProjectGroup {
-  key: string
+interface ProjectGroup<Key extends string = string> {
+  key: Key
   metrics: ProjectMetrics
 }
 
@@ -51,7 +51,7 @@ export interface ProjectBoardData {
     pending: number
   }
   months: ProjectGroup[]
-  statuses: ProjectGroup[]
+  statuses: ProjectGroup<ProjectStatus>[]
   results: ProjectGroup[]
 }
 

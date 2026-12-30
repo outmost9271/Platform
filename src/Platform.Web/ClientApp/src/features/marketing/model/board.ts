@@ -27,8 +27,7 @@ export type BoardDetail = {
   code: string | null; customerName: string | null; date: string | null
   completed: boolean
 } & (
-  | { type: 'opportunities'; amount?: number | null }
-  | { type: 'performance' | 'grossProfit'; amount: number }
+  | { type: AmountKind; amount: number }
   | { type: Exclude<keyof Metrics, AmountKind>; amount?: never }
 )
 export type DetailResponse = Period & { dimension: DetailKind; items: BoardDetail[] }
