@@ -18,8 +18,8 @@ export function splitContracts(orders, tenantId) {
       if (total > 2 * 1024 ** 3) throw new Error('size')
       const link = URL.parse(url)
       if (!link || link.origin !== 'https://img.fxiaoke.com' || link.username || link.password || link.hash
-        || !/^\/FilesOne\/(?:Anonymity\/Sign|Sign\/AuthXC)\/[^/]+$/.test(link.pathname)
-        || !link.searchParams.get('Sig')) throw new Error('host')
+        || !/^\/FilesOne\/(?:Anonymity\/Sign|Sign\/AuthXC)\/[^/]*$/.test(link.pathname)
+        || !link.searchParams.get('Sig') || !link.searchParams.get('Fid')) throw new Error('host')
       const id = digest(JSON.stringify([tenantId, row.id, index, source, name, size])).toString('hex')
       if (tickets.has(id)) throw new Error('attachment')
       tickets.set(id, { link, size })
