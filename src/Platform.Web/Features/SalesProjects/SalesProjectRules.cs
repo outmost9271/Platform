@@ -84,58 +84,14 @@ public static class SalesProjectRules
         return project.IsSimplified ? SimplifiedTypes : StandardTypes;
     }
 
-    // A source stage locates the project; it is not evidence of any earlier local work or approval.
-    internal static string? ImportedProgressError(SalesProject project, ProjectContent content)
-    {
-        if (project.SourceId == null || project.Stage == ClosedStage) return null;
-        var missing = new List<string>();
-        if (string.IsNullOrWhiteSpace(project.Name)) missing.Add("项目名称");
-        if (project.CustomerId == Guid.Empty) missing.Add("客户");
-        if (project.ContactIds.Length == 0) missing.Add("客户联系人");
-        if (project.OwnerId == Guid.Empty) missing.Add("负责销售");
-        if (!ValidProjectStatus(project.ProjectStatus)) missing.Add("项目状态");
-        var validType = ValidProjectType(project.ProjectType);
-        if (!validType) missing.Add("项目类型");
-        if (project.OpportunityAmount is not decimal amount || !ValidOpportunityAmount(amount)) missing.Add("商机金额");
-        if (!ValidEstimatedGrossProfit(project.EstimatedGrossProfit, project.OpportunityAmount)) missing.Add("预估毛利");
-        if (project.ExpectedSigningDate == DateOnly.MinValue || project.ExpectedSigningDate == DateOnly.MaxValue) missing.Add("预签时间");
-
-        var basic = missing.Count == 0 ? null : $"请在「编辑项目资料」中补齐：{string.Join('、', missing)}";
-        // Current-stage drafts (including procurement approval) are not prerequisites for quote submission.
-        if (project.Stage == 1 || !validType) return basic;
-        var prior = StagePath(project.IsSimplified).TakeWhile(number => number != project.Stage);
-        var earlier = ProgressError(project.Stage, content, prior);
-        return basic != null && earlier != null ? $"{basic}；{earlier}" : basic ?? earlier;
-    }
-
-    // Empty drafts do not count. Submission and approval are separate procurement requirements.
-    internal static bool HasSavedQuote(ProjectContent content) => content.Quotes.Any(q => q.Lines.Count > 0);
-
     public static bool StageReady(int stage, ProjectContent content) => StageError(stage, content) == null;
 
-    internal static string? StageError(int stage, ProjectContent content) => stage is < 1 or > ClosingStage
-        ? "当前项目阶段不可推进" : ProgressError(stage, content, [stage]);
-
-    // Quotes can be prepared in place. Only missing stage work requires moving back, to the first incomplete step.
-    private static string? ProgressError(int current, ProjectContent content, IEnumerable<int> stages)
+    // Local and imported projects use the same gate: only the saved work of the current stage.
+    internal static string? StageError(int number, ProjectContent content)
     {
-        var errors = new List<string>();
-        if (!HasSavedQuote(content)) errors.Add("请在「报价单」中保存至少一张含明细的报价单");
-        foreach (var number in stages)
-        {
-            var definition = Stages[number - 1];
-            var actions = MissingStageActions(definition, content);
-            if (actions.Count == 0) continue;
-            var location = number == current ? $"「{definition.Name}」：" : $"请回退到「{definition.Name}」，";
-            errors.Add(location + string.Join('；', actions));
-            break;
-        }
-        return errors.Count == 0 ? null : string.Join('；', errors);
-    }
-
-    private static List<string> MissingStageActions(SalesStageDefinition stage, ProjectContent content)
-    {
-        var data = content.Stages.GetValueOrDefault(stage.Number) ?? new ProjectStageData();
+        if (number is < 1 or > ClosingStage) return "当前项目阶段不可推进";
+        var stage = Stages[number - 1];
+        var data = content.Stages.GetValueOrDefault(number) ?? new ProjectStageData();
         var nonWinning = stage.Number == ClosingStage && data.Fields.GetValueOrDefault("项目结果") != "won";
         var fields = new List<string>();
         if (stage.Number == 1 && string.IsNullOrWhiteSpace(content.Requirement)) fields.Add("客户需求");
@@ -156,7 +112,7 @@ public static class SalesProjectRules
         if (actions.Count > 0) actions.Add("保存阶段");
         if (stage.Number == QuoteStage && !QuoteApproved(content))
             actions.Add(content.Quotes.Any(q => q.Status == "pending") ? "等待报价审批通过" : "在「报价单」中提交报价并通过全部审批");
-        return actions;
+        return actions.Count == 0 ? null : $"「{stage.Name}」：{string.Join('；', actions)}";
     }
 
     // Incomplete drafts are allowed. Signed amounts and fulfilment checks belong only to wins.
@@ -191,7 +147,7 @@ public static class SalesProjectRules
         return approved;
     }
 
-    internal static bool QuoteApproved(ProjectContent content) => ApprovedQuote(content) != null;
+    internal static bool QuoteApproved(ProjectContent content) => ApprovedQuote(content) is { Lines.Count: > 0, Total: > 0 };
 
     internal static bool CanWithdraw(ProjectQuote quote, Guid actorId, bool canManage) => quote.Status switch
     {
@@ -200,11 +156,10 @@ public static class SalesProjectRules
         _ => false
     };
 
-    public static bool CanComplete(int stage, ProjectContent content, bool isSimplified) =>
-        CompletionError(stage, content, isSimplified) == null;
+    public static bool CanComplete(int stage, ProjectContent content) => CompletionError(stage, content) == null;
 
-    internal static string? CompletionError(int stage, ProjectContent content, bool isSimplified) => stage == ClosingStage
-        ? ProgressError(stage, content, StagePath(isSimplified)) : "请先按流程进入「项目完结」阶段";
+    internal static string? CompletionError(int stage, ProjectContent content) => stage == ClosingStage
+        ? StageError(stage, content) : "请先按流程进入「项目完结」阶段";
 
     internal static ProjectApprovalSettings ApprovalSettings(List<ProjectApprovalRoute> routes, Guid? defaultRouteId,
         List<ProjectApprovalAssignment> assignments)

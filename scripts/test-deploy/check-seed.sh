@@ -455,8 +455,7 @@ seed
             AND (stage = 6 OR (fields->>$$项目结果$$ = result AND (fields->>$$完结日期$$)::date = completed
                 AND length(btrim(fields->>$$项目总结$$)) > 0))) IS TRUE) FROM closing)
     AND bool_and(next_number IS NOT DISTINCT FROM quote_count + 1 AND active <= 1)
-    AND bool_and(CASE WHEN stage = 1 AND project_type IN ($$initialContact$$, $$other$$) THEN quote_count = 0 ELSE quote_count > 0 END)
-    AND bool_and(stage >= 4 OR quote_count = drafts)
+    AND bool_and((stage >= 4) = (quote_count > 0))
     AND bool_or(stage = 4 AND quote_count = 1 AND drafts = 1)
     AND bool_or(stage = 4 AND drafts >= 2 AND active = 0)
     AND bool_or(stage = 4 AND rejected AND drafts > 0 AND active = 0)
@@ -472,8 +471,8 @@ seed
             OR change->>$$result$$ IS DISTINCT FROM CASE WHEN kind = $$complete$$ THEN result END))
         OR (kind = $$advance$$ AND (saves <> advances OR (path = ARRAY[1, 4, 6] AND description IS DISTINCT FROM
             CASE advances WHEN 1 THEN $$需求识别 → 引导采购$$ ELSE $$引导采购 → 项目完结$$ END)))
-        OR (quote_events < 2 AND (kind = $$advance$$ OR (kind = $$stage$$ AND path = ARRAY[1, 4, 6])))
-        OR (kind IN ($$submit$$, $$approval$$, $$withdraw$$) AND (saves <> advances + 1 OR saved[saves::int] IS DISTINCT FROM 4))
+        OR (kind = $$advance$$ AND saved[advances::int] = 4 AND quote_events < 2)
+        OR (kind IN ($$quote$$, $$submit$$, $$approval$$, $$withdraw$$) AND (saves <> advances + 1 OR saved[saves::int] IS DISTINCT FROM 4))
         OR (kind = $$complete$$ AND n <> last_event)
         OR (n = last_event AND (saves <> cardinality(saved) OR advances <> saves - 1 OR (kind = $$complete$$) <> (stage = 7))))
   FROM projects') == t ]]

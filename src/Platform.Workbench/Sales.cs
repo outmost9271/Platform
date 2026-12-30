@@ -281,12 +281,6 @@ internal static partial class Workbench
                 Log(time, "followUp", $"新增项目跟进（{day:yyyy-MM-dd}）", author);
             }
             Log(project.CreatedAt, "create", "销售新建项目", stageChange: project);
-            // 首张报价在需求识别前保存；到引导采购时才提交原单，不重复创建。
-            if (project.IsSimplified || stageIndex > 0) {
-                var first = offers?[0] ?? new SalesOffer("draft", "按当前需求初估，待确认供货范围。",
-                    [new(title, solution, 1, "项", amount * 0.72m, amount * 0.98m)], Pricing: new("discount", 0, 0, 0, 0, new(1, 1, 0.8m)));
-                SaveDraft(first, project.CreatedAt, project.CreatedAt);
-            }
             var (flow, plan, method, papers, strategy) = (client % 3) switch {
                 0 => ("信息部提案，财务会签后报总经理。", "技术评审通过后提交采购申请。", "三方询价", "分项报价和服务承诺函", "区分必选和可选费用，说明实施边界。"),
                 1 => ("使用部门初审，采购委员会集体决策。", "纳入本批集中采购。", "邀请招标", "资质文件和技术偏离表", "按评分项逐条响应，附同类项目验收记录。"),
@@ -336,9 +330,12 @@ internal static partial class Workbench
                 // Capture discovery before advancing, including when both events are clamped to the same instant.
                 if (i == 0 && analysis is AnalysisProgress.Negotiation or AnalysisProgress.Confirmed)
                     SaveAnalysis(AnalysisProgress.Evaluation, At(created, 10, 35), archive: true);
-                if (def.Number == SalesProjectRules.QuoteStage && offers != null) {
+                // 两条流程都在无报价时进入引导采购，离开该阶段前才需要生效报价。
+                if (def.Number == SalesProjectRules.QuoteStage) {
+                    var bids = offers ?? [new SalesOffer("draft", "按当前需求初估，待确认供货范围。",
+                        [new(title, solution, 1, "项", amount * 0.72m, amount * 0.98m)], Pricing: new("discount", 0, 0, 0, 0, new(1, 1, 0.8m)))];
                     var end = i == stageIndex ? today : StageDay(i + 1);
-                    for (var slot = 0; slot < offers.Length; slot++) AddOffer(offers[slot], day, end, slot);
+                    for (var slot = 0; slot < bids.Length; slot++) AddOffer(bids[slot], day, end, slot);
                 }
                 if (i == stageIndex) break;
                 if (!SalesProjectRules.StageReady(def.Number, content)) throw new InvalidOperationException(project.Name);
@@ -392,7 +389,7 @@ internal static partial class Workbench
                     var day = start.AddDays(3 * slot + offset);
                     return At(day > end ? end : day, 14 + slot, minute);
                 }
-                var quote = slot == 0 ? content.Quotes[0] : SaveDraft(offer, Stamp(0, 0), Stamp(0, 10));
+                var quote = SaveDraft(offer, Stamp(0, 0), Stamp(0, 10));
                 if (offer.Status == "draft") return;
                 quote.Status = offer.Status;
                 var route = settings.RouteFor(seller.Id);
@@ -442,7 +439,7 @@ internal static partial class Workbench
                 db.SalesProjectAnalyses.Add(record);
             }
             if (outcome != null) {
-                if (!SalesProjectRules.CanComplete(project.Stage, content, project.IsSimplified)) throw new InvalidOperationException(project.Name);
+                if (!SalesProjectRules.CanComplete(project.Stage, content)) throw new InvalidOperationException(project.Name);
                 project.Stage = SalesProjectRules.ClosedStage;
                 project.Result = closing.Result;
                 project.CompletedDate = closingDay;

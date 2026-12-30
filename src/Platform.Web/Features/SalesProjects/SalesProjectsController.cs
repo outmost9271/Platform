@@ -212,7 +212,6 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     {
         var (canReadChannels, canReadSource) = await ProjectReadAccess(token);
         var content = ReadForResponse(p, canReadChannels);
-        var progressBlockReason = SalesProjectRules.ImportedProgressError(p, content);
         content.Events = [.. content.Events.Select(e => e switch {
             { Type: "directorySync" } when !canReadSource => e with { Description = "同步项目资料", StageChange = null },
             { StageChange: not null } => e with { StageChange = null },
@@ -229,9 +228,8 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
             ownerName = UserName(await db.Users.SingleAsync(u => u.Id == p.OwnerId, token)),
             stagePath = SalesProjectRules.StagePath(p.IsSimplified),
             allowedProjectTypes = SalesProjectRules.AllowedProjectTypes(p, content),
-            progressBlockReason,
-            stageReady = progressBlockReason == null && SalesProjectRules.StageReady(p.Stage, content),
-            canComplete = progressBlockReason == null && SalesProjectRules.CanComplete(p.Stage, content, p.IsSimplified) };
+            stageReady = SalesProjectRules.StageReady(p.Stage, content),
+            canComplete = SalesProjectRules.CanComplete(p.Stage, content) };
     }
 
     [HttpGet("{id:guid}")]
@@ -474,8 +472,6 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     [HttpPut("{id:guid}/stage")]
     public Task<IActionResult> SaveStage(Guid id, SalesStageInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
         if (input.Stage != p.Stage || input.Fields == null || input.CompletedTasks == null) return Task.FromResult<string?>("仅支持编辑当前阶段");
-        if (p.Stage == 1 && p.IsSimplified && !SalesProjectRules.HasSavedQuote(content))
-            return Task.FromResult<string?>("简化流程开始需求识别前，请先保存至少一张含明细的报价单");
         var definition = SalesProjectRules.Stages[p.Stage - 1];
         if (input.Fields.Any(f => !definition.Fields.Contains(f.Key) || f.Value == null || f.Value.Length > 4000) || input.CompletedTasks.Any(t => !definition.Tasks.Contains(t)))
             return Task.FromResult<string?>("阶段字段或事项不正确");
@@ -501,7 +497,6 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
 
     [HttpPost("{id:guid}/advance")]
     public Task<IActionResult> Advance(Guid id, SalesVersionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
-        if (SalesProjectRules.ImportedProgressError(p, content) is { } missing) return Task.FromResult<string?>(missing);
         var path = SalesProjectRules.StagePath(p.IsSimplified);
         var next = path.SkipWhile(number => number != p.Stage).Skip(1).FirstOrDefault();
         if (next == 0) return Task.FromResult<string?>("请在「项目完结」中保存项目总结并确认完结");
@@ -528,8 +523,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
 
     [HttpPost("{id:guid}/complete")]
     public Task<IActionResult> Complete(Guid id, SalesCompletionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
-        if (SalesProjectRules.ImportedProgressError(p, content) is { } missing) return Task.FromResult<string?>(missing);
-        if (SalesProjectRules.CompletionError(p.Stage, content, p.IsSimplified) is { } incomplete)
+        if (SalesProjectRules.CompletionError(p.Stage, content) is { } incomplete)
             return Task.FromResult<string?>(incomplete);
         var closing = content.Stages[SalesProjectRules.ClosingStage];
         if (SalesProjectRules.ClosingError(closing, BusinessDate.FromInstant(p.CreatedAt)) is { } error)
@@ -629,7 +623,6 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     public Task<IActionResult> SubmitQuote(Guid id, Guid quoteId, SalesQuoteSubmitInput input, CancellationToken token) => ChangeCore(id, input.Version, async (p, content, actor) => {
         if (p.Stage != SalesProjectRules.QuoteStage) return BadRequest(Error(p.Stage < SalesProjectRules.QuoteStage
             ? "请先推进到「引导采购」阶段再提交报价审批" : "请先回退到「引导采购」阶段再提交报价审批"));
-        if (SalesProjectRules.ImportedProgressError(p, content) is { } missing) return BadRequest(Error(missing));
         var quote = content.Quotes.Find(q => q.Id == quoteId);
         if (quote is not { Status: "draft", SubmittedAt: null }) return BadRequest(Error("仅可提交编制中的报价单"));
         if (content.Quotes.Any(SalesProjectRules.BlocksSubmission))

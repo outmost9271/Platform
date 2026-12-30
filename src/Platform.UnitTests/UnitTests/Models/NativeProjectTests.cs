@@ -54,7 +54,7 @@ public class NativeProjectTests
         Assert.Empty(content.FollowUps);
         Assert.Null(content.CompletedBy);
         Assert.Equal("directorySync", Assert.Single(content.Events).Type);
-        Assert.False(SalesProjectRules.CanComplete(number, content, false));
+        Assert.False(SalesProjectRules.CanComplete(number, content));
     }
 
     [Fact]
