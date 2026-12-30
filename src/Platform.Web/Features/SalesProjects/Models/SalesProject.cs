@@ -30,6 +30,7 @@ public sealed class SalesProject
     public Guid OwnerId { get; set; }
     // Keep numeric unconstrained so the check rejects sub-fen precision before any rounding.
     public decimal? OpportunityAmount { get; set; }
+    public decimal? EstimatedGrossProfit { get; set; }
     public int Stage { get; set; } = 1;
     [MaxLength(16)] public string Result { get; set; } = "open";
     [MaxLength(16)] public string ProjectStatus { get; set; } = "";

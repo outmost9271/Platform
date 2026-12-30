@@ -402,7 +402,7 @@ seed
 # The saved stages and audit trail must follow the chosen route, even when all events share a timestamp.
 [[ $(sql 'WITH projects AS (
     SELECT "Id", "Name" AS name, "Stage" AS stage, "Result" AS result, "CompletedDate" AS completed,
-        "ProjectType" AS project_type, "OpportunityAmount" AS amount, "OwnerId" AS owner_id,
+        "ProjectType" AS project_type, "OpportunityAmount" AS amount, "EstimatedGrossProfit" AS estimate, "OwnerId" AS owner_id,
         ("CreatedAt" AT TIME ZONE $$Asia/Shanghai$$)::date AS created,
         ("Content"::jsonb->>$$completedBy$$)::uuid AS completed_by, "Content"::jsonb->$$stages$$ AS stages,
         CASE WHEN "ProjectType" IN ($$under100k$$, $$renewal$$) THEN ARRAY[1, 4, 6] ELSE ARRAY[1, 2, 3, 4, 5, 6] END AS path,
@@ -430,7 +430,8 @@ seed
     FROM projects, jsonb_array_elements(events) WITH ORDINALITY AS e(item, n)
     WINDOW w AS (PARTITION BY "Id" ORDER BY n)
   )
-  SELECT bool_and(amount BETWEEN 0.01 AND 9999999999.99 AND scale(amount) <= 2)
+  SELECT bool_and((amount BETWEEN 0.01 AND 9999999999.99 AND scale(amount) <= 2
+        AND estimate BETWEEN 0.01 AND amount AND scale(estimate) <= 2) IS TRUE)
     AND bool_or(project_type = $$other$$ AND stage = 5 AND amount = 312000.28)
     AND bool_or(project_type = $$initialContact$$ AND amount < 100000)
     AND count(DISTINCT project_type) FILTER (WHERE stage = 1) = 3

@@ -163,7 +163,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         var items = await (from p in q orderby p.UpdatedAt descending, p.Id
             join c in db.Customers on p.CustomerId equals c.Id
             join u in db.Users on p.OwnerId equals u.Id
-            select new { p.Id, p.Code, p.Name, p.Stage, p.Result, p.OpportunityAmount, p.ProjectStatus,
+            select new { p.Id, p.Code, p.Name, p.Stage, p.Result, p.OpportunityAmount, p.EstimatedGrossProfit, p.ProjectStatus,
                 p.SourceId, p.SourceStage, p.SourceStatus, p.SourceType, sourceIssue = canReadSource ? p.SourceIssue : null,
                 p.IsImportant, p.IsLowRisk, p.ProjectType, p.ExpectedSigningDate, p.UpdatedAt, p.OwnerId,
                 analysisCount = db.SalesProjectAnalysisArchives.Count(a => a.ProjectId == p.Id),
@@ -212,7 +212,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     {
         var (canReadChannels, canReadSource) = await ProjectReadAccess(token);
         var content = ReadForResponse(p, canReadChannels);
-        var prerequisitesMet = SalesProjectRules.ImportedProgressError(p, content) == null;
+        var progressBlockReason = SalesProjectRules.ImportedProgressError(p, content);
         content.Events = [.. content.Events.Select(e => e switch {
             { Type: "directorySync" } when !canReadSource => e with { Description = "同步项目资料", StageChange = null },
             { StageChange: not null } => e with { StageChange = null },
@@ -223,14 +223,15 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
             sourceFields = canReadSource && p.SourceId != null ? await SourceFields(p, token) : [],
             contacts = ContactsFrom(p.ContactIds, p.ContactNames),
             channels = canReadChannels ? ChannelsFrom(p.ChannelIds, p.ChannelNames) : null,
-            p.OpportunityAmount, p.ProjectStatus, p.IsImportant, p.IsLowRisk, p.ProjectType, p.ExpectedSigningDate,
+            p.OpportunityAmount, p.EstimatedGrossProfit, p.ProjectStatus, p.IsImportant, p.IsLowRisk, p.ProjectType, p.ExpectedSigningDate,
             p.CompletedDate, p.CreatedAt, p.UpdatedAt, p.Version, content,
             customerName = await db.Customers.Where(c => c.Id == p.CustomerId).Select(c => c.FullName).SingleAsync(token),
             ownerName = UserName(await db.Users.SingleAsync(u => u.Id == p.OwnerId, token)),
             stagePath = SalesProjectRules.StagePath(p.IsSimplified),
             allowedProjectTypes = SalesProjectRules.AllowedProjectTypes(p, content),
-            stageReady = prerequisitesMet && SalesProjectRules.StageReady(p.Stage, content),
-            canComplete = prerequisitesMet && SalesProjectRules.CanComplete(p.Stage, content, p.IsSimplified) };
+            progressBlockReason,
+            stageReady = progressBlockReason == null && SalesProjectRules.StageReady(p.Stage, content),
+            canComplete = progressBlockReason == null && SalesProjectRules.CanComplete(p.Stage, content, p.IsSimplified) };
     }
 
     [HttpGet("{id:guid}")]
@@ -258,6 +259,9 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     {
         if (!SalesProjectRules.ValidOpportunityAmount(input.OpportunityAmount))
             return BadRequest(Error(SalesProjectRules.OpportunityAmountError));
+        if (input.EstimatedGrossProfit == null) return BadRequest(Error("请在项目资料中填写预估毛利（元）"));
+        if (!SalesProjectRules.ValidEstimatedGrossProfit(input.EstimatedGrossProfit, input.OpportunityAmount))
+            return BadRequest(Error("项目资料中的预估毛利须至少为 0.01 元，不能超过商机金额，最多两位小数"));
         if (!SalesProjectRules.ValidProjectStatus(input.ProjectStatus)) return BadRequest(Error("请选择有效的项目状态"));
         if (input.IsLowRisk && input.ProjectStatus != "sprint") return BadRequest(Error("仅冲刺项目可标记为低风险"));
         if (!SalesProjectRules.AllowedProjectTypes(p, content).Contains(input.ProjectType))
@@ -497,14 +501,11 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
 
     [HttpPost("{id:guid}/advance")]
     public Task<IActionResult> Advance(Guid id, SalesVersionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
+        if (SalesProjectRules.ImportedProgressError(p, content) is { } missing) return Task.FromResult<string?>(missing);
         var path = SalesProjectRules.StagePath(p.IsSimplified);
         var next = path.SkipWhile(number => number != p.Stage).Skip(1).FirstOrDefault();
-        if (next == 0) return Task.FromResult<string?>("请保存项目总结并确认完结");
-        if (SalesProjectRules.ImportedProgressError(p, content) is { } missing) return Task.FromResult<string?>(missing);
-        if (!SalesProjectRules.HasSavedQuote(content)) return Task.FromResult<string?>("请先保存至少一张含明细的报价单再推进项目");
-        if (!SalesProjectRules.StageReady(p.Stage, content))
-            return Task.FromResult<string?>(p.Stage == SalesProjectRules.QuoteStage && !SalesProjectRules.QuoteApproved(content)
-                ? "当前报价须通过全部审批后才能进入下一阶段" : "请先保存并完成当前阶段信息与全部事项");
+        if (next == 0) return Task.FromResult<string?>("请在「项目完结」中保存项目总结并确认完结");
+        if (SalesProjectRules.StageError(p.Stage, content) is { } error) return Task.FromResult<string?>(error);
         var from = SalesProjectRules.Stages[p.Stage - 1].Name;
         p.Stage = next;
         Audit(content, actor, "advance", $"{from} → {SalesProjectRules.Stages[next - 1].Name}", p);
@@ -528,8 +529,8 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     [HttpPost("{id:guid}/complete")]
     public Task<IActionResult> Complete(Guid id, SalesCompletionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
         if (SalesProjectRules.ImportedProgressError(p, content) is { } missing) return Task.FromResult<string?>(missing);
-        if (!SalesProjectRules.CanComplete(p.Stage, content, p.IsSimplified))
-            return Task.FromResult<string?>("请先保存报价明细、完成报价审批及所有阶段事项，进入项目完结并保存总结");
+        if (SalesProjectRules.CompletionError(p.Stage, content, p.IsSimplified) is { } incomplete)
+            return Task.FromResult<string?>(incomplete);
         var closing = content.Stages[SalesProjectRules.ClosingStage];
         if (SalesProjectRules.ClosingError(closing, BusinessDate.FromInstant(p.CreatedAt)) is { } error)
             return Task.FromResult<string?>(error);
@@ -626,7 +627,8 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
 
     [HttpPost("{id:guid}/quotes/{quoteId:guid}/submit")]
     public Task<IActionResult> SubmitQuote(Guid id, Guid quoteId, SalesQuoteSubmitInput input, CancellationToken token) => ChangeCore(id, input.Version, async (p, content, actor) => {
-        if (p.Stage != SalesProjectRules.QuoteStage) return BadRequest(Error("仅在引导采购阶段提交报价审批"));
+        if (p.Stage != SalesProjectRules.QuoteStage) return BadRequest(Error(p.Stage < SalesProjectRules.QuoteStage
+            ? "请先推进到「引导采购」阶段再提交报价审批" : "请先回退到「引导采购」阶段再提交报价审批"));
         if (SalesProjectRules.ImportedProgressError(p, content) is { } missing) return BadRequest(Error(missing));
         var quote = content.Quotes.Find(q => q.Id == quoteId);
         if (quote is not { Status: "draft", SubmittedAt: null }) return BadRequest(Error("仅可提交编制中的报价单"));
@@ -638,16 +640,18 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         if (input.ApprovalVersion != config.Version)
             return BadRequest(new { code = "approval_settings_changed", message = "审批设置已更新，请刷新并核对审批路线后重新提交" });
 
-        if (await PrepareDraft(quote, token) is { } error) return BadRequest(Error(error));
+        if (await PrepareDraft(quote, token) is { } error) return BadRequest(Error($"报价单 {quote.Code}：{error}"));
         var route = config.Read().RouteFor(actor.Id);
-        if (route?.Steps is not { Count: >= 2 and <= 10 } steps) return BadRequest(Error("请先由管理员配置有效的报价审批路线"));
+        if (route?.Steps is not { Count: >= 2 and <= 10 } steps)
+            return BadRequest(Error("请联系管理员在「审批设置」中为提交人配置有效的报价审批路线"));
         var users = await ActiveApprovalUsers([.. steps.Select(s => s.UserId)]).ToDictionaryAsync(u => u.Id, token);
-        if (users.Count != steps.Count || users.ContainsKey(actor.Id)) return BadRequest(Error("审批人无效或包含提交人，请检查审批设置"));
+        if (users.Count != steps.Count || users.ContainsKey(actor.Id))
+            return BadRequest(Error($"请联系管理员检查「审批设置」中的路线「{route.Name}」：审批人须启用、已确认、互不重复且不能是提交人"));
         foreach (var user in users.Values) {
             if (user.Role == Role.Admin) continue;
             var permissions = await PermissionCatalog.GrantedCodes(db, user.Id).Distinct().ToArrayAsync(token);
             if (!permissions.Contains(PermissionCatalog.ProjectsAccess) || !permissions.Contains(PermissionCatalog.ProjectsApprove))
-                return BadRequest(Error("审批人需要项目访问和报价审批权限"));
+                return BadRequest(Error($"请联系管理员为路线「{route.Name}」的第 {steps.FindIndex(s => s.UserId == user.Id) + 1} 级审批人授予项目访问和报价审批权限"));
         }
         quote.ApprovalRouteId = route.Id;
         quote.ApprovalRouteName = route.Name;

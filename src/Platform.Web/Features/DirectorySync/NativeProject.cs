@@ -85,6 +85,10 @@ internal static class NativeProject
         if (project.CustomerId != next.Customer || prior.Customer != next.Customer) return "客户归属变化，需人工核实";
         if (project.Stage == SalesProjectRules.ClosedStage && content.CompletedBy.HasValue)
             return "本地项目已正式完结，保留本地结果和业绩";
+        // The estimate belongs to the local project; never clear or rescale it to fit a source change.
+        if (prior.Amount != next.Amount && project.EstimatedGrossProfit is { } profit &&
+            !SalesProjectRules.ValidEstimatedGrossProfit(profit, next.Amount))
+            return "来源商机金额为空或低于已录预估毛利，整条保留。请核对来源金额和「编辑项目资料」中的预估毛利";
         Set("项目名称", prior.Name, project.Name, next.Name, v => project.Name = v);
         Set("负责人", prior.Owner, project.OwnerId, next.Owner, v => project.OwnerId = v);
         Set("商机金额", prior.Amount, project.OpportunityAmount, next.Amount, v => project.OpportunityAmount = v);

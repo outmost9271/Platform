@@ -25,6 +25,11 @@ internal static class SalesProjectSchema
         ("OpportunityAmount" IS NULL AND "SourceId" IS NOT NULL) OR
         ("OpportunityAmount" IS NOT NULL AND "OpportunityAmount" BETWEEN 0.01 AND 9999999999.99 AND scale("OpportunityAmount") <= 2)
         """;
+    internal const string EstimatedGrossProfitCheck = """
+        ("EstimatedGrossProfit" IS NULL AND "SourceId" IS NOT NULL) OR
+        ("EstimatedGrossProfit" IS NOT NULL AND "OpportunityAmount" IS NOT NULL
+            AND "EstimatedGrossProfit" BETWEEN 0.01 AND "OpportunityAmount" AND scale("EstimatedGrossProfit") <= 2)
+        """;
     internal const string AnalysisVersionCheck = "\"Version\" > 0";
     internal const string ArchiveContentCheck = """
         (jsonb_typeof("Content"::jsonb->'items') = 'object' AND "Content"::jsonb->'items' <> '{}'::jsonb) IS TRUE

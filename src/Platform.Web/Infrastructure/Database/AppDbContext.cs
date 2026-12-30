@@ -117,6 +117,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
                 table.HasCheckConstraint("CK_SalesProjects_Contacts", SalesProjectSchema.ContactsCheck);
                 table.HasCheckConstraint("CK_SalesProjects_Channels", SalesProjectSchema.ChannelsCheck);
                 table.HasCheckConstraint("CK_SalesProjects_OpportunityAmount", SalesProjectSchema.OpportunityAmountCheck);
+                table.HasCheckConstraint("CK_SalesProjects_EstimatedGrossProfit", SalesProjectSchema.EstimatedGrossProfitCheck);
                 table.HasCheckConstraint("CK_SalesProjects_StagePath", SalesProjectSchema.StagePathCheck);
                 table.HasCheckConstraint("CK_SalesProjects_ProjectStatus", SalesProjectSchema.ProjectStatusCheck);
                 table.HasCheckConstraint("CK_SalesProjects_LowRisk", SalesProjectSchema.LowRiskCheck);

@@ -44,7 +44,7 @@ public sealed partial class CustomerModulesTests
         db.AddRange(customer, contact, new SalesProject
         {
             CustomerId = customer.Id, ContactIds = [contact.Id], ContactNames = [contact.Name], Name = "其他销售的项目",
-            OwnerId = owner.Id, OpportunityAmount = 123, ProjectStatus = "sprint", ProjectType = "renewal",
+            OwnerId = owner.Id, OpportunityAmount = 123, EstimatedGrossProfit = 23, ProjectStatus = "sprint", ProjectType = "renewal",
             ExpectedSigningDate = BeijingToday.AddDays(30)
         });
         await db.SaveChangesAsync(Token);
@@ -128,7 +128,7 @@ public sealed partial class CustomerModulesTests
         SalesProject Project(CustomerContact contact, DateTimeOffset at, int stage, decimal amount, string result = "open") => new()
         {
             CustomerId = contact.CustomerId, ContactIds = [contact.Id], ContactNames = [contact.Name],
-            Name = "商机", OwnerId = owner.Id, CreatedAt = at, Stage = stage, OpportunityAmount = amount,
+            Name = "商机", OwnerId = owner.Id, CreatedAt = at, Stage = stage, OpportunityAmount = amount, EstimatedGrossProfit = 0.01m,
             ProjectStatus = "committed", ProjectType = "initialContact", ExpectedSigningDate = today,
             Result = result, CompletedDate = stage == 7 ? today : null
         };

@@ -43,6 +43,7 @@ public class NativeProjectTests
         Assert.Equal(result, native.Result);
         Assert.Empty(native.ContactIds);
         Assert.Null(native.OpportunityAmount);
+        Assert.Null(native.EstimatedGrossProfit);
         Assert.Equal("unknown", native.ProjectStatus);
         Assert.Null(native.CompletedDate);
         Assert.Equal(item.ChannelId, Assert.Single(native.ChannelIds));
@@ -85,6 +86,30 @@ public class NativeProjectTests
         Assert.NotNull(NativeProject.Merge(project, baseline, baseline with { Stage = 4 }, source, detail, Guid.NewGuid()));
         Assert.Equal(1, project.Stage);
         Assert.Equal(123.45m, project.OpportunityAmount);
+    }
+
+    [Fact]
+    public void SourceAmountChangesNeverClearOrInvalidateLocalEstimate()
+    {
+        var source = Source();
+        source.OpportunityAmount = 100m;
+        var detail = Detail();
+        var baseline = NativeProject.Map(source, detail, [])!;
+        var project = NativeProject.Create(source, detail, baseline, DateTimeOffset.UtcNow.AddDays(-1), source.RunId);
+        Assert.Null(project.EstimatedGrossProfit);
+        project.EstimatedGrossProfit = 25.03m;
+        foreach (var amount in new decimal?[] { null, 25.02m })
+        {
+            var conflict = NativeProject.Merge(project, baseline, baseline with { Amount = amount }, source, detail, Guid.NewGuid());
+            Assert.Contains("预估毛利", conflict);
+            Assert.Equal(100m, project.OpportunityAmount);
+            Assert.Equal(25.03m, project.EstimatedGrossProfit);
+            Assert.Equal(1L, project.Version);
+        }
+        Assert.Null(NativeProject.Merge(project, baseline, baseline with { Amount = 25.03m }, source, detail, Guid.NewGuid()));
+        Assert.Equal(25.03m, project.OpportunityAmount);
+        Assert.Equal(25.03m, project.EstimatedGrossProfit);
+        Assert.Equal(2L, project.Version);
     }
 
     [Fact]

@@ -199,7 +199,7 @@ public sealed partial class MarketingPlansTests(WebApplicationTestFactory factor
             CustomerId = customer.Id, ContactIds = [Guid.NewGuid()], ContactNames = ["张工"], OwnerId = owner, Name = name,
             ProjectStatus = "committed", ProjectType = "initialContact",
             ExpectedSigningDate = DateOnly.FromDateTime(created.UtcDateTime.AddHours(8)).AddMonths(1),
-            OpportunityAmount = amount, CreatedAt = created
+            OpportunityAmount = amount, EstimatedGrossProfit = 0.01m, CreatedAt = created
         };
 
     private static ProjectQuote Quote(decimal total, string status = "approved", decimal cost = 8) => new()
