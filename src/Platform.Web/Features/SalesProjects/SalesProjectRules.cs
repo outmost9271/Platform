@@ -133,23 +133,43 @@ public static class SalesProjectRules
 
     internal static bool BlocksSubmission(ProjectQuote quote) => quote.Status is "pending" or "approved";
 
-    // Draft creation order has no business meaning. Never choose arbitrarily if the data is ambiguous.
+    // The board projects amounts and approval states only. Never select by draft order or assume lines are projected.
     internal static ProjectQuote? ApprovedQuote(ProjectContent content)
     {
         ProjectQuote? approved = null;
         foreach (var quote in content.Quotes.Where(BlocksSubmission))
         {
             if (approved != null || quote.Status != "approved" || quote.WithdrawnAt != null ||
-                quote.Steps.Count is < 2 or > 10 || quote.Steps.Any(step => step.Status != "approved"))
+                quote.Steps is not { Count: >= 1 and <= 10 } || quote.Steps.Any(step => step?.Status != "approved"))
                 return null;
+            var error = quote.Kind == "standard" ? QuoteAmountError(quote.Total, quote.CostTotal) : SimpleQuoteError(quote);
+            if (error != null) return null;
             approved = quote;
         }
         return approved;
     }
 
-    internal static bool QuoteApproved(ProjectContent content) => ApprovedQuote(content) is { Lines.Count: > 0, Total: > 0 };
+    internal static bool QuoteApproved(ProjectContent content) => ApprovedQuote(content) is
+        { Kind: "simple" } or { Kind: "standard", Lines.Count: > 0 };
 
-    internal static bool CanWithdraw(ProjectQuote quote, Guid actorId, bool canManage) => quote.Status switch
+    // Use the frozen route, not the current settings. No other step may be pending or out of sequence.
+    internal static bool CanDecide(ProjectQuote quote, Guid actorId, int index)
+    {
+        if (quote.HistoricalReview || quote.Status != "pending" || quote.WithdrawnAt != null ||
+            quote.SubmittedBy is not Guid submitter || submitter == Guid.Empty ||
+            quote.Steps is not { Count: >= 1 and <= 10 } steps || index < 0 || index >= steps.Count ||
+            steps[index]?.UserId != actorId) return false;
+        var reviewers = new HashSet<Guid>();
+        for (var i = 0; i < steps.Count; i++) {
+            var step = steps[i];
+            if (step == null || step.UserId == Guid.Empty || !reviewers.Add(step.UserId) ||
+                !quote.AllowSelfApproval && step.UserId == submitter ||
+                step.Status != (i < index ? "approved" : i == index ? "pending" : "waiting")) return false;
+        }
+        return true;
+    }
+
+    internal static bool CanWithdraw(ProjectQuote quote, Guid actorId, bool canManage) => !quote.HistoricalReview && quote.Status switch
     {
         "approved" => quote.SubmittedBy == actorId,
         "pending" => quote.SubmittedBy == actorId || canManage,
@@ -175,8 +195,8 @@ public static class SalesProjectRules
             var name = route.Name?.Trim();
             if (name is not { Length: >= 1 and <= 100 } || !names.Add(name))
                 throw new ArgumentException("审批路线名称须为 1 至 100 字且不能重复");
-            if (route.Steps is not { Count: >= 2 and <= 10 })
-                throw new ArgumentException("每条审批路线须配置 2 至 10 级审批");
+            if (route.Steps is not { Count: >= 1 and <= 10 })
+                throw new ArgumentException("每条审批路线须配置 1 至 10 级审批");
             var reviewers = new HashSet<Guid>();
             var steps = new List<ProjectApprover>();
             foreach (var step in route.Steps)
@@ -187,7 +207,7 @@ public static class SalesProjectRules
                     throw new ArgumentException("请为同一条路线的每一级选择不同审批人");
                 steps.Add(new(label, step.UserId));
             }
-            normalized.Add(new(route.Id, name, steps));
+            normalized.Add(route with { Name = name, Steps = steps });
         }
         if (defaultRouteId is not Guid id || !ids.Contains(id)) throw new ArgumentException("请选择有效的默认审批路线");
         if (assignments is null) throw new ArgumentException("请提供用户路线指派列表");
@@ -204,6 +224,30 @@ public static class SalesProjectRules
     internal const int MaxQuotePartners = 4;
     private const int MaxLines = 100;
     private const decimal MaxTotal = 1_000_000_000_000m;
+
+    internal static string? QuoteAmountError(decimal total, decimal costTotal)
+    {
+        if (total is <= 0 or > MaxTotal || total.Scale > 2) return "报价总额须大于零且不超过一万亿元，最多两位小数";
+        if (costTotal is < 0 or > MaxTotal || costTotal.Scale > 2) return "成本总额须在零至一万亿元之间，最多两位小数";
+        return null;
+    }
+
+    internal static string? SimpleQuoteError(ProjectQuote quote)
+    {
+        if (quote.Kind != "simple") return "请选择有效的简易报价单";
+        if (quote.Lines is not { Count: 0 } || quote.ContractRows != null || quote.Partners is not { Count: 0 } ||
+            quote.CompanyRoles is not { Length: 0 } || quote.WinningTier != 0 || quote.Pricing != ProjectQuotePricing.Default)
+            return "简易报价单不能包含物料、合同链或计价设置";
+        return QuoteAmountError(quote.Total, quote.CostTotal);
+    }
+
+    // Copy and decision use the stored snapshot, never refreshed channel names or recalculated approval amounts.
+    internal static string? SavedQuoteError(ProjectQuote quote) => quote.Kind switch {
+        "simple" => SimpleQuoteError(quote),
+        "standard" when quote.Status != "draft" && quote.Lines is not { Count: > 0 } => "已提交的标准报价单须含有效明细",
+        "standard" => ContractChainError(quote) ?? (quote.Status == "draft" ? null : QuoteAmountError(quote.Total, quote.CostTotal)),
+        _ => "报价单类型无效"
+    };
 
     private static decimal Cents(decimal amount) => decimal.Round(amount, 2, MidpointRounding.AwayFromZero);
     private static bool ValidPrice(decimal price) => price is >= 0 and <= 100_000_000m && Cents(price) == price;

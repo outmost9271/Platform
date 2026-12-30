@@ -346,7 +346,7 @@ public sealed class SalesProjectRulesTests
     }
 
     [Fact]
-    public void ApprovalLevelsRequireTwoToTenNamedDistinctReviewersPerRoute()
+    public void ApprovalLevelsRequireOneToTenNamedDistinctReviewersPerRoute()
     {
         var name = new string('名', 100);
         var route = new ProjectApprovalRoute(Guid.NewGuid(), $" {name} ",
@@ -354,10 +354,15 @@ public sealed class SalesProjectRulesTests
         var saved = Assert.Single(SalesProjectRules.ApprovalSettings([route], route.Id, []).Routes);
         Assert.Equal(name, saved.Name);
         Assert.All(saved.Steps, step => Assert.Equal(name, step.Label));
+        Assert.False(saved.AllowSelfApproval);
         var first = route.Steps[0];
         var second = route.Steps[1];
-        foreach (var invalid in new[] { route with { Steps = [first] }, route with { Steps = [.. route.Steps, new("末级", Guid.NewGuid())] },
-            route with { Steps = [first, first] }, route with { Steps = [first, second with { UserId = Guid.Empty }] },
+        var single = route with { Steps = [first], AllowSelfApproval = true };
+        var normalized = Assert.Single(SalesProjectRules.ApprovalSettings([single], route.Id, []).Routes);
+        Assert.True(normalized.AllowSelfApproval);
+        Assert.Equal(name, Assert.Single(normalized.Steps).Label);
+        foreach (var invalid in new[] { route with { Steps = [] }, route with { Steps = [.. route.Steps, new("末级", Guid.NewGuid())] },
+            single with { Steps = [first, first] }, route with { Steps = [first, second with { UserId = Guid.Empty }] },
             route with { Steps = [first, second with { Label = " " }] }, route with { Steps = [first, second with { Label = name + "字" }] },
             route with { Steps = [first, null!] } })
             Assert.Throws<ArgumentException>(() => SalesProjectRules.ApprovalSettings([invalid], route.Id, []));
@@ -568,6 +573,72 @@ public sealed class SalesProjectRulesTests
         Assert.DoesNotContain(first.Tasks[0], error);
         Assert.DoesNotContain("报价", error);
         Assert.Null(SalesProjectRules.StageError(5, content));
+    }
+
+    [Fact]
+    public void SimpleQuoteRequiresIndependentCentAmountsAndNoStandardPricingOrMaterials()
+    {
+        const decimal max = 1_000_000_000_000m;
+        var content = FilledStages(4);
+        var quote = content.CreateQuote(kind: "simple");
+        quote.Status = "approved";
+        quote.Steps = [new() { Status = "approved", UserId = Guid.NewGuid() }];
+        foreach (var (total, cost) in new[] { (0.01m, 0m), (0.01m, max), (max, max) }) {
+            quote.Total = total;
+            quote.CostTotal = cost;
+            Assert.Same(quote, SalesProjectRules.ApprovedQuote(content));
+            Assert.True(SalesProjectRules.StageReady(4, content));
+        }
+        foreach (var (total, cost) in new[] { (0m, 0m), (-1m, 0m), (1m, -0.01m), (1.001m, 0m), (1m, 0.001m),
+            (max + 0.01m, 0m), (1m, max + 0.01m) }) {
+            quote.Total = total;
+            quote.CostTotal = cost;
+            Assert.NotNull(SalesProjectRules.SimpleQuoteError(quote));
+            Assert.False(SalesProjectRules.StageReady(4, content));
+        }
+        quote.Total = 10;
+        quote.CostTotal = 8;
+        quote.Lines.Add(Line);
+        Assert.False(SalesProjectRules.QuoteApproved(content));
+        quote.Lines.Clear();
+        quote.Pricing = Standard with { Mode = "total", Total = 10 };
+        Assert.False(SalesProjectRules.QuoteApproved(content));
+        quote.Pricing = Standard;
+        quote.Partners.Add(new(Guid.NewGuid(), "渠道", 12, ["商务推进"]));
+        Assert.False(SalesProjectRules.QuoteApproved(content));
+        quote.Partners.Clear();
+        Assert.True(SalesProjectRules.QuoteApproved(content));
+        content.Quotes.Add(ApprovedQuote());
+        Assert.Null(SalesProjectRules.ApprovedQuote(content));
+    }
+
+    [Fact]
+    public void DecisionsRespectSnapshotOrderUniqueReviewersAndExplicitSelfApproval()
+    {
+        var author = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        var quote = new ProjectQuote {
+            Kind = "simple", SubmittedBy = author, Status = "pending",
+            Steps = [new() { UserId = other, Status = "pending" }, new() { UserId = author }]
+        };
+        Assert.False(SalesProjectRules.CanDecide(quote, other, 0));
+        quote.AllowSelfApproval = true;
+        Assert.True(SalesProjectRules.CanDecide(quote, other, 0));
+        Assert.False(SalesProjectRules.CanDecide(quote, author, 0));
+        Assert.False(SalesProjectRules.CanDecide(quote, author, 1));
+        quote.Steps[1].Status = "pending";
+        Assert.False(SalesProjectRules.CanDecide(quote, other, 0));
+        quote.Steps[0].Status = "approved";
+        Assert.True(SalesProjectRules.CanDecide(quote, author, 1));
+        quote.Steps[0].UserId = author;
+        Assert.False(SalesProjectRules.CanDecide(quote, author, 1));
+        quote.Steps[0].UserId = other;
+        quote.AllowSelfApproval = false;
+        Assert.False(SalesProjectRules.CanDecide(quote, author, 1));
+        quote.AllowSelfApproval = true;
+        quote.HistoricalReview = true;
+        Assert.False(SalesProjectRules.CanDecide(quote, author, 1));
+        Assert.False(SalesProjectRules.CanWithdraw(quote, author, true));
     }
 
     [Fact]
@@ -783,7 +854,8 @@ public sealed class SalesProjectRulesTests
     [InlineData("pending", new[] { "approved", "pending" }, false)]
     [InlineData("rejected", new[] { "approved", "rejected" }, false)]
     [InlineData("rejected", new[] { "approved", "approved" }, false)]
-    [InlineData("approved", new[] { "approved" }, false)]
+    [InlineData("approved", new string[] { }, false)]
+    [InlineData("approved", new[] { "approved" }, true)]
     [InlineData("approved", new[] { "approved", "rejected" }, false)]
     [InlineData("approved", new[] { "pending", "approved" }, false)]
     [InlineData("approved", new[] { "approved", "approved", "pending" }, false)]

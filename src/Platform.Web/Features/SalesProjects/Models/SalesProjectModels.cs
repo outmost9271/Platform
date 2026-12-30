@@ -111,6 +111,15 @@ public sealed record SalesVersionInput(long Version);
 public sealed record SalesEarlyClosingInput([property: JsonRequired] long Version, Guid? WithdrawQuoteId = null);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesRollbackInput(long Version, int TargetStage);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow), JsonNumberHandling(JsonNumberHandling.Strict)]
+public sealed record SalesQuoteCreateInput([property: JsonRequired] long Version, [Required] string Kind = "standard");
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow), JsonNumberHandling(JsonNumberHandling.Strict)]
+public sealed record SalesQuoteCopyInput([property: JsonRequired] long Version);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow), JsonNumberHandling(JsonNumberHandling.Strict)]
+public sealed record SalesSimpleQuoteInput(
+    [property: JsonRequired] long Version,
+    [property: JsonRequired] decimal Total,
+    [property: JsonRequired] decimal CostTotal);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 [JsonNumberHandling(JsonNumberHandling.Strict)]
 public sealed record SalesQuoteInput(

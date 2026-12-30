@@ -100,7 +100,7 @@ public sealed class SalesApprovalConfiguration
     internal void Write(ProjectApprovalSettings settings) => Content = JsonSerializer.Serialize(settings, ProjectJson.Options);
 }
 
-public sealed record ProjectApprovalRoute(Guid Id, string Name, List<ProjectApprover> Steps);
+public sealed record ProjectApprovalRoute(Guid Id, string Name, List<ProjectApprover> Steps, bool AllowSelfApproval = false);
 public sealed record ProjectApprovalAssignment(Guid UserId, Guid RouteId);
 internal sealed record ProjectApprovalSettings(List<ProjectApprovalRoute> Routes, Guid? DefaultRouteId,
     List<ProjectApprovalAssignment> Assignments)
@@ -130,10 +130,13 @@ public sealed class ProjectContent
     public int NextQuoteNumber { get; set; } = 1;
 
     // A display number is never reused after deletion. Decisions and links use the immutable ID.
-    public ProjectQuote CreateQuote(ProjectQuote? source = null)
+    public ProjectQuote CreateQuote(ProjectQuote? source = null, string kind = "standard")
     {
-        var draft = new ProjectQuote { Code = $"BJ{NextQuoteNumber++:D4}" };
-        if (source != null)
+        var draft = new ProjectQuote {
+            Code = $"BJ{NextQuoteNumber++:D4}", Kind = source?.Kind ?? kind,
+            Total = source?.Total ?? 0, CostTotal = source?.CostTotal ?? 0
+        };
+        if (source is { Kind: "standard" })
         {
             draft.Note = source.Note;
             draft.Pricing = source.Pricing;
@@ -142,8 +145,6 @@ public sealed class ProjectContent
             draft.Partners = [.. source.Partners.Select(p => p with { Roles = [.. p.Roles] })];
             draft.Lines = [.. source.Lines];
             if (source.ContractRows != null) draft.ContractRows = [.. source.ContractRows];
-            draft.Total = source.Total;
-            draft.CostTotal = source.CostTotal;
         }
         Quotes.Add(draft);
         return draft;
@@ -176,6 +177,8 @@ public sealed class ProjectQuote
 {
     [JsonRequired] public Guid Id { get; init; } = Guid.CreateVersion7();
     [JsonRequired] public string Code { get; init; } = "";
+    public string Kind { get; set; } = "standard";
+    public bool HistoricalReview { get; set; }
     public string Status { get; set; } = "draft";
     public string Note { get; set; } = "";
     [JsonRequired] public ProjectQuotePricing Pricing { get; set; } = ProjectQuotePricing.Default;
@@ -197,6 +200,7 @@ public sealed class ProjectQuote
     public DateTimeOffset? WithdrawnAt { get; set; }
     public Guid? ApprovalRouteId { get; set; }
     public string? ApprovalRouteName { get; set; }
+    public bool AllowSelfApproval { get; set; }
     public List<ProjectApprovalStep> Steps { get; set; } = [];
 
     internal void SkipOutstandingSteps()
