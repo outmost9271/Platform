@@ -1,9 +1,11 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Platform.Web.Features.SalesOrders;
 
 namespace Platform.Web.Features.DirectorySync;
 
@@ -11,7 +13,7 @@ namespace Platform.Web.Features.DirectorySync;
 internal sealed record SalesOrderScope(string Tenant, string TenantId, string EmployeeId, string DepartmentId)
 {
     internal string Key => Convert.ToHexStringLower(SHA256.HashData(
-        JsonSerializer.SerializeToUtf8Bytes(new { source = "sales-order-web-v1", Tenant, TenantId, EmployeeId, DepartmentId })));
+        JsonSerializer.SerializeToUtf8Bytes(new { source = "sales-order-web-contracts-v2", Tenant, TenantId, EmployeeId, DepartmentId })));
 
     internal static SalesOrderScope? Load(JsonElement root)
     {
@@ -28,7 +30,7 @@ internal sealed record SalesOrderScope(string Tenant, string TenantId, string Em
 }
 
 internal sealed record SalesOrderWebDetail(string? CustomerName, string? ProjectName, Dictionary<string, string?> Fields,
-    string? UnresolvedProjectId = null);
+    string? UnresolvedProjectId = null, SalesOrderContract[]? ContractFiles = null);
 internal sealed record SalesOrderSnapshot(string Tenant, Dictionary<string, string> Owners, List<JsonElement> Rows,
     Dictionary<string, string> Columns, Dictionary<string, Dictionary<string, string>> Options)
 {
@@ -80,13 +82,14 @@ internal static class SalesOrderWebSource
         RespectNullableAnnotations = true
     };
 
+    private sealed record WebFile(string Id, string Name, long Size);
     private sealed record WebRow(string Id, string TenantId, string DepartmentId, string Department, string OwnerId,
         string OwnerName, long Modified, string? Number, string? Customer, string? Project, string? Amount,
         string? Remark, string? Date, string? Status, string? Currency, Dictionary<string, string?> Fields,
-        string? UnresolvedProjectId = null);
+        WebFile[] ContractFiles, string? UnresolvedProjectId = null);
     private sealed record Reply(SalesOrderScope? Scope = null, int Total = 0, WebRow[]? Orders = null, string? Error = null);
 
-    internal static async Task<SalesOrderSnapshot> ReadAsync(SalesOrderScope scope, CancellationToken ct)
+    internal static async Task<SalesOrderSnapshot> ReadAsync(SalesOrderScope scope, SalesOrderFileTransfer? transfer, CancellationToken ct)
     {
         if (!Socket.OSSupportsUnixDomainSockets) throw new SyncGuardException("请在已授权测试站连接销售订单网页。");
         try
@@ -94,16 +97,16 @@ internal static class SalesOrderWebSource
             using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
             await socket.ConnectAsync(new UnixDomainSocketEndPoint(SocketPath), ct);
             await using var stream = new NetworkStream(socket);
-            await stream.WriteAsync("orders-v1\n"u8.ToArray(), ct);
-            using var buffer = new MemoryStream();
-            var block = new byte[65536];
-            int bytes;
-            while ((bytes = await stream.ReadAsync(block, ct)) != 0)
-            {
-                if (buffer.Length + bytes > 32 * 1024 * 1024) throw new SyncGuardException("销售订单网页批次过大。");
-                buffer.Write(block, 0, bytes);
-            }
-            return Parse(scope, buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
+            await stream.WriteAsync(transfer == null ? "orders-v2:preview\n"u8.ToArray() : "orders-v2:apply\n"u8.ToArray(), ct);
+            var header = new byte[4];
+            await stream.ReadExactlyAsync(header, ct);
+            var length = BinaryPrimitives.ReadInt32BigEndian(header);
+            if (length is <= 0 or > 32 * 1024 * 1024) throw new SyncGuardException("销售订单网页批次大小异常。");
+            var manifest = new byte[length];
+            await stream.ReadExactlyAsync(manifest, ct);
+            var snapshot = Parse(scope, manifest);
+            if (transfer != null) await transfer.ReceiveAsync(snapshot, stream, ct);
+            return snapshot;
         }
         catch (Exception ex) when (ex is IOException or SocketException)
         {
@@ -127,6 +130,8 @@ internal static class SalesOrderWebSource
         if (reply?.Scope != scope || reply.Total is <= 0 or >= 1000 || reply.Orders?.Length != reply.Total)
             throw new SyncGuardException("销售订单网页范围或数量不符，拒绝覆盖现有订单。");
         var details = new Dictionary<string, SalesOrderWebDetail>(StringComparer.Ordinal);
+        var fileIds = new HashSet<string>(StringComparer.Ordinal);
+        long fileBytes = 0;
         var snapshot = new SalesOrderSnapshot(scope.Tenant, [], [], new()
         {
             ["number"] = "name", ["amount"] = "amount", ["date"] = "date", ["currency"] = "currency",
@@ -141,10 +146,19 @@ internal static class SalesOrderWebSource
                 row.Modified <= 0 || ProjectValues.Timestamp(row.Modified.ToString(CultureInfo.InvariantCulture)) == null ||
                 (snapshot.Owners.TryGetValue(row.OwnerId, out var prior) && prior != row.OwnerName))
                 throw new SyncGuardException("销售订单网页记录的企业、部门、负责人或来源标识不符。");
-            if (row.Fields.Count != SalesOrderWebFields.Labels.Count || !row.Fields.Keys.All(SalesOrderWebFields.Labels.ContainsKey) ||
+            foreach (var file in row.ContractFiles)
+            {
+                if (file == null || !SalesOrderContract.IsHexId(file.Id) || !fileIds.Add(file.Id) ||
+                    !SalesOrderContract.ValidName(file.Name) || file.Size is <= 0 or > 64 * 1024 * 1024 ||
+                    (fileBytes += file.Size) > 2L * 1024 * 1024 * 1024)
+                    throw new SyncGuardException("销售订单合同标识、文件名或大小异常。");
+            }
+            var files = row.ContractFiles.Select(f => new SalesOrderContract(f.Id, f.Name, f.Size, "")).ToArray();
+            var listed = files.Length == 0 ? null : string.Join('\n', files.Select(f => $"{f.Name}（{f.Size} B）"));
+            if (row.Fields.GetValueOrDefault("contracts") != listed || row.Fields.Count != SalesOrderWebFields.Labels.Count || !row.Fields.Keys.All(SalesOrderWebFields.Labels.ContainsKey) ||
                 row.Fields.Values.Any(value => value is { Length: > 65536 } || value?.Contains('\0') == true) ||
                 (row.UnresolvedProjectId is { } reference && (row.Project != null || !Regex.IsMatch(reference, "^[a-fA-F0-9]{24}\\z"))) ||
-                !details.TryAdd(row.Id, new(row.Customer, row.Project, row.Fields, row.UnresolvedProjectId)))
+                !details.TryAdd(row.Id, new(row.Customer, row.Project, row.Fields, row.UnresolvedProjectId, files)))
                 throw new SyncGuardException("销售订单网页字段不完整或来源编号重复。");
             snapshot.Owners[row.OwnerId] = row.OwnerName;
             snapshot.Rows.Add(JsonSerializer.SerializeToElement(new

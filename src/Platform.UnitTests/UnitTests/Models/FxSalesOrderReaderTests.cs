@@ -1,8 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Threading.Tasks;
 using System.Text.Json;
 using Platform.Web.Features.DirectorySync;
+using Platform.Web.Features.SalesOrders;
+using Platform.Web.Infrastructure.Storage;
 using Xunit;
 
 namespace Platform.UnitTests.UnitTests.Models;
@@ -19,7 +24,8 @@ public class FxSalesOrderReaderTests
         id = "abcd01234567890123456789", tenantId = tenant, departmentId = "31", department, ownerId = owner,
         ownerName = "销售", modified = 1760000000000L, number = "SO-01", customer = "示例客户", project = unresolvedProjectId == null ? "示例项目" : null, unresolvedProjectId,
         amount = "12345678901234567.123456", remark = (string?)null, date = "2026-06-02", status = "正常",
-        currency = (string?)null, fields = fields ?? Fields
+        currency = (string?)null, fields = fields ?? Fields,
+        contractFiles = new[] { new { id = new string('a', 64), name = "example.pdf", size = 32 } }
     };
 
     private static SalesOrderSnapshot Parse(object[] orders, int total = 1, SalesOrderScope? other = null) =>
@@ -53,6 +59,9 @@ public class FxSalesOrderReaderTests
         Assert.Equal(new DateOnly(2026, 6, 2), order.OrderDate);
         Assert.Equal(29, source.WebDetails![id].Fields.Count);
         Assert.Equal(Fields, source.WebDetails[id].Fields);
+        var contract = Assert.Single(source.WebDetails[id].ContractFiles!);
+        Assert.Equal("example.pdf", contract.Name);
+        Assert.Empty(contract.Sha256);
     }
 
     [Fact]
@@ -66,6 +75,44 @@ public class FxSalesOrderReaderTests
         Assert.Null(order.ProjectName);
         Assert.Contains(reference, Assert.Single(issues));
         Assert.Throws<SyncGuardException>(() => Parse([Sample(unresolvedProjectId: "invalid")]));
+    }
+
+    private sealed class Channel(byte[] data) : MemoryStream(data)
+    {
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, System.Threading.CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OnlyCompleteTransfersLeaveVerifiedFiles(bool complete)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var storage = new LocalBlobStorage(root.FullName);
+            var source = Parse([Sample()]);
+            var files = Assert.Single(source.WebDetails!).Value.ContractFiles!;
+            var body = new byte[32];
+            var hash = SHA256.HashData(body);
+            byte[] frame = [.. Convert.FromHexString(files[0].Id), .. hash, .. body, (byte)'O', complete ? (byte)'K' : (byte)'X'];
+            using var channel = new Channel(frame);
+            var path = SalesOrderContract.StorageKey(Convert.ToHexStringLower(hash));
+            var ct = TestContext.Current.CancellationToken;
+            Task Transfer() => SalesOrderFileTransfer.ReceiveMissingAsync(channel, storage, new() { [files[0].Id] = (files, 0) }, ct);
+            if (complete)
+            {
+                await Transfer();
+                Assert.Equal(Convert.ToHexStringLower(hash), files[0].Sha256);
+                Assert.True(await storage.ExistsAsync(path, ct));
+            }
+            else
+            {
+                await Assert.ThrowsAsync<SyncGuardException>(Transfer);
+                Assert.False(await storage.ExistsAsync(path, ct));
+            }
+        }
+        finally { root.Delete(true); }
     }
 
     [Fact]

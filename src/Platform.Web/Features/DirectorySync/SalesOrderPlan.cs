@@ -40,11 +40,17 @@ internal sealed class SalesOrderPlan(AppDbContext db, SyncHistory history, Sales
             var before = prior == null ? [] : Fields(prior);
             var changes = Fields(order).Where(p => p.Value != before.GetValueOrDefault(p.Key))
                 .Select(p => new FieldChange(p.Key, before.GetValueOrDefault(p.Key), p.Value)).ToList();
-            var webFields = source.WebDetails?[id].Fields;
+            var web = source.WebDetails?[id];
+            var webFields = web?.Fields;
             var webChanged = webFields != null && CompareWebFields(prior?.WebFields, webFields, changes);
+            var files = web?.ContractFiles;
+            var filesChanged = files != null && CompareContracts(prior?.ContractFiles, files, changes);
             var action = prior == null ? "created" : changes.Count > 0 || webChanged ? "updated" : "unchanged";
             if (apply && action != "unchanged")
             {
+                if (files != null && files.Any(f => !f.IsValid))
+                    throw new SyncGuardException("合同原件尚未完成校验。");
+                order.ContractFiles = filesChanged ? (files!.Length == 0 ? null : history.Protect(files)) : prior?.ContractFiles;
                 order.WebFields = webChanged ? history.Protect(webFields) : prior?.WebFields;
                 if (prior == null) db.Add(order);
                 else db.Entry(prior).CurrentValues.SetValues(order);
@@ -72,6 +78,16 @@ internal sealed class SalesOrderPlan(AppDbContext db, SyncHistory history, Sales
             old.SyncedAt = now;
         }
         return entries;
+    }
+
+    private bool CompareContracts(string? saved, SalesOrderContract[] files, List<FieldChange> changes)
+    {
+        var previous = saved == null ? [] : history.Read<SalesOrderContract[]>(saved);
+        if (previous.Length == files.Length && previous.Zip(files).All(pair =>
+            pair.First.Id == pair.Second.Id && pair.First.Name == pair.Second.Name && pair.First.Size == pair.Second.Size &&
+            (pair.Second.Sha256.Length == 0 || pair.First.Sha256 == pair.Second.Sha256))) return false;
+        changes.Add(new FieldChange("合同原件", $"{previous.Length} 个", $"{files.Length} 个"));
+        return true;
     }
 
     private bool CompareWebFields(string? snapshot, Dictionary<string, string?> fields, List<FieldChange> changes)

@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { PassThrough } from 'node:stream'
+import { createHash } from 'node:crypto'
+import { sendContracts, splitContracts } from './contracts.mjs'
 import { runInNewContext } from 'node:vm'
 import { readSalesOrders } from './web.mjs'
 
@@ -44,7 +47,7 @@ function setup() {
       return { ok: true, json: () => ({ Result: { StatusCode: 0, UserInfo }, Value: list ? page : detail }) }
     },
   })
-  return { read: batch => load(scope, batch), page, detail, UserInfo }
+  return { read: (batch, include) => load(scope, batch, include), page, detail, UserInfo }
 }
 
 test('网页订单只带出核准字段和合同清单，区分空值与零，按业务字段取值', async () => {
@@ -62,6 +65,37 @@ test('网页订单只带出核准字段和合同清单，区分空值与零，�
   assert.equal(row.fields.serviceDeadline, '2029-12-30')
   assert.equal(row.fields.contracts, 'example.pdf（30 B）')
   assert.doesNotMatch(JSON.stringify(row), /private|signedUrl|phone/)
+})
+
+test('原件只使用本批核准的文件地址，清单不含地址，字节与摘要一致', async () => {
+  const { read, detail } = setup()
+  const file = detail.data.field_1czFo__c[0]
+  file.signedUrl = 'https://img.fxiaoke.com/FilesOne/Anonymity/download?Sig=demo'
+  const orders = await read(await read(null), true)
+  const tickets = splitContracts(orders, scope.tenantId)
+  const [{ id }] = orders[0].contractFiles
+  assert.doesNotMatch(JSON.stringify(orders), /private|Sig|fxiaoke/)
+  const socket = new PassThrough()
+  const chunks = []
+  socket.on('data', chunk => chunks.push(chunk))
+  const body = Buffer.from('%PDF-'.padEnd(30))
+  await sendContracts(socket, tickets, [id], (url, init) => {
+    assert.equal(url.href, file.signedUrl)
+    assert.equal(init.credentials, 'omit')
+    assert.equal(init.redirect, 'error')
+    return new Response(body)
+  })
+  const frame = Buffer.concat(chunks)
+  assert.equal(frame.subarray(0, 32).toString('hex'), id)
+  assert.equal(frame.subarray(32, 64).toString('hex'), createHash('sha256').update(body).digest('hex'))
+  assert.deepEqual(frame.subarray(64), body)
+  await assert.rejects(sendContracts(socket, tickets, ['wrong']), /manifest/)
+  await assert.rejects(sendContracts(socket, tickets, [id], () => new Response('short')), /length/)
+  await assert.rejects(sendContracts(socket, tickets, [id], () => new Response('<html>'.padEnd(30))), /length/)
+  const altered = await read(await read(null), true)
+  altered[0].resources[0].url = 'https://invalid.example/FilesOne/Anonymity/download?Sig=demo'
+  assert.throws(() => splitContracts(altered, scope.tenantId), /host/)
+  socket.destroy()
 })
 
 test('网页保留项目编号但没有名称时不冒充名称，空关联不报冲突', async () => {

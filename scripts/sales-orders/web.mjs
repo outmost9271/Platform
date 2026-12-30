@@ -1,6 +1,7 @@
 // This entire function runs in the logged-in CRM tab. Only the small projection below
-// crosses the browser boundary. No headers, session data or attachment URLs are exported.
-export async function readSalesOrders(scope, batch) {
+// crosses the browser boundary. The connector alone receives short-lived, file-scoped links;
+// no request headers, login credentials or raw CRM records are passed to the platform.
+export async function readSalesOrders(scope, batch, includeContracts = false) {
   const fail = (reason) => { throw new Error(reason) }
   const path = '/FHH/EM1HNCRM/API/v1/object/SalesOrderObj/controller/'
   const check = (ok, reason) => { if (!ok) fail(reason) }
@@ -111,9 +112,14 @@ export async function readSalesOrders(scope, batch) {
       check(/^\d{11,13}$/.test(value), 'date')
       return new Date(Number(value) + 8 * 3600000).toISOString().slice(0, 10)
     }
+    const resources = []
     const contracts = (row.field_1czFo__c ?? []).map(file => {
       check(typeof file.filename === 'string' && file.filename.trim() && !/[\r\n]/.test(file.filename)
         && Number.isSafeInteger(file.size) && file.size >= 0, 'attachment')
+      if (includeContracts) {
+        check(typeof file.path === 'string' && !!file.path && typeof file.signedUrl === 'string', 'attachment')
+        resources.push({ name: file.filename, size: file.size, source: file.path, url: file.signedUrl })
+      }
       return `${file.filename}（${file.size} B）`
     })
     const depts = row.department__c__l ?? []
@@ -126,7 +132,7 @@ export async function readSalesOrders(scope, batch) {
     const status = select('order_status') ?? select('sales_order_status')
     const currency = text(row.currency_unit) ? (fields.currency_unit?.options?.length ? select('currency_unit') : text(row.currency_unit))
       : fields.currency?.options?.length ? select('currency') : text(row.currency)
-    result.push({ ...record, tenantId: row.tenant_id, departmentId: row.owner_department_id,
+    result.push({ ...record, ...(includeContracts ? { resources } : {}), tenantId: row.tenant_id, departmentId: row.owner_department_id,
       department: row.owner_department, ownerName: person.nickname || person.name,
       number: text(row.name), customer: reference('account_id'), project, unresolvedProjectId,
       amount: money('field_s6ne4__c'), remark: text(row.remark), date: day('order_time'),
