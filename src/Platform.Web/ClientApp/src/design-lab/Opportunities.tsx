@@ -109,7 +109,7 @@ export default function Opportunities({ entries, open }: SketchProps) {
     </header>
     <div className={s.columns}>
       <section>
-        <div className={s.heading}><h2>项目推进</h2><span>合计 <b>¥{money(projects.reduce((sum, p) => sum + p.amount, 0))}</b></span>
+        <div className={s.heading}><h2>项目推进</h2><span>商机合计 <b>¥{money(projects.reduce((sum, p) => sum + p.amount, 0))}</b></span>
           <button onClick={() => open('projects')}>全部项目<Icon path={mdiChevronRight} /></button>
         </div>
         <div className={s.atlas}>
@@ -126,7 +126,7 @@ export default function Opportunities({ entries, open }: SketchProps) {
               </div>
               <p>{p.note}</p>
               {latest?.entry.next && <button className={s.next} title={`查看${p.contact}的跟进：${latest.entry.next}`} onClick={() => open('history', latest.index)}>
-                <Icon path={mdiSubdirectoryArrowRight} />{p.contact} · 下一步<span className={s.clamp}>{latest.entry.next}</span>
+                <Icon path={mdiSubdirectoryArrowRight} />{p.contact} · 跟进计划<span className={s.clamp}>{latest.entry.next}</span>
               </button>}
             </article>
           })}

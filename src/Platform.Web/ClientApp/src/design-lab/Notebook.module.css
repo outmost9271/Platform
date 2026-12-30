@@ -18,7 +18,7 @@
   font: inherit; text-align: left; padding: 0; border: none; background: transparent; color: inherit; cursor: pointer;
   border-radius: 8px; transition: background .15s, color .15s;
 }
-.header, .identity, .facts, .facts span, .desk .link, .toolbar, .filter, .byline, .directory button { display: flex; align-items: center; }
+.header, .identity, .facts, .facts span, .desk .link, .toolbar, .byline, .directory button { display: flex; align-items: center; }
 .header { min-height: var(--head); padding: 16px 0; gap: 18px; }
 .header > svg { flex: none; filter: drop-shadow(0 4px 9px #30639c16); }
 .identity { gap: 15px; }
@@ -63,11 +63,7 @@
 .toolbar { gap: 10px; min-height: 36px; }
 .toolbar h2 { font-size: clamp(20px, 1.32vw, 24px); letter-spacing: .05em; white-space: nowrap; }
 .journal h2 { background: linear-gradient(transparent 64%, #bdf2e7 64% 92%, transparent 92%); }
-.filter { position: relative; margin-left: auto; gap: 4px; color: var(--soft); padding: 5px 3px; min-width: 0; }
-.filter span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.filter select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
-.filter:focus-within { outline: 2px solid var(--ink-accent); }
-.filter:hover { color: var(--ink-accent); }
+.toolbar { --app-field-background: #eef6ff; }
 .feed { contain: size; flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #ceddf2 transparent; margin: 8px -12px 0; padding: 0 12px; }
 .desk .entry {
   display: grid; grid-template-columns: 37px minmax(0, 1fr); gap: 15px; width: 100%;

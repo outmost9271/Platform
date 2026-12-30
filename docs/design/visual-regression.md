@@ -58,6 +58,12 @@ pnpm preview:ui
 
 源码入口：[实时预览](../../src/Platform.Web/ClientApp/src/design-system/LiveShowcase.tsx)和[截图夹具](../../src/Platform.Web/ClientApp/src/design-system/Showcase.tsx)。固定场景的数据不是业务规则。
 
+## 工作台设计实验
+
+既有工作台单独打开 `/src/design-lab/index.html`，在同一页切换客户详情的来往脉络、客户关系册、项目推进和沟通手记。`view=a|b|c|d` 和 `font=auto|sans|serif|current` 仅用于分享视图和字体选择。试填的跟进、未提交的文字只存于当前页面，切换方案保留，刷新清空。使用固定日期与虚构数据，不连接业务接口，不发布到应用或组件展示页。
+
+这是[设计探索](../../.agents/skills/crm-design/SKILL.md)中的日间内容区样稿，不是视觉回归基线。复用宽度提示、下拉和弹窗，独立比较信息顺序与字体，不改变生产主题。单联系人试填不覆盖真实多选、渠道权限或持久化，进入正式开发前须另行核对。
+
 ## 随业务发布与独立静态预览
 
 默认应用构建将展示页发布到同站点的 `/ui-showcase.html`。展示页保留独立入口和资源目录 `showcase-assets/`，不加入业务导航。实时预览不绕过业务页面原有的登录或权限要求；固定场景不需要登录。展示页 HTML 每次访问重新验证缓存，带哈希的资源可以缓存。

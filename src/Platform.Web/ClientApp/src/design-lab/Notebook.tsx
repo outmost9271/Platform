@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import Icon from '@mdi/react'
+import { Icon } from '@mdi/react'
+import { AppSelect } from '@Shared/ui/AppSelect'
 import {
-  mdiArrowTopRight, mdiCheckCircleOutline, mdiChevronDown, mdiChevronRight, mdiDomain, mdiFolderOutline,
+  mdiArrowTopRight, mdiCheckCircleOutline, mdiChevronRight, mdiDomain, mdiFolderOutline,
   mdiLinkVariant, mdiMapMarkerOutline, mdiProgressClock, mdiSubdirectoryArrowRight,
 } from '@mdi/js'
 import { account, contacts, money, projects, tickets, titles, today, type SketchProps } from './brief'
@@ -85,13 +86,9 @@ function Journal({ entries, open }: Pick<SketchProps, 'entries' | 'open'>) {
     <section className={s.journal}>
       <div className={s.toolbar}>
         <h2>沟通手记</h2>
-        <label className={s.filter}>
-          <span>{person || '全部联系人'}</span><Icon path={mdiChevronDown} size="16px" />
-          <select aria-label="按联系人筛选跟进记录" value={person} onChange={event => setPerson(event.target.value)}>
-            <option value="">全部联系人</option>
-            {contacts.map(c => <option key={c.phone} value={c.name}>{c.name}</option>)}
-          </select>
-        </label>
+        <AppSelect aria-label="按联系人筛选跟进记录" size="xs" w={118} ml="auto" allowDeselect={false}
+          data={['全部联系人', ...contacts.map(c => c.name)]} value={person || '全部联系人'}
+          onChange={value => setPerson(value === '全部联系人' ? '' : value ?? '')} />
         <button type="button" className={s.link} onClick={() => open('history')}>全部记录<Icon path={mdiArrowTopRight} size="16px" /></button>
       </div>
       <div className={s.feed} key={person}>

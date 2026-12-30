@@ -1,5 +1,5 @@
 import { mdiArrowRight, mdiArrowTopRight, mdiCheck, mdiFeather, mdiMapMarkerOutline } from '@mdi/js'
-import Icon from '@mdi/react'
+import { Icon } from '@mdi/react'
 import { account, contacts, money, projects, tickets, titles, today, type SketchProps } from './brief'
 import s from './Timeline.module.css'
 
