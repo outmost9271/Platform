@@ -44,31 +44,37 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
   const [selectedId, setSelectedId] = useState<string>()
   const [trace, setTrace] = useState<SourceLookup>()
   const [scope, setScope] = useState<SyncScope>('directory')
+  const [fullScan, setFullScan] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const changeScope = (next: SyncScope) => {
+    setScope(next)
+    setFullScan(false)
+    setConfirming(false)
+  }
   const changeView = (next: typeof view, lookup?: SourceLookup) => {
     setView(next)
     setSelectedId(undefined)
     setTrace(lookup)
   }
   const {
-    latest, revision, historyRevision, submitting, running, waiting, failure, scopes, canStart, start, refresh,
-  } = useDirectorySync(onDenied, () => {
+    latest, revision, historyRevision, submitting, running, waiting, failure, scopes, disconnected, canStart, start, refresh,
+  } = useDirectorySync(scope, onDenied, () => {
     setHistoryPage(1)
     changeView('latest')
   })
   const { data } = latest
   // Never turn a pending confirmation for a removed scope into a directory write.
-  if (!scopes.includes(scope)) {
-    setScope(scopes[0])
-    setConfirming(false)
-  }
+  if (!scopes.includes(scope)) changeScope(scopes[0])
+  if (disconnected && confirming) setConfirming(false)
+  const scopeLocked = !!submitting || running || confirming
   const multipleScopes = scopes.length > 1
   const namedScope = multipleScopes || scope === 'sales-orders'
   const applyLabel = t(namedScope ? `${scopeKey(scope)}Apply` : 'apply')
   const confirmKey = confirmations[scope]
   const projectsEnabled = scopes.includes('projects')
   const salesOrdersEnabled = scopes.includes('sales-orders')
-  const ownerNotice = scope === 'sales-orders' && salesOrdersEnabled ? (
+  const salesOrderScope = scope === 'sales-orders' && salesOrdersEnabled
+  const ownerNotice = salesOrderScope ? (
     <Stack gap={4}>
       <Text size="sm">{t('salesOrderScope', { department: salesOrderDepartment })}</Text>
       <Text size="sm" c="dimmed">{t('salesOrderModes')}</Text>
@@ -95,10 +101,10 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
   return <>
     <WorkspaceToolbar actions={<>
       {multipleScopes && <SegmentedControl aria-label={t('submitScope')} h="var(--app-toolbar-field-size)"
-        value={scope} disabled={!!submitting || running || confirming} onChange={(value) => setScope(value as SyncScope)}
+        value={scope} disabled={scopeLocked} onChange={(value) => changeScope(value as SyncScope)}
         data={scopes.map((value) => ({ value, label: t(scopeKey(value)) }))} />}
       <Button variant="light" h="var(--app-toolbar-field-size)" disabled={!canStart} loading={submitting === 'preview'}
-        onClick={() => void start('preview', scope)}>{t(namedScope ? `${scopeKey(scope)}Preview` : 'preview')}</Button>
+        onClick={() => void start('preview', fullScan)}>{t(namedScope ? `${scopeKey(scope)}Preview` : 'preview')}</Button>
       <Button h="var(--app-toolbar-field-size)" disabled={!canStart} loading={submitting === 'apply'}
         onClick={() => setConfirming(true)}>{applyLabel}</Button>
     </>}>
@@ -113,6 +119,13 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
       </Badge>}
     </WorkspaceToolbar>
     {ownerNotice}
+    {salesOrderScope && <Group gap="sm">
+      <SegmentedControl aria-label={t('mode')} value={fullScan ? 'full' : 'incremental'} disabled={scopeLocked}
+        onChange={(value) => setFullScan(value === 'full')}
+        data={[{ value: 'incremental', label: t('salesOrderIncremental') }, { value: 'full', label: t('salesOrderFullScan') }]} />
+      <Text size="sm" c="dimmed" flex={1} miw="min(100%, 20rem)">{t('salesOrderScanHint')}</Text>
+    </Group>}
+    {disconnected && <Alert color="orange" role="alert">{t('salesOrderDisconnected')}</Alert>}
     {data && (!projectsEnabled || !salesOrdersEnabled) && <Group gap="sm">
       {!projectsEnabled && <Text size="sm" c="dimmed">{t('projectsNotConfigured')}</Text>}
       {!salesOrdersEnabled && <Text size="sm" c="dimmed">{t('salesOrdersNotConfigured', { department: salesOrderDepartment })}</Text>}
@@ -128,13 +141,14 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
       revision={live ? revision : historyRevision} initial={trace} onDenied={onDenied} onTrace={(lookup) => changeView('across', lookup)} />}
     <DraggableModal opened={confirming} appearance="compact" title={t(confirmKey)} onClose={() => setConfirming(false)}>
       <Stack>
+        {salesOrderScope && <Text size="sm" fw={600}>{t('mode')} · {t(fullScan ? 'salesOrderFullScan' : 'salesOrderIncremental')}</Text>}
         {ownerNotice}
         <Text size="sm">{t(`${confirmKey}Message`)}</Text>
         <FormActions cancelLabel={common('common.modal.cancel')} onCancel={() => setConfirming(false)}
           submitLabel={applyLabel} submitDisabled={!canStart} onSubmitClick={() => {
             if (!confirming) return
             setConfirming(false)
-            void start('apply', scope)
+            void start('apply', fullScan)
           }} />
       </Stack>
     </DraggableModal>

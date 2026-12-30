@@ -1327,10 +1327,79 @@ test('sales-orders-web-only', { tag: '@只配置销售订单网页时只允许�
   expect(requests).toEqual([{ mode: 'preview', scope: 'sales-orders' }])
 })
 
+test('directory-sync-sales-orders-mode', { tag: '@全量校准仅限当前销售订单范围，提交前断线或失权不得写入' }, async ({ page }) => {
+  await loginAdmin(page)
+  let salesOrderConnected = true
+  let denied = false
+  const writes: unknown[] = []
+  await page.route('**/api/admin/directory-sync**', (route) => {
+    if (route.request().method() === 'POST') {
+      writes.push(route.request().postDataJSON())
+      return route.fulfill({ status: 409, json: { message: '已有任务占用同步队列' } })
+    }
+    if (denied) return route.fulfill({ status: 403 })
+    return route.fulfill({ json: {
+      configured: true, organizationEnabled: false, projectsEnabled: false, projectOwners: [], projectOwnerCount: 0,
+      salesOrdersEnabled: true, salesOrderDepartment: '云信安销售部', salesOrderConnected,
+      intervalHours: 0, requestToken: 'orders-mode', items: [], total: 0, pageSize: 30,
+    } })
+  })
+  await page.goto('/admin/directory-sync')
+  const scope = page.getByRole('radiogroup', { name: '提交范围' })
+  const mode = page.getByRole('radiogroup', { name: '同步方式' })
+  const preview = page.getByRole('button', { name: '试算销售订单' })
+  const apply = page.getByRole('main').getByRole('button', { name: '执行销售订单同步' })
+  const dialog = page.getByRole('dialog')
+  const confirm = dialog.getByRole('button', { name: '执行销售订单同步' })
+  await expect(scope.getByRole('radio', { name: '往来档案' })).toBeChecked()
+  await expect(mode).toHaveCount(0)
+  await scope.getByText('销售订单').click()
+  await expect(mode.getByRole('radio', { name: '智能增量' })).toBeChecked()
+  await expect(page.getByText(/每批核对完整清单.*需修复.*首次同步.*超过 24 小时.*重读全部详情.*复用已验证/)).toBeVisible()
+  await mode.getByText('全量校准').click()
+  await preview.click()
+  await expect(page.getByRole('alert')).toContainText('已有任务占用同步队列')
+  await apply.click()
+  await expect(dialog).toContainText('同步方式 · 全量校准')
+  await confirm.click()
+  await expect(preview).toBeEnabled()
+  expect(writes).toEqual(['preview', 'apply'].map((mode) => ({ mode, scope: 'sales-orders', fullScan: true })))
+
+  await scope.getByText('往来档案').click()
+  await expect(mode).toHaveCount(0)
+  const directoryPreview = page.getByRole('button', { name: '试算档案' })
+  await directoryPreview.click()
+  await expect(directoryPreview).toBeEnabled()
+  expect(writes[2]).toEqual({ mode: 'preview' })
+  await scope.getByText('销售订单').click()
+  await expect(mode.getByRole('radio', { name: '智能增量' })).toBeChecked()
+  await apply.click()
+  await expect(dialog).toContainText('同步方式 · 智能增量')
+  salesOrderConnected = false
+  await confirm.click()
+  await expect(page.getByText(/请启动授权的网页连接器并刷新/)).toBeVisible()
+  await expect(preview).toBeDisabled()
+  await expect(apply).toBeDisabled()
+  await scope.getByText('往来档案').click()
+  await expect(page.getByRole('button', { name: '执行档案同步' })).toBeEnabled()
+  await expect(page.getByText(/请启动授权的网页连接器并刷新/)).toHaveCount(0)
+  await scope.getByText('销售订单').click()
+  salesOrderConnected = true
+  await page.getByRole('button', { name: '刷新', exact: true }).click()
+  await expect(preview).toBeEnabled()
+  await mode.getByText('全量校准').click()
+  denied = true
+  await preview.click()
+  await expect(page.getByText('登录已失效或没有管理员权限。')).toBeVisible()
+  await expect(mode).toHaveCount(0)
+  expect(writes).toHaveLength(3)
+})
+
 test('directory-sync-sales-orders', { tag: '@销售订单仅按固定直属范围试算和执行，支持明细对账与跨批追溯' }, async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   await loginAdmin(page)
   let salesOrdersEnabled = false
+  let salesOrderConnected = true
   let salesOrderDepartment = '云信安销售部'
   const modes: string[] = []
   const writes: unknown[] = []
@@ -1348,7 +1417,7 @@ test('directory-sync-sales-orders', { tag: '@销售订单仅按固定直属范�
       return route.fulfill({ status: 202, json: { id: `orders-${body.mode}` } })
     }
     const runs = modes.map((mode) => ({
-      id: `orders-${mode}`, rules: 'sales-orders-v1', mode, trigger: 'manual', status: 'succeeded', message: '',
+      id: `orders-${mode}`, rules: 'sales-orders-v1', mode, trigger: 'manual', status: 'succeeded', message: '全量校准，读取详情 1 笔',
       startedAt: '2026-11-10T13:42:00Z', finishedAt: '2026-11-10T13:42:10Z',
       counts: [{ kind: 'salesOrder', read: 1, created: 0, updated: 1, merged: 0, skipped: 0, unchanged: 0, conflict: 0, missing: 0, issues: 0 }],
     }))
@@ -1364,7 +1433,8 @@ test('directory-sync-sales-orders', { tag: '@销售订单仅按固定直属范�
     }
     return route.fulfill({ json: {
       configured: true, organizationEnabled: true, projectsEnabled: true, projectOwnerCount: 1, projectOwners: [{ id: 'p', name: '项目负责人' }],
-      salesOrdersEnabled, salesOrderDepartment, intervalHours: 6, requestToken: 'sync-fixture', items: runs, total: runs.length, pageSize: 10,
+      salesOrdersEnabled, salesOrderDepartment, salesOrderConnected, intervalHours: 6, requestToken: 'sync-fixture',
+      items: runs, total: runs.length, pageSize: 10,
     } })
   })
 
@@ -1390,6 +1460,7 @@ test('directory-sync-sales-orders', { tag: '@销售订单仅按固定直属范�
   await expect(page.getByRole('alert')).toContainText('请先对当前销售订单范围试算。')
   await page.getByRole('button', { name: '试算销售订单' }).click()
   await expect(page.getByText('销售订单 · 试算')).toBeVisible()
+  await expect(page.getByText('全量校准，读取详情 1 笔')).toBeVisible()
   await expect(page.getByRole('table', { name: '批次统计' }).getByRole('cell', { name: '销售订单' })).toBeVisible()
   await page.getByRole('combobox', { name: '类型' }).click()
   await page.getByRole('option', { name: '销售订单' }).click()
@@ -1411,14 +1482,21 @@ test('directory-sync-sales-orders', { tag: '@销售订单仅按固定直属范�
   await expect(page.getByText('销售订单 · 执行同步')).toBeVisible()
   expect(writes).toEqual(['apply', 'preview', 'apply'].map((mode) => ({ mode, scope: 'sales-orders' })))
 
+  salesOrderConnected = false
+  await refresh.click()
+  await expect(apply).toBeDisabled()
+  await page.getByRole('radiogroup', { name: '往来同步' }).getByText('历史批次').click()
+  const history = page.getByRole('table', { name: '历史批次' })
+  const previewRun = history.getByRole('row').filter({ hasText: 'orders-preview' })
+  await expect(previewRun).toContainText(/销售订单.*试算.*全量校准，读取详情 1 笔/)
+  await expect(history.getByRole('row').filter({ hasText: 'orders-apply' })).toContainText(/销售订单.*执行同步/)
+  await previewRun.getByRole('button').click()
+  await expect(entries.getByRole('button', { name: '订单样例' })).toBeVisible()
   salesOrderDepartment = '其他部门'
   await refresh.click()
   await expect(scope.getByRole('radio', { name: '销售订单' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '执行档案同步' })).toBeEnabled()
-  await page.getByRole('radiogroup', { name: '往来同步' }).getByText('历史批次').click()
-  const history = page.getByRole('table', { name: '历史批次' })
-  await expect(history.getByRole('row').filter({ hasText: 'orders-preview' })).toContainText(/销售订单.*试算/)
-  await expect(history.getByRole('row').filter({ hasText: 'orders-apply' })).toContainText(/销售订单.*执行同步/)
+  await expect(entries.getByRole('button', { name: '订单样例' })).toBeVisible()
 })
 
 test('system-logs', { tag: '@管理员可以打开系统日志页面且无脚本错误' }, async ({ page }) => {
