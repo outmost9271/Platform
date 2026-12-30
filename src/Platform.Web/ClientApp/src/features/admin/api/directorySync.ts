@@ -37,6 +37,7 @@ export interface RunPage extends SyncPage<Run> {
   projectOwnerCount: number
   projectOwners: { id: string; name: string }[]
   salesOrdersEnabled: boolean
+  salesOrderConnected?: boolean
   salesOrderDepartment: string
   intervalHours: number
   requestToken: string
@@ -64,8 +65,12 @@ export function entriesUrl(page: number, filters: { runId?: string; kind: string
   return `${syncUrl}/entries?${params}`
 }
 
-export async function startSync(mode: SyncMode, token: string, scope: SyncScope = 'directory') {
-  const body = scope === 'directory' ? { mode } : { mode, scope }
+export async function startSync(mode: SyncMode, token: string, scope: SyncScope = 'directory', fullScan = false) {
+  const body = {
+    mode,
+    ...(scope !== 'directory' && { scope }),
+    ...(scope === 'sales-orders' && fullScan && { fullScan: true }),
+  }
   const { data } = await axios.post<{ id: string }>(syncUrl, body, moduleMutationOptions(token))
   return data.id
 }
