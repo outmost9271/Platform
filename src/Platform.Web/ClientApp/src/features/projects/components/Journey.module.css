@@ -203,9 +203,12 @@
 }
 .commands { padding-block-start: var(--mantine-spacing-lg); }
 .hint {
+  flex: 1 1 26rem;
+  min-inline-size: 0;
   color: var(--project-muted);
   &[data-ready='true'] { color: var(--mantine-color-anchor); }
-  & svg { flex: none; }
+  & strong { color: var(--mantine-color-text); }
+  & svg { flex: none; margin-block-start: 3px; }
 }
 .stageButtons {
   margin-inline-start: auto;

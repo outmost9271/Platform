@@ -49,6 +49,20 @@ export function useStageText() {
   return (name: string) => t(`projects.steps.${name}`, { defaultValue: name })
 }
 
+export function useStageFieldLabel(won = false) {
+  const text = useBilingualText()
+  const stageText = useStageText()
+  const labels: Record<string, string> = {
+    客户需求: text('客户需求', 'Customer needs'),
+    预算或资金情况: text('预算或资金情况', 'Budget or funding'),
+    项目结果: text('项目结果', 'Outcome'),
+    完结日期: won ? text('实际签约日期', 'Signing date') : text('完结日期', 'Closing date'),
+    实际签约金额: text('实际签约金额（元）', 'Signed amount (CNY)'),
+    项目总结: text('项目总结', 'Project summary'),
+  }
+  return (name: string) => labels[name] ?? stageText(name)
+}
+
 export const resolveUserName = (users: readonly Choice[], userId: string | null | undefined, fallback = '—'): string => {
   if (!userId) return fallback
   return users.find((user) => user.id === userId)?.name ?? fallback
