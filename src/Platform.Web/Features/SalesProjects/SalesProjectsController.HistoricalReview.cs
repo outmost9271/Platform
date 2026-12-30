@@ -100,8 +100,7 @@ public sealed partial class SalesProjectsController
             if (quote != null)
             {
                 if (input.Total is not decimal total || input.CostTotal is not decimal cost ||
-                    total is <= 0 or > 1_000_000_000_000m || cost is < 0 or > 1_000_000_000_000m ||
-                    total.Scale > 2 || cost.Scale > 2)
+                    SalesProjectRules.QuoteAmountError(total, cost) != null)
                     return BadRequest(Error("请核对含税出货价格和拿货成本，金额最多两位小数"));
                 var decision = FormattableString.Invariant($"历史核价：出货价格 {quote.Total:0.00} → {total:0.00} 元，拿货成本 {quote.CostTotal:0.00} → {cost:0.00} 元");
                 quote.Total = total;
