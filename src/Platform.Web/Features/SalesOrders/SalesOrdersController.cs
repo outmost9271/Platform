@@ -1,8 +1,13 @@
 using System.ComponentModel.DataAnnotations;
 using System.Data;
+using System.Net.Mime;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Platform.Web.Features.DirectorySync;
+using Platform.Web.Infrastructure.Storage;
 using Platform.Web.Security;
 
 namespace Platform.Web.Features.SalesOrders;
@@ -71,8 +76,60 @@ public sealed class SalesOrdersController(AppDbContext db) : ControllerBase
         {
             o.Id, o.SourceId, o.Number, o.Name, o.OwnerId, o.OwnerName, o.CustomerName, o.Amount, o.Currency,
             o.OrderDate, o.Status, o.ProjectName, o.Remark, sourceModifiedAt = Iso(o.SourceModifiedAt), syncedAt = Iso(o.SyncedAt),
-            webFields = SalesOrder.ReadWebFields(history, admin ? o.WebFields : null)
+            webFields = ReadProtected<Dictionary<string, string?>>(history, admin ? o.WebFields : null),
+            contractFiles = ContractList(history, admin ? o.ContractFiles : null)
         }).SingleOrDefaultAsync(token);
         return order == null ? NotFound() : Ok(order);
+    }
+
+    [HttpGet("{id:guid}/contracts/{fileId}"), RequireAdmin]
+    public async Task<IActionResult> DownloadContract(Guid id, string fileId, [FromServices] IBlobStorage storage, CancellationToken token)
+    {
+        if (!SalesOrderContract.IsHexId(fileId)) return NotFound();
+        var snapshot = await ActiveOrders.Where(o => o.Id == id).Select(o => o.ContractFiles).SingleOrDefaultAsync(token);
+        var history = HttpContext.RequestServices.GetRequiredService<SyncHistory>();
+        var file = ReadContracts(history, snapshot)?.FirstOrDefault(f => f.Id == fileId);
+        if (file == null) return NotFound();
+
+        try
+        {
+            await using var source = await storage.OpenReadAsync(SalesOrderContract.StorageKey(file.Sha256), token);
+            // S3 streams need not be seekable. Serve only the verified bytes, never a second read of the key.
+            var buffer = new FileBufferingReadStream(source, 1024 * 1024, file.Size, Path.GetTempPath);
+            Response.RegisterForDisposeAsync(buffer);
+            var digest = await SHA256.HashDataAsync(buffer, token);
+            if (buffer.Length != file.Size || Convert.ToHexStringLower(digest) != file.Sha256)
+                return StatusCode(StatusCodes.Status503ServiceUnavailable);
+
+            buffer.Position = 0;
+            Response.Headers.XContentTypeOptions = "nosniff";
+            return File(buffer, MediaTypeNames.Application.Octet, file.Name);
+        }
+        catch (FileNotFoundException) { return NotFound(); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception)
+        {
+            // Storage exceptions can contain the private key, local path or provider URL.
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+    }
+
+    private static object? ContractList(SyncHistory history, string? snapshot) =>
+        ReadContracts(history, snapshot)?.Select(f => new { f.Id, f.Name, f.Size }).ToArray();
+
+    private static SalesOrderContract[]? ReadContracts(SyncHistory history, string? snapshot)
+    {
+        var files = ReadProtected<SalesOrderContract[]>(history, snapshot);
+        if (files is not { Length: > 0 }) return null;
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        return files.All(f => f is { IsValid: true } && ids.Add(f.Id)) ? files : null;
+    }
+
+    // A damaged supplement is unavailable for display/download; sync still reads snapshots strictly.
+    private static T? ReadProtected<T>(SyncHistory history, string? snapshot) where T : class
+    {
+        if (snapshot == null) return null;
+        try { return history.Read<T>(snapshot); }
+        catch (Exception ex) when (ex is CryptographicException or JsonException or FormatException) { return null; }
     }
 }

@@ -11,8 +11,9 @@ CREATE TABLE IF NOT EXISTS "SalesOrders" (
     CONSTRAINT "CK_SalesOrders_OwnerId" CHECK ("OwnerId" ~ '^(FSUID_[!-~]+|[1-9][0-9]*)$'),
     CONSTRAINT "FK_SalesOrders_DirectorySyncRuns_RunId" FOREIGN KEY ("RunId") REFERENCES "DirectorySyncRuns" ("Id") ON DELETE RESTRICT
 );
--- Never infer web values for existing orders. Only a complete web snapshot populates this column.
+-- Leave existing orders without protected snapshots until sync supplies them.
 ALTER TABLE "SalesOrders" ADD COLUMN IF NOT EXISTS "WebFields" text;
+ALTER TABLE "SalesOrders" ADD COLUMN IF NOT EXISTS "ContractFiles" text;
 CREATE UNIQUE INDEX IF NOT EXISTS "IX_SalesOrders_Tenant_SourceId" ON "SalesOrders" ("Tenant", "SourceId");
 CREATE INDEX IF NOT EXISTS "IX_SalesOrders_OwnerId_SyncedAt" ON "SalesOrders" ("OwnerId", "SyncedAt") WHERE "Active";
 CREATE INDEX IF NOT EXISTS "IX_SalesOrders_RunId" ON "SalesOrders" ("RunId");

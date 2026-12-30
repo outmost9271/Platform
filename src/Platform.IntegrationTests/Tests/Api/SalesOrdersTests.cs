@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,6 +10,7 @@ using Platform.Web.Features.DirectorySync;
 using Platform.Web.Features.Organization.Models;
 using Platform.Web.Features.SalesOrders;
 using Platform.Web.Infrastructure.Database;
+using Platform.Web.Infrastructure.Storage;
 using Platform.Web.Security;
 using Platform.Web.Shared;
 using Xunit;
@@ -201,10 +203,14 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
         var run = Run(1);
         var order = Order(run, "101");
         var fields = WebFields("0.01", "test-only-contract.pdf");
-        order.WebFields = scope.ServiceProvider.GetRequiredService<SyncHistory>().Protect(fields);
+        var history = scope.ServiceProvider.GetRequiredService<SyncHistory>();
+        var contract = new SalesOrderContract(new string('a', 64), "test-only-contract-原件.pdf", 16, new string('b', 64));
+        order.WebFields = history.Protect(fields);
+        order.ContractFiles = history.Protect(new[] { contract });
         db.AddRange(run, order);
         await db.SaveChangesAsync(Token);
         var detail = $"{Url}/{order.Id}";
+        var download = $"{detail}/contracts/{contract.Id}";
         async Task ExpectReads(HttpClient caller, HttpStatusCode status)
         {
             using var list = await caller.GetAsync(Url, Token);
@@ -214,7 +220,9 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
             if (status != HttpStatusCode.OK) return;
             var page = await list.Content.ReadFromJsonAsync<JsonElement>(Token);
             Assert.Equal(run.FinishedAt, page.GetProperty("lastSyncedAt").GetDateTimeOffset());
-            Assert.False(Assert.Single(page.GetProperty("items").EnumerateArray()).TryGetProperty("webFields", out _));
+            var summary = Assert.Single(page.GetProperty("items").EnumerateArray());
+            Assert.False(summary.TryGetProperty("webFields", out _));
+            Assert.False(summary.TryGetProperty("contractFiles", out _));
             Assert.DoesNotContain("test-only-contract", page.GetRawText());
             var search = await caller.GetFromJsonAsync<JsonElement>($"{Url}?search=test-only-contract", Token);
             Assert.Equal(0, search.GetProperty("total").GetInt32());
@@ -222,14 +230,20 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
             Assert.Equal(order.Id, result.GetProperty("id").GetGuid());
             Assert.Equal(JsonValueKind.Null, result.GetProperty("remark").ValueKind);
             var web = result.GetProperty("webFields");
+            var files = result.GetProperty("contractFiles");
+            Assert.DoesNotContain(contract.Sha256, result.GetRawText());
             if (caller == admin)
             {
                 Assert.Equal(29, web.EnumerateObject().Count());
                 Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(fields), web));
+                var expected = new[] { new { id = contract.Id, name = contract.Name, size = contract.Size } };
+                Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(expected), files));
             }
             else
             {
                 Assert.Equal(JsonValueKind.Null, web.ValueKind);
+                Assert.Equal(JsonValueKind.Null, files.ValueKind);
+                Assert.DoesNotContain(contract.Id, result.GetRawText());
                 Assert.DoesNotContain("test-only-contract", result.GetRawText());
             }
         }
@@ -237,6 +251,8 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
         try
         {
             await ExpectReads(anonymous, HttpStatusCode.Unauthorized);
+            using var unauthenticated = await anonymous.GetAsync(download, Token);
+            Assert.Equal(HttpStatusCode.Unauthorized, unauthenticated.StatusCode);
             await ExpectReads(client, HttpStatusCode.Forbidden);
             await ExpectReads(admin, HttpStatusCode.OK);
             const string roles = "/api/admin/roles";
@@ -249,6 +265,8 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
             var profile = await client.GetFromJsonAsync<ProfileUserInfoModel>("/api/Account/Profile", IntegrationTestClient.JsonOptions, Token);
             Assert.Equal(["salesOrders.access"], profile!.Permissions);
             await ExpectReads(client, HttpStatusCode.OK);
+            using var forbidden = await client.GetAsync(download, Token);
+            Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
             using var projects = await client.GetAsync("/api/sales-projects", Token);
             Assert.Equal(HttpStatusCode.Forbidden, projects.StatusCode);
             foreach (var method in new[] { HttpMethod.Post, HttpMethod.Put, HttpMethod.Patch, HttpMethod.Delete })
@@ -262,6 +280,122 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
                 grant with { permissions = new[] { PermissionCatalog.ProjectsAccess } }, Token);
             changed.EnsureSuccessStatusCode();
             await ExpectReads(client, HttpStatusCode.Forbidden);
+        }
+        finally
+        {
+            db.RemoveRange(order, run);
+            await db.SaveChangesAsync(Token);
+        }
+    }
+
+    [Fact]
+    public async Task ContractDownloadsArePrivateScopedToActiveOrdersAndVerifyTheExactBytes()
+    {
+        using var admin = (await IntegrationTestClient.CreateAdminClientAsync(factory)).Client;
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var history = scope.ServiceProvider.GetRequiredService<SyncHistory>();
+        var storage = scope.ServiceProvider.GetRequiredService<IBlobStorage>();
+        var run = Run(1);
+        var order = Order(run, "contracts-1");
+        var other = Order(run, "contracts-2");
+        var hidden = Order(run, "contracts-3");
+        hidden.Active = false;
+        var bytes = RandomNumberGenerator.GetBytes(1024 * 1024 + 17);
+        var file = new SalesOrderContract(new string('a', 64), "采购合同（签章版） 01.pdf", bytes.LongLength,
+            Convert.ToHexStringLower(SHA256.HashData(bytes)));
+        var key = SalesOrderContract.StorageKey(file.Sha256);
+        order.ContractFiles = hidden.ContractFiles = history.Protect(new[] { file });
+        other.ContractFiles = history.Protect(new[] { file with { Id = new string('b', 64) } });
+        db.AddRange(run, order, other, hidden);
+        await db.SaveChangesAsync(Token);
+        var url = $"{Url}/{order.Id}/contracts/{file.Id}";
+        async Task Reject(string path, HttpStatusCode status = HttpStatusCode.NotFound)
+        {
+            using var error = await admin.GetAsync(path, Token);
+            Assert.Equal(status, error.StatusCode);
+            Assert.Null(error.Content.Headers.ContentDisposition);
+            var body = await error.Content.ReadAsStringAsync(Token);
+            Assert.DoesNotContain(file.Sha256, body);
+            Assert.DoesNotContain(file.Name, body);
+        }
+
+        try
+        {
+            await Reject(url); // The manifest alone is not a file.
+            using var content = new MemoryStream(bytes);
+            await storage.WriteAsync(key, content, cancellationToken: Token);
+            using var asset = await admin.GetAsync($"/assets/{file.Sha256}/contract.pdf", Token);
+            Assert.Equal(HttpStatusCode.NotFound, asset.StatusCode);
+            await Reject($"{Url}/{other.Id}/contracts/{file.Id}");
+            await Reject($"{Url}/{hidden.Id}/contracts/{file.Id}");
+            await Reject($"{Url}/{order.Id}/contracts/{file.Sha256}");
+            await Reject($"{Url}/{order.Id}/contracts/{file.Id.ToUpperInvariant()}");
+
+            using var response = await admin.GetAsync(url, Token);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("application/octet-stream", response.Content.Headers.ContentType?.MediaType);
+            Assert.Equal("attachment", response.Content.Headers.ContentDisposition?.DispositionType);
+            Assert.Equal(file.Name, response.Content.Headers.ContentDisposition?.FileNameStar);
+            Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+            Assert.True(response.Headers.CacheControl?.NoStore);
+            Assert.Equal(bytes, await response.Content.ReadAsByteArrayAsync(Token));
+
+            foreach (var size in new[] { file.Size - 1, file.Size + 1 })
+            {
+                order.ContractFiles = history.Protect(new[] { file with { Size = size } });
+                await db.SaveChangesAsync(Token);
+                await Reject(url, HttpStatusCode.ServiceUnavailable);
+            }
+            order.ContractFiles = history.Protect(new[] { file });
+            await db.SaveChangesAsync(Token);
+            bytes[0] ^= 1;
+            using var corrupt = new MemoryStream(bytes);
+            await storage.WriteAsync(key, corrupt, cancellationToken: Token);
+            await Reject(url, HttpStatusCode.ServiceUnavailable);
+        }
+        finally
+        {
+            db.RemoveRange(order, other, hidden, run);
+            await db.SaveChangesAsync(Token);
+            await storage.DeleteAsync(key, Token);
+        }
+    }
+
+    [Fact]
+    public async Task InvalidContractSnapshotsNeverExposeMetadataOrBecomeDownloadPaths()
+    {
+        using var admin = (await IntegrationTestClient.CreateAdminClientAsync(factory)).Client;
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var history = scope.ServiceProvider.GetRequiredService<SyncHistory>();
+        var run = Run(1);
+        var order = Order(run, "invalid-contracts");
+        var file = new SalesOrderContract(new string('a', 64), "private-contract.pdf", 42, new string('b', 64));
+        var traversal = "../" + file.Sha256[3..];
+        foreach (var invalid in new[] { traversal, file.Sha256.ToUpperInvariant(), file.Sha256[..63], file.Sha256 + "\n" })
+            Assert.Throws<ArgumentException>(() => SalesOrderContract.StorageKey(invalid));
+        db.AddRange(run, order);
+        await db.SaveChangesAsync(Token);
+        try
+        {
+            foreach (var snapshot in new[]
+            {
+                "unreadable-protected-value", history.Protect("not-an-array"), history.Protect(Array.Empty<SalesOrderContract>()),
+                history.Protect(new[] { file, file }), history.Protect(new[] { file with { Sha256 = traversal } }),
+                history.Protect(new[] { file with { Name = "..\\private-contract.pdf" } }),
+                history.Protect(new[] { file with { Name = "https://example.invalid/private-contract.pdf" } })
+            })
+            {
+                order.ContractFiles = snapshot;
+                await db.SaveChangesAsync(Token);
+                var detail = await admin.GetFromJsonAsync<JsonElement>($"{Url}/{order.Id}", Token);
+                Assert.Equal(JsonValueKind.Null, detail.GetProperty("contractFiles").ValueKind);
+                using var response = await admin.GetAsync($"{Url}/{order.Id}/contracts/{file.Id}", Token);
+                Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+                Assert.Null(response.Content.Headers.ContentDisposition);
+                Assert.DoesNotContain(snapshot, await response.Content.ReadAsStringAsync(Token));
+            }
         }
         finally
         {
@@ -322,8 +456,10 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
             string[] fields = ["id", "sourceId", "number", "name", "ownerId", "ownerName", "customerName", "amount", "currency",
                 "orderDate", "status", "projectName", "sourceModifiedAt", "syncedAt"];
             Assert.Equal(fields.Order(), item.EnumerateObject().Select(p => p.Name).Order());
-            Assert.Equal(fields.Append("remark").Append("webFields").Order(), detail.EnumerateObject().Select(p => p.Name).Order());
+            Assert.Equal(fields.Append("remark").Append("webFields").Append("contractFiles").Order(),
+                detail.EnumerateObject().Select(p => p.Name).Order());
             Assert.Equal(JsonValueKind.Null, detail.GetProperty("webFields").ValueKind);
+            Assert.Equal(JsonValueKind.Null, detail.GetProperty("contractFiles").ValueKind);
             foreach (var field in fields) Assert.True(JsonElement.DeepEquals(item.GetProperty(field), detail.GetProperty(field)), field);
             Assert.Equal(order.Remark, detail.GetProperty("remark").GetString());
             Assert.Equal(order.Amount, item.GetProperty("amount").GetDecimal());

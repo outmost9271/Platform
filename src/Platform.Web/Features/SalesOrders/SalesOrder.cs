@@ -21,6 +21,8 @@ internal sealed class SalesOrder
     public string? Remark { get; set; }
     // SyncHistory-protected display fields. Null means no web snapshot has been received.
     public string? WebFields { get; set; }
+    // SyncHistory-protected SalesOrderContract[]; never infer originals from display fields.
+    public string? ContractFiles { get; set; }
     public DateTimeOffset? SourceModifiedAt { get; set; }
     public DateTimeOffset SyncedAt { get; set; }
     public bool Active { get; set; }
