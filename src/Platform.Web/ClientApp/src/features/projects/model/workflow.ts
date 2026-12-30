@@ -149,6 +149,15 @@ export function applicableTasks(stage: StageDefinition, draft: StageDraft) {
 export function stageDraft(project: ProjectDetail, stage: StageDefinition): StageDraft {
   const saved = project.content.stages[stage.number]
   const fields = Object.fromEntries(stage.fields.map((key) => [key, saved?.fields?.[key] ?? '']))
+  // A normal closing draft may survive rollback. Its win cannot be reused for early closing.
+  const early = stage.number === closingStage && project.content.earlyClosingFrom != null
+  if (early) {
+    if (fields.项目结果 === 'won') {
+      fields.项目结果 = ''
+      fields.完结日期 = ''
+    }
+    fields.实际签约金额 = ''
+  }
   // Historical closures may have no stage form. Never infer an outcome from a source label.
   if (stage.number === closingStage && project.result !== 'open') {
     fields.项目结果 = project.result
@@ -156,7 +165,7 @@ export function stageDraft(project: ProjectDetail, stage: StageDefinition): Stag
   }
   return {
     fields,
-    completedTasks: stage.tasks.filter((task) => saved?.completedTasks?.includes(task)),
+    completedTasks: early ? [] : stage.tasks.filter((task) => saved?.completedTasks?.includes(task)),
     requirement: project.content.requirement,
     budget: project.content.budget,
   }
@@ -170,12 +179,27 @@ export function stageCommand(project: ProjectDetail, draft: StageDraft) {
   }
 }
 
-export function projectSteps(project: ProjectDetail, meta: ProjectMetadata) {
-  return project.stagePath.map((id) => meta.stages.find((stage) => stage.number === id)!)
+type Journey = Pick<ProjectDetail, 'stage' | 'stagePath' | 'result'> & {
+  content: Pick<ProjectDetail['content'], 'earlyClosingFrom'>
+}
+
+/** Number the original path before hiding skipped stages. Leaving early does not complete the source. */
+export function projectSteps(project: Journey, meta: Pick<ProjectMetadata, 'stages'>) {
+  const { earlyClosingFrom } = project.content
+  const closed = project.result !== 'open'
+  const current = closed ? closingStage : project.stage
+  const position = project.stagePath.indexOf(current)
+  return project.stagePath.map((number, index) => ({
+    stage: meta.stages.find(stage => stage.number === number)!,
+    ordinal: index + 1,
+    current: number === current,
+    future: index > position,
+    done: number !== earlyClosingFrom && (closed || index < position),
+  })).filter(({ stage }) => earlyClosingFrom == null || stage.number <= earlyClosingFrom || stage.number === closingStage)
 }
 
 export function projectQuotes(quotes: readonly ProjectQuote[]) {
-  // The API appends new quotes. Any persisted lines satisfy the initial gate, regardless of review status.
+  // Display the most recent saved items independently of approval status.
   const latestSaved = quotes.findLast(quote => quote.lines.length > 0)
   // Match SalesProjectRules.ApprovedQuote: a second active candidate makes the result ambiguous.
   const active = quotes.filter(quote => quote.status === 'approved' || quote.status === 'pending')
@@ -183,15 +207,15 @@ export function projectQuotes(quotes: readonly ProjectQuote[]) {
   const approved = candidate?.status === 'approved' && candidate.withdrawnAt === null &&
     candidate.lines.length > 0 && candidate.total > 0 && candidate.steps.length >= 2 && candidate.steps.length <= 10 &&
     candidate.steps.every(step => step.status === 'approved') ? candidate : undefined
-  return { latestSaved, approved }
+  return { latestSaved, approved, pending: active.find(quote => quote.status === 'pending') }
 }
 
 export function stageRollback(project: ProjectDetail, meta: ProjectMetadata) {
-  const position = project.stagePath.indexOf(project.stage)
-  if (project.result !== 'open' || position < 1 || (!meta.isAdmin && meta.userId !== project.ownerId)) return null
-  const targets = projectSteps(project, meta).slice(0, position)
-  const { quotes } = project.content
-  return { targets, pending: quotes.some((quote) => quote.status === 'pending'), approved: !!projectQuotes(quotes).approved }
+  if (project.result !== 'open' || (!meta.isAdmin && meta.userId !== project.ownerId)) return null
+  const targets = projectSteps(project, meta).filter(step => !step.current && !step.future).map(step => step.stage)
+  if (!targets.length) return null
+  const { pending, approved } = projectQuotes(project.content.quotes)
+  return { targets, pending: !!pending, approved: !!approved }
 }
 
 export function stageGaps(stage: StageDefinition, draft: StageDraft) {

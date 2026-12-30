@@ -46,7 +46,7 @@ function projectFixture(): ProjectDetail {
     stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: ['initialContact', 'other'],
     createdAt: timestamp, updatedAt: timestamp, ownerId: 'owner', ownerName: users[0].name,
     customerId: 'customer', customerName: '报价测试客户', contacts: [{ id: 'contact', name: '客户代表' }], channels: null,
-    completedDate: null, version: 1, progressBlockReason: null, stageReady: false, canComplete: false,
+    completedDate: null, version: 1, stageReady: false, canComplete: false,
     content: { requirement: '', budget: '', stages: {}, quotes: [draftQuote(1)],
       followUps: [], events: [], completedBy: null },
   }
@@ -498,8 +498,12 @@ test('quote-channel-reference', { tag: '@合同链从渠道档案重选失效引
   await expect(end).toHaveValue('渠道乙')
 })
 
-test('unit-price-validation', { tag: '@报价漏填时保存和提交均定位到单价，明确的零元行可随正额报价保存并提交' }, async ({ page }) => {
+test('unit-price-validation', { tag: '@报价漏填时定位到单价；项目资料和历史缺失时仍可随正额报价保存并提交零元行' }, async ({ page }) => {
   const project = await setup(page, 'owner')
+  project.sourceId = 'source-4'
+  project.contacts = []
+  project.opportunityAmount = project.estimatedGrossProfit = null
+  project.projectStatus = 'unknown'
   const quote = project.content.quotes[0]
   quote.lines = [{ ...line, unitPrice: 100, amount: 100 }]
   quote.total = 100

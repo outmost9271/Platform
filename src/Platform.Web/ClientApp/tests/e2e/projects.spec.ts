@@ -62,8 +62,8 @@ const stages = [
 
 function stageReady({ stage, content }: ProjectDetail) {
   const saved = content.stages[stage]
-  return !!saved && content.quotes.some(quote => quote.lines.length > 0) &&
-    (stage !== 1 || !!(content.requirement && content.budget)) && (stage !== 4 || content.quotes.some(quote => quote.status === 'approved')) &&
+  return !!saved && (stage !== 1 || !!(content.requirement.trim() && content.budget.trim())) &&
+    (stage !== 4 || content.quotes.some(quote => quote.status === 'approved' && quote.withdrawnAt === null && quote.lines.length > 0)) &&
     stages[stage - 1].tasks.every(task => saved.completedTasks.includes(task)) && stages[stage - 1].fields.every(name => !!saved.fields[name]?.trim())
 }
 
@@ -80,7 +80,7 @@ async function setup(page: Page, stage = 1) {
     stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: stage === 1 ? ['initialContact', 'other', 'under100k', 'renewal'] : ['initialContact', 'other'],
     createdAt: Date.parse(`${date}T02:00:00Z`), updatedAt: Date.parse(`${date}T02:00:00Z`), ownerId, ownerName: '王晓', customerId,
     customerName: '回归验证客户', contacts: [{ id: 'contact', name: '客户代表' }], channels: [], completedDate: null,
-    version: 4, stageReady: false, canComplete: false, progressBlockReason: null,
+    version: 4, stageReady: false, canComplete: false,
     content: { requirement: '', budget: '', stages: {}, quotes: stage === 1 ? [] : [stage > 4 ? approvedQuote() : savedQuote()],
       followUps: [], events: [], completedBy: null },
   }
@@ -154,7 +154,7 @@ async function setup(page: Page, stage = 1) {
           const { 项目结果, 完结日期, 实际签约金额, 项目总结 } = input.fields
           project.stageReady = Boolean(项目结果 && 完结日期 && 项目总结?.trim() &&
             (项目结果 !== 'won' || (实际签约金额 && input.completedTasks.length === 3)))
-          project.canComplete = project.stageReady && project.content.quotes.some(quote => quote.status === 'approved' && quote.lines.length > 0)
+          project.canComplete = project.stageReady
         } else project.stageReady = stageReady(project)
       } else if (action === `/${project.id}/follow-ups`) {
         expect(request.method()).toBe('POST')
@@ -171,9 +171,20 @@ async function setup(page: Page, stage = 1) {
         expect(project.stageReady).toBe(true)
         project.stage = project.stagePath[project.stagePath.indexOf(project.stage) + 1]
         project.stageReady = false
+      } else if (action === `/${project.id}/early-closing`) {
+        expect(request.method()).toBe('POST')
+        const pending = project.content.quotes.find(quote => quote.status === 'pending')
+        expect(input.withdrawQuoteId).toBe(pending?.id)
+        if (pending) pending.status = 'withdrawn'
+        project.content.earlyClosingFrom = project.stage
+        project.stage = 6
+        project.stageReady = project.canComplete = false
       } else if (action.endsWith('/rollback')) {
         expect(request.method()).toBe('POST')
+        delete project.content.earlyClosingFrom
         project.stage = input.targetStage
+        project.stageReady = stageReady(project)
+        project.canComplete = false
       } else if (action.endsWith('/basic')) saveIdentity(input.input)
       else if (action.endsWith('/complete')) {
         expect(project.canComplete).toBe(true)
@@ -194,10 +205,9 @@ async function refreshWithSavedQuote(page: Page, project: ProjectDetail) {
   await page.getByRole('button', { name: '编制报价' }).click()
   await expect(page).toHaveURL(`/projects/${project.id}?view=quote`)
   await expect(page.getByRole('tab', { name: '报价单', selected: true })).toBeVisible()
-  // A quote saved in another session unlocks the stage only after receiving the new project version.
+  // A quote saved in another session updates the summary without changing discovery readiness.
   project.content.quotes = [savedQuote()]
   project.version++
-  project.stageReady = stageReady(project)
   await page.getByRole('button', { name: '刷新项目' }).click()
   await expect(page.getByRole('table', { name: '报价单列表' })).toContainText('120.00')
   await page.getByRole('tab', { name: '项目进展' }).click()
@@ -415,7 +425,6 @@ test('source-project', { tag: '@同步项目与手工项目共用看板和列表
   metadata.filterUsers = [...metadata.users, inactive]
   Object.assign(project, {
     ownerId: inactive.id, ownerName: inactive.name, projectStatus: 'unknown', opportunityAmount: null, estimatedGrossProfit: null, contacts: [],
-    progressBlockReason: '请在编辑项目资料中补齐联系人、项目状态、商机金额和预估毛利',
     sourceId: 'source-1', sourceStage: '项目中标', sourceStatus: '重点', sourceType: '增购', sourceIssue: '原金额未填写',
     sourceFields: [{ label: '决策依据', value: '交付周期符合要求' }],
   } satisfies Partial<ProjectDetail>)
@@ -466,7 +475,8 @@ test('source-project', { tag: '@同步项目与手工项目共用看板和列表
   await expect(facts).toContainText('原阶段：项目中标')
   await expect(facts).toContainText('原金额未填写')
   await expect(facts).not.toContainText('0.00')
-  await expect(page.getByText(/补齐联系人、项目状态、商机金额和预估毛利/)).toBeVisible()
+  await expect(page.getByText('还需填写 3 项信息', { exact: true })).toBeVisible()
+  await expect(page.getByText(/补齐联系人|回退到「引导采购」/)).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '项目完结', exact: true })).toBeVisible()
   await expect(page.getByRole('radio', { name: '赢单' })).not.toBeChecked()
   await expect(facts.getByText('交付周期符合要求')).not.toBeVisible()
@@ -635,12 +645,12 @@ test('create-project', { tag: '@建档搜索并多选联系人和客户渠道，
   await expect(timeline.getByRole('button', { name: /^2\s*引导采购/ })).toBeDisabled()
   const facts = page.getByLabel('项目基本信息')
   for (const value of ['必签', '10W以下', date, '128.09', '25.62', '20%', '陈工、客户代表', '东海信息、西岭科技']) await expect(facts).toContainText(value)
-  await expect(page.getByLabel('预算或资金情况')).toHaveCount(0)
+  await expect(page.getByLabel('预算或资金情况')).toBeEditable()
   await expect(page.getByRole('button', { name: '进入下一阶段' })).toBeDisabled()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('tablist', { name: '项目详情' }).getByRole('tab')).toHaveText(['项目进展', '项目分析(C631S)', '跟进记录', '报价单', '操作记录'])
-  await expect(page.getByText('请先在报价单中保存至少一条明细，再填写需求识别。')).toBeVisible()
-  await expect(timeline.getByRole('checkbox', { name: '客户需求明确' })).toBeDisabled()
+  await expect(page.getByRole('group', { name: '报价单', exact: true })).toContainText('暂无明细')
+  await expect(timeline.getByRole('checkbox', { name: '客户需求明确' })).toBeEnabled()
   await refreshWithSavedQuote(page, project)
   await expect(timeline.getByRole('checkbox', { name: '客户需求明确' })).toBeEnabled()
   await expect(page.getByLabel('预算或资金情况')).toHaveValue('')
@@ -830,14 +840,12 @@ test('stage-progression', { tag: '@第一阶段可暂存，推进是独立命令
   }
   await expect(next).toBeDisabled()
   await save.click()
-  await expect(page.getByText('请先保存报价明细', { exact: true })).toBeVisible()
-  await expect(next).toBeDisabled()
+  await expect(next).toBeEnabled()
   expect(writes[1].input).toEqual({ version: 5, stage: 1, fields: discovery, completedTasks: ['客户需求明确'], requirement: '升级', budget: '已落实' })
-  await refreshWithSavedQuote(page, project)
   await next.click()
   const field = page.getByRole('textbox', { name: '客户反馈' })
   await field.fill('认可')
-  expect(writes[2]).toEqual({ action: `/${projectId}/advance`, input: { version: 7 } })
+  expect(writes[2]).toEqual({ action: `/${projectId}/advance`, input: { version: 6 } })
   await expect(page.getByText('还需确认 1 个事项', { exact: true })).toBeVisible()
   await page.getByRole('checkbox').check()
   await expect(page.getByText('请先保存阶段信息', { exact: true })).toBeVisible()
@@ -853,6 +861,7 @@ test('stage-progression', { tag: '@第一阶段可暂存，推进是独立命令
   await expect(page).toHaveURL(currentUrl)
   const resume = page.getByRole('button', { name: '查看当前阶段' })
   const rollback = page.getByRole('button', { name: '将项目退回此阶段' })
+  await expect(page.getByRole('button', { name: '提前完结' })).toHaveCount(0)
   await expect(rollback).toBeDisabled()
   const checklist = (await page.getByText('确认事项', { exact: true }).boundingBox())!
   for (const action of [rollback, resume]) {
@@ -945,24 +954,32 @@ test('horizontal-journey', { tag: '@默认横向进展的阶段、勾选和表�
   await expect(page).toHaveURL('/projects?view=list')
 })
 
-test('short-journey', { tag: '@简化项目从需求识别进入第二步引导采购，只能返回第一步' }, async ({ page }) => {
+test('short-journey', { tag: '@简化项目无报价可编辑、保存并推进需求识别，引导采购仍须审批且只能退回第一步' }, async ({ page }) => {
   const { project, writes } = await setup(page)
   project.stagePath = [1, 4, 6]
   project.projectType = 'under100k'
-  project.content.quotes = [savedQuote()]
   project.content.requirement = '客户需求'
-  project.content.budget = '预算已确认'
-  project.content.stages[1] = { fields: discovery, completedTasks: stages[0].tasks }
-  project.stageReady = true
+  project.content.stages[1] = { fields: discovery, completedTasks: [] }
   await page.goto(`/projects/${projectId}`)
   const timeline = page.getByRole('navigation', { name: '项目阶段' })
   await expect(timeline.getByRole('button')).toHaveCount(3)
   await expect(timeline.getByRole('button', { name: /^1\s*需求识别/ })).toHaveAttribute('aria-current', 'step')
-  await page.getByRole('button', { name: '进入下一阶段' }).click()
+  const save = page.getByRole('button', { name: '保存阶段' })
+  const next = page.getByRole('button', { name: '进入下一阶段' })
+  await page.getByLabel('预算或资金情况').fill('预算已确认')
+  await timeline.getByRole('checkbox', { name: '客户需求明确' }).check()
+  await expect(next).toBeDisabled()
+  await save.click()
+  await next.click()
+  expect(writes[0].input).toMatchObject({ stage: 1, budget: '预算已确认', completedTasks: ['客户需求明确'] })
   await expect(timeline.locator('[aria-current=step]')).toHaveAccessibleName(/^2\s*引导采购\s*当前$/)
-  await expect(page.getByRole('textbox', { name: '采购方式' })).toBeVisible()
+  for (const name of stages[3].fields) await page.getByRole('textbox', { name }).fill('已确认')
+  await timeline.getByRole('checkbox', { name: '厂商/渠道竞合分析' }).check()
+  await save.click()
+  await expect(page.getByText('可编辑', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '进入项目完结' })).toBeDisabled()
-  await expect(page.getByRole('button', { name: '查看报价' })).toBeVisible()
+  await expect(page.getByText(/尚无生效报价/)).toBeVisible()
+  await expect(page.getByRole('button', { name: '编制报价' })).toBeVisible()
   await page.getByRole('button', { name: '回退项目阶段' }).click()
   const target = page.getByRole('combobox', { name: '退回到' })
   await expect(target).toHaveValue('需求识别')
@@ -1238,7 +1255,7 @@ for (const [id, mode] of [['stage', '阶段'], ['details', '资料'], ['completi
     const stale = structuredClone(project)
     await page.goto(`/projects/${projectId}`)
     if (mode === '资料') await page.getByRole('button', { name: '编辑项目资料' }).click()
-    if (mode === '完结') await page.getByRole('radio', { name: '失效' }).check()
+    if (mode === '完结') await page.getByRole('radio', { name: '无效' }).check()
     const input = page.getByRole('textbox', { name: mode === '资料' ? '项目名称' : mode === '完结' ? '项目总结' : '客户需求' })
     const submit = page.getByRole('button', { name: mode === '资料' ? '保存修改' : '保存阶段' })
     await input.fill('仅在本地的输入')
@@ -1262,6 +1279,183 @@ for (const [id, mode] of [['stage', '阶段'], ['details', '资料'], ['completi
     expect(writes).toHaveLength(1)
   })
 }
+
+test('early-closing', { tag: '@未填完的需求识别可无资料无报价提前进入完结，忽略旧赢单草稿，保存无效并确认后才只读' }, async ({ page }) => {
+  const { project, metadata, writes } = await setup(page)
+  metadata.isAdmin = false
+  project.contacts = []
+  project.opportunityAmount = project.estimatedGrossProfit = null
+  project.projectStatus = 'unknown'
+  project.content.stages[6] = { fields: { 项目结果: 'won', 完结日期: date, 实际签约金额: '88', 项目总结: '上次总结' }, completedTasks: stages[5].tasks }
+  await page.clock.setFixedTime(new Date('2026-12-11T06:00:00Z'))
+  await page.goto(`/projects/${projectId}`)
+  const early = page.getByRole('button', { name: '提前完结' })
+  await expect(page.getByRole('button', { name: '进入下一阶段' })).toBeDisabled()
+  await page.getByRole('textbox', { name: '客户需求' }).fill('仅部分填写')
+  await expect(early).toBeDisabled()
+  await page.getByRole('button', { name: '保存阶段' }).click()
+  await early.click()
+  const dialog = page.getByRole('dialog', { name: '提前完结' })
+  await expect(dialog).toContainText('直接进入「项目完结」')
+  await expect(dialog).toContainText('只能选择「输单」或「无效」')
+  await expect(dialog).toContainText('仍可编辑或回退')
+  await dialog.getByRole('button', { name: '进入项目完结' }).click()
+  const timeline = page.getByRole('navigation', { name: '项目阶段' })
+  await expect(timeline.getByRole('button')).toHaveCount(2)
+  await expect(timeline.getByRole('button').first()).toHaveAccessibleName(/^1\s*需求识别$/)
+  await expect(timeline.locator('[aria-current=step]')).toHaveAccessibleName(/^6\s*项目完结\s*当前$/)
+  await expect(early).toHaveCount(0)
+  await expect(timeline.getByRole('group', { name: '项目完结确认事项' })).toHaveCount(0)
+  await expect(page.getByRole('radio')).toHaveCount(2)
+  await expect(page.getByRole('radio', { name: '输单' })).not.toBeChecked()
+  await expect(page.getByRole('radio', { name: '无效' })).not.toBeChecked()
+  await expect(page.getByLabel('实际签约金额')).toHaveCount(0)
+  await expect(page.getByLabel('项目总结')).toHaveValue('上次总结')
+  const complete = page.getByRole('button', { name: '确认完结' })
+  await expect(complete).toBeDisabled()
+  await page.getByRole('button', { name: '回退项目阶段' }).click()
+  const target = page.getByRole('combobox', { name: '退回到' })
+  await expect(target).toHaveValue('需求识别')
+  await target.click()
+  await expect(page.getByRole('option')).toHaveCount(1)
+  await page.getByRole('option', { name: '需求识别' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '取消' }).click()
+  await page.getByRole('radio', { name: '无效' }).check()
+  await page.getByRole('tab', { name: '操作记录' }).click()
+  await page.getByRole('button', { name: '继续编辑' }).click()
+  await expect(page.getByRole('radio', { name: '无效' })).toBeChecked()
+  await page.getByRole('button', { name: '保存阶段' }).click()
+  await expect(complete).toBeEnabled()
+  expect(project.result).toBe('open')
+  await complete.click()
+  await page.getByRole('dialog', { name: '确认完结' }).getByRole('button', { name: '确认完结' }).click()
+  await expect(page.getByRole('heading', { name: '项目已完结' })).toBeVisible()
+  await expect(page.getByText('无效', { exact: true })).toBeVisible()
+  await expect(timeline.getByRole('button')).toHaveCount(2)
+  await expect(timeline.getByRole('button').first()).toHaveAccessibleName(/^1\s*需求识别$/)
+  await expect(page.getByRole('button', { name: /保存阶段|提前完结|回退项目阶段/ })).toHaveCount(0)
+  expect(writes.slice(1)).toEqual([
+    { action: `/${projectId}/early-closing`, input: { version: 5 } },
+    { action: `/${projectId}/stage`, input: { version: 6, stage: 6, completedTasks: [],
+      fields: { 项目结果: 'invalid', 完结日期: '2026-12-11', 实际签约金额: '', 项目总结: '上次总结' } } },
+    { action: `/${projectId}/complete`, input: { version: 7 } },
+  ])
+})
+
+test('early-closing-pending', { tag: '@简化流程审批中仅明确确认才同时撤回指定报价，提交时锁定，纵向保留原编号并可退回来源' }, async ({ page }) => {
+  const { project, metadata, writes } = await setup(page, 4)
+  metadata.stageLayout = 'vertical'
+  project.ownerId = 'other'
+  project.projectType = 'renewal'
+  project.stagePath = [1, 4, 6]
+  const pending = approvedQuote()
+  pending.status = 'pending'
+  pending.steps[1].status = 'pending'
+  pending.steps[1].decidedAt = null
+  project.content.quotes = [pending, savedQuote(2)]
+  await page.goto(`/projects/${projectId}`)
+  const early = page.getByRole('button', { name: '提前完结' })
+  await expect(page.getByRole('button', { name: '进入项目完结' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '回退项目阶段' })).toBeDisabled()
+  await early.click()
+  const dialog = page.getByRole('dialog', { name: '提前完结' })
+  await expect(dialog).toContainText('BJ0001 正在审批中')
+  await expect(dialog).toContainText('撤回该报价单并终止审批')
+  await dialog.getByRole('button', { name: '取消' }).click()
+  expect(writes).toHaveLength(0)
+  await early.click()
+  const held = Promise.withResolvers<void>()
+  await page.route(`**${api}/${projectId}/early-closing`, async route => {
+    await held.promise
+    await route.fallback()
+  }, { times: 1 })
+  try {
+    await dialog.getByRole('button', { name: '撤回报价并进入完结' }).click()
+    await expect(dialog).toHaveAttribute('aria-busy', 'true')
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeVisible()
+  } finally {
+    held.resolve()
+  }
+  await expect(page.getByRole('radio', { name: '输单' })).toBeVisible()
+  expect(writes).toEqual([{ action: `/${projectId}/early-closing`, input: { version: 4, withdrawQuoteId: pending.id } }])
+  const timeline = page.getByRole('navigation', { name: '项目阶段' })
+  await expect(timeline.getByRole('button')).toHaveCount(3)
+  const source = timeline.getByRole('button', { name: /^2\s*引导采购$/ })
+  await expect(source).toBeVisible()
+  await expect(page.getByRole('checkbox')).toHaveCount(0)
+  await expect(page.getByRole('radio', { name: '赢单' })).toHaveCount(0)
+  await source.click()
+  await page.getByRole('button', { name: '将项目退回此阶段' }).click()
+  await page.getByRole('button', { name: '确认回退' }).click()
+  await expect(timeline.locator('[aria-current=step]')).toHaveAccessibleName(/^2\s*引导采购\s*当前$/)
+  await expect(early).toBeEnabled()
+  expect(writes.at(-1)?.input).toEqual({ version: 5, targetStage: 4 })
+})
+
+test('early-closing-conflict', { tag: '@提前完结冲突后关闭弹窗仍锁定旧版本，刷新后重核权限和已通过报价' }, async ({ page }) => {
+  const { project, metadata, writes, conflictNextWrite } = await setup(page, 5)
+  metadata.isAdmin = false
+  await page.goto(`/projects/${projectId}`)
+  const early = page.getByRole('button', { name: '提前完结' })
+  const dialog = page.getByRole('dialog', { name: '提前完结' })
+  await early.click()
+  await expect(dialog).toContainText('已通过的报价单 BJ0001 将保持不变')
+  const confirm = dialog.getByRole('button', { name: '进入项目完结' })
+  conflictNextWrite()
+  await confirm.click()
+  await expect(dialog.getByRole('button', { name: '刷新最新数据' })).toBeVisible()
+  await expect(confirm).toBeDisabled()
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await expect(early).toBeDisabled()
+  project.ownerId = 'other'
+  await page.getByRole('button', { name: '刷新最新数据' }).click()
+  await expect(page.getByText(/仅项目负责人或管理员可推进或完结项目/)).toBeVisible()
+  await expect(early).toHaveCount(0)
+  project.ownerId = ownerId
+  project.version++
+  await page.getByRole('button', { name: '刷新项目' }).click()
+  await early.click()
+  await confirm.click()
+  await expect(page.getByRole('radio', { name: '输单' })).toBeVisible()
+  await expect(page.getByText('生效报价', { exact: true })).toHaveCount(0)
+  await expect(page.getByLabel('实际签约金额')).toHaveCount(0)
+  expect(writes).toEqual([4, 6].map(version => ({ action: `/${projectId}/early-closing`, input: { version } })))
+})
+
+test('stage-scope', { tag: '@缺少基础资料、历史阶段和报价时，投标策略保存齐全可进入完结并手填金额赢单' }, async ({ page }) => {
+  const { project, writes } = await setup(page, 5)
+  project.sourceId = 'source-5'
+  project.contacts = []
+  project.opportunityAmount = project.estimatedGrossProfit = null
+  project.projectStatus = 'unknown'
+  project.content.quotes = []
+  await page.clock.setFixedTime(new Date(`${date}T06:00:00Z`))
+  await page.goto(`/projects/${projectId}`)
+  const save = page.getByRole('button', { name: '保存阶段' })
+  const next = page.getByRole('button', { name: '进入项目完结' })
+  await page.getByRole('textbox', { name: '投标策略' }).fill('按期递交')
+  await page.getByRole('checkbox', { name: '标书检查及投标预演' }).check()
+  await expect(next).toBeDisabled()
+  await save.click()
+  await next.click()
+  await page.getByRole('radio', { name: '赢单' }).check()
+  const amount = page.getByLabel('实际签约金额')
+  await expect(amount).toHaveValue('')
+  await amount.fill('120.50')
+  await page.getByLabel('项目总结').fill('按期签约')
+  for (const name of stages[5].tasks) await page.getByRole('checkbox', { name }).check()
+  const complete = page.getByRole('button', { name: '确认完结' })
+  await expect(complete).toBeDisabled()
+  await save.click()
+  await complete.click()
+  const dialog = page.getByRole('dialog', { name: '确认完结' })
+  await expect(dialog).toContainText('120.50')
+  await dialog.getByRole('button', { name: '确认完结' }).click()
+  await expect(page.getByRole('heading', { name: '项目已完结' })).toBeVisible()
+  expect(writes.map(({ action }) => action)).toEqual(['stage', 'advance', 'stage', 'complete'].map(action => `/${projectId}/${action}`))
+  expect(project.result).toBe('won')
+})
 
 test('completion-dark', { tag: '@最小桌面宽度夜间先推进到完结，再填写、保存和确认，完结后历史只读' }, async ({ page }) => {
   const { project, writes, metadata } = await setup(page, 5)

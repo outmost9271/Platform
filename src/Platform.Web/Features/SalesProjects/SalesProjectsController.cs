@@ -212,7 +212,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     {
         var (canReadChannels, canReadSource) = await ProjectReadAccess(token);
         var content = ReadForResponse(p, canReadChannels);
-        var progressBlockReason = SalesProjectRules.ImportedProgressError(p, content);
+        var stageReady = SalesProjectRules.StageError(p.Stage, content, BusinessDate.FromInstant(p.CreatedAt)) == null;
         content.Events = [.. content.Events.Select(e => e switch {
             { Type: "directorySync" } when !canReadSource => e with { Description = "同步项目资料", StageChange = null },
             { StageChange: not null } => e with { StageChange = null },
@@ -229,9 +229,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
             ownerName = UserName(await db.Users.SingleAsync(u => u.Id == p.OwnerId, token)),
             stagePath = SalesProjectRules.StagePath(p.IsSimplified),
             allowedProjectTypes = SalesProjectRules.AllowedProjectTypes(p, content),
-            progressBlockReason,
-            stageReady = progressBlockReason == null && SalesProjectRules.StageReady(p.Stage, content),
-            canComplete = progressBlockReason == null && SalesProjectRules.CanComplete(p.Stage, content, p.IsSimplified) };
+            stageReady, canComplete = p.Stage == SalesProjectRules.ClosingStage && stageReady };
     }
 
     [HttpGet("{id:guid}")]
@@ -474,8 +472,6 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     [HttpPut("{id:guid}/stage")]
     public Task<IActionResult> SaveStage(Guid id, SalesStageInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
         if (input.Stage != p.Stage || input.Fields == null || input.CompletedTasks == null) return Task.FromResult<string?>("仅支持编辑当前阶段");
-        if (p.Stage == 1 && p.IsSimplified && !SalesProjectRules.HasSavedQuote(content))
-            return Task.FromResult<string?>("简化流程开始需求识别前，请先保存至少一张含明细的报价单");
         var definition = SalesProjectRules.Stages[p.Stage - 1];
         if (input.Fields.Any(f => !definition.Fields.Contains(f.Key) || f.Value == null || f.Value.Length > 4000) || input.CompletedTasks.Any(t => !definition.Tasks.Contains(t)))
             return Task.FromResult<string?>("阶段字段或事项不正确");
@@ -490,7 +486,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         var activity = $"保存{definition.Name}信息与事项（{data.CompletedTasks.Count}/{definition.Tasks.Length}）";
         if (p.Stage == SalesProjectRules.ClosingStage) {
             data.Fields = input.Fields.ToDictionary(pair => pair.Key, pair => pair.Value.Trim());
-            if (SalesProjectRules.ClosingError(data, BusinessDate.FromInstant(p.CreatedAt)) is { } error)
+            if (SalesProjectRules.ClosingError(data, BusinessDate.FromInstant(p.CreatedAt), content.EarlyClosingFrom.HasValue) is { } error)
                 return Task.FromResult<string?>(error);
             if (data.Fields.GetValueOrDefault("项目结果") != "won") activity = "保存项目完结信息";
         }
@@ -501,7 +497,6 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
 
     [HttpPost("{id:guid}/advance")]
     public Task<IActionResult> Advance(Guid id, SalesVersionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
-        if (SalesProjectRules.ImportedProgressError(p, content) is { } missing) return Task.FromResult<string?>(missing);
         var path = SalesProjectRules.StagePath(p.IsSimplified);
         var next = path.SkipWhile(number => number != p.Stage).Skip(1).FirstOrDefault();
         if (next == 0) return Task.FromResult<string?>("请在「项目完结」中保存项目总结并确认完结");
@@ -512,33 +507,51 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         return Task.FromResult<string?>(null);
     });
 
+    [HttpPost("{id:guid}/early-closing")]
+    public Task<IActionResult> EarlyClosing(Guid id, SalesEarlyClosingInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
+        if (p.Stage is < 1 or >= SalesProjectRules.ClosingStage) return Task.FromResult<string?>("项目已进入完结阶段");
+
+        // A pending review cannot be processed outside procurement. Never withdraw it implicitly.
+        var pending = content.Quotes.FindAll(q => q.Status == "pending");
+        if (pending.Count > 0 || input.WithdrawQuoteId != null) {
+            if (p.Stage != SalesProjectRules.QuoteStage || pending is not [var quote] || quote.Id != input.WithdrawQuoteId)
+                return Task.FromResult<string?>("请核对并确认撤回审批中的报价单后再提前完结");
+            Withdraw(content, quote, actor);
+        }
+
+        var from = SalesProjectRules.Stages[p.Stage - 1].Name;
+        content.EarlyClosingFrom = p.Stage;
+        p.Stage = SalesProjectRules.ClosingStage;
+        Audit(content, actor, "advance", $"提前完结：{from} → 项目完结（仅输单或无效）", p);
+        return Task.FromResult<string?>(null);
+    });
+
     [HttpPost("{id:guid}/rollback")]
     public Task<IActionResult> Rollback(Guid id, SalesRollbackInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
         var path = SalesProjectRules.StagePath(p.IsSimplified);
-        if (!path.TakeWhile(number => number != p.Stage).Contains(input.TargetStage))
+        if ((content.EarlyClosingFrom is int origin && input.TargetStage > origin) ||
+            !path.TakeWhile(number => number != p.Stage).Contains(input.TargetStage))
             return Task.FromResult<string?>("只能回退到当前流程中已经过的阶段");
         if (content.Quotes.Any(q => q.Status == "pending")) return Task.FromResult<string?>("报价审批中，暂不能回退项目阶段");
 
         var from = SalesProjectRules.Stages[p.Stage - 1].Name;
         var to = SalesProjectRules.Stages[input.TargetStage - 1].Name;
         p.Stage = input.TargetStage;
+        content.EarlyClosingFrom = null;
         Audit(content, actor, "rollback", $"阶段回退：{from} → {to}", p);
         return Task.FromResult<string?>(null);
     });
 
     [HttpPost("{id:guid}/complete")]
     public Task<IActionResult> Complete(Guid id, SalesCompletionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
-        if (SalesProjectRules.ImportedProgressError(p, content) is { } missing) return Task.FromResult<string?>(missing);
-        if (SalesProjectRules.CompletionError(p.Stage, content, p.IsSimplified) is { } incomplete)
+        if (SalesProjectRules.CompletionError(p.Stage, content, BusinessDate.FromInstant(p.CreatedAt)) is { } incomplete)
             return Task.FromResult<string?>(incomplete);
         var closing = content.Stages[SalesProjectRules.ClosingStage];
-        if (SalesProjectRules.ClosingError(closing, BusinessDate.FromInstant(p.CreatedAt)) is { } error)
-            return Task.FromResult<string?>(error);
         p.Stage = SalesProjectRules.ClosedStage;
         p.Result = closing.Fields["项目结果"];
         p.CompletedDate = DateOnly.ParseExact(closing.Fields["完结日期"], "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         content.CompletedBy = actor.Id;
-        Audit(content, actor, "complete", $"项目完结：{p.Result switch { "won" => "赢单", "lost" => "输单", _ => "失效" }}", p);
+        Audit(content, actor, "complete", $"项目完结：{p.Result switch { "won" => "赢单", "lost" => "输单", _ => "无效" }}", p);
         return Task.FromResult<string?>(null);
     });
 
@@ -629,7 +642,6 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     public Task<IActionResult> SubmitQuote(Guid id, Guid quoteId, SalesQuoteSubmitInput input, CancellationToken token) => ChangeCore(id, input.Version, async (p, content, actor) => {
         if (p.Stage != SalesProjectRules.QuoteStage) return BadRequest(Error(p.Stage < SalesProjectRules.QuoteStage
             ? "请先推进到「引导采购」阶段再提交报价审批" : "请先回退到「引导采购」阶段再提交报价审批"));
-        if (SalesProjectRules.ImportedProgressError(p, content) is { } missing) return BadRequest(Error(missing));
         var quote = content.Quotes.Find(q => q.Id == quoteId);
         if (quote is not { Status: "draft", SubmittedAt: null }) return BadRequest(Error("仅可提交编制中的报价单"));
         if (content.Quotes.Any(SalesProjectRules.BlocksSubmission))
@@ -675,14 +687,19 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
             if (!SalesProjectRules.CanWithdraw(quote, actor.Id, CanManageProject(p.OwnerId, actor)))
                 return Task.FromResult<IActionResult?>(Forbid());
 
-            quote.SkipOutstandingSteps();
-            quote.Status = "withdrawn";
-            quote.WithdrawnAt = DateTimeOffset.UtcNow;
-            quote.WithdrawnBy = actor.Id;
-            quote.WithdrawnByName = UserName(actor);
-            Audit(content, actor, "withdraw", $"撤回报价单 {quote.Code}");
+            Withdraw(content, quote, actor);
             return Task.FromResult<IActionResult?>(null);
         }, token, requireManager: false);
+
+    private static void Withdraw(ProjectContent content, ProjectQuote quote, UserInfo actor)
+    {
+        quote.SkipOutstandingSteps();
+        quote.Status = "withdrawn";
+        quote.WithdrawnAt = DateTimeOffset.UtcNow;
+        quote.WithdrawnBy = actor.Id;
+        quote.WithdrawnByName = UserName(actor);
+        Audit(content, actor, "withdraw", $"撤回报价单 {quote.Code}");
+    }
 
     [HttpPost("{id:guid}/quotes/{quoteId:guid}/decision"), RequirePermission(PermissionCatalog.ProjectsApprove)]
     public Task<IActionResult> Decide(Guid id, Guid quoteId, SalesDecisionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {

@@ -20,7 +20,7 @@ const project: ProjectDetail = {
   ownerId: 'me', ownerName: '我', opportunityAmount: 123, estimatedGrossProfit: 24.6, isImportant: false, isLowRisk: false,
   projectStatus: 'sprint', projectType: 'renewal', expectedSigningDate: '2027-04-01',
   stagePath: [1, 4, 6], allowedProjectTypes: ['initialContact', 'other', 'under100k', 'renewal'],
-  createdAt: 0, updatedAt: 0, completedDate: null, progressBlockReason: null, stageReady: false, canComplete: false,
+  createdAt: 0, updatedAt: 0, completedDate: null, stageReady: false, canComplete: false,
   content: { requirement: '', budget: '', stages: {}, quotes: [], followUps: [], events: [], completedBy: null },
 }
 
@@ -231,15 +231,50 @@ describe('项目建档与阶段边界', () => {
     const current = { ...project, stage: 4, content: { ...project.content, stages: {
       4: { fields: { 采购方式: '公开招标' }, completedTasks: procurement.tasks },
     } } }
-    const steps = projectSteps(current, meta)
+    const steps = projectSteps(current, meta).map(step => step.stage)
     expect(steps).toEqual([first, procurement, closing])
     const draft = stageDraft(current, steps[1])
     expect(stageCommand(current, draft)).toEqual({
       version: 3, stage: 4, fields: { 采购方式: '公开招标' }, completedTasks: procurement.tasks,
     })
     expect(stageRollback(current, meta)?.targets).toEqual([first])
-    expect(projectSteps({ ...current, stage: 7, result: 'won' }, meta)).toEqual(steps)
+    expect(projectSteps({ ...current, stage: 7, result: 'won' }, meta).map(step => step.stage)).toEqual(steps)
     expect(stageRollback({ ...current, stage: 6 }, meta)?.targets).toEqual([first, procurement])
+  })
+  it('两条流程提前完结只允许回退至来源及之前，保留原编号且不把来源和跳过阶段算作完成', () => {
+    for (const base of [standard, project]) {
+      for (const [index, earlyClosingFrom] of base.stagePath.slice(0, -1).entries()) {
+        const current = { ...base, stage: 6, content: { ...base.content, earlyClosingFrom } }
+        const visited = base.stagePath.slice(0, index + 1)
+        expect(stageRollback(current, meta)?.targets.map(stage => stage.number)).toEqual(visited)
+        const steps = projectSteps(current, meta)
+        expect(steps.map(step => step.stage.number)).toEqual([...visited, 6])
+        expect(steps.at(-1)).toMatchObject({ current: true, done: false, ordinal: base.stagePath.length })
+        expect(steps.filter(step => step.done).map(step => step.stage.number)).toEqual(visited.slice(0, -1))
+        const closed = { ...current, stage: 7, result: 'invalid' as const }
+        expect(stageRollback(closed, meta)).toBeNull()
+        expect(projectSteps(closed, meta).filter(step => step.done).map(step => step.stage.number)).toEqual([...visited.slice(0, -1), 6])
+      }
+    }
+  })
+  it('提前完结忽略正常完结的赢单草稿，只保留总结；不修改原数据或清除可用的输单与无效结果', () => {
+    const fields = { 项目结果: 'won', 完结日期: '2026-12-10', 实际签约金额: '100', 项目总结: '已核对' }
+    const content = { ...standard.content, stages: { 6: { fields, completedTasks: closing.tasks } } }
+    const current = { ...standard, stage: 6, content: { ...content, earlyClosingFrom: 1 } }
+    const draft = stageDraft(current, closing)
+    expect(draft.fields).toEqual({ 项目结果: '', 完结日期: '', 实际签约金额: '', 项目总结: '已核对' })
+    expect(draft.completedTasks).toEqual([])
+    expect(stageGaps(closing, draft)).toMatchObject({ missingFields: ['项目结果', '完结日期'], tasks: 0 })
+    expect(stageDraft({ ...current, content }, closing)).toMatchObject({
+      fields: { 项目结果: 'won', 完结日期: '2026-12-10', 实际签约金额: '100' }, completedTasks: closing.tasks,
+    })
+    for (const result of ['lost', 'invalid']) {
+      const changed = changeOutcome(draft, result, '2026-12-11')
+      const saved = { ...current, content: { ...current.content, stages: { 6: changed } } }
+      expect(stageDraft(saved, closing)).toEqual(changed)
+      expect(changed.fields.完结日期).toBe('2026-12-11')
+      expect(stageGaps(closing, changed)).toMatchObject({ fields: 0, tasks: 0 })
+    }
   })
   it('没有完结表单的历史终态仅回显已知结果，不用原阶段或预签时间填补本地记录', () => {
     const current = { ...standard, sourceId: 'source', sourceStage: '项目中标', stage: 6 }
@@ -273,7 +308,7 @@ describe('项目建档与阶段边界', () => {
   it.each(['initialContact', 'other'] as const)('%s 按标准路径展示，不因金额较低而跳过阶段', projectType => {
     const current = { ...standard, projectType, stage: 4, opportunityAmount: 0.01, estimatedGrossProfit: 0.01 }
     expect(projectInput(initialIdentity(meta, current), true)?.projectType).toBe(projectType)
-    expect(projectSteps(current, meta)).toEqual(meta.stages)
+    expect(projectSteps(current, meta).map(step => step.stage)).toEqual(meta.stages)
     expect(stageRollback(current, meta)?.targets).toEqual(meta.stages.slice(0, 3))
   })
   it('只有负责人和管理员能退回未完结项目，目标只含早于实际进度的阶段', () => {
@@ -286,13 +321,15 @@ describe('项目建档与阶段边界', () => {
     expect(stageRollback(third, actor)?.targets).toEqual([first, second])
     expect(stageRollback({ ...third, ownerId: 'other' }, { ...actor, isAdmin: true })?.targets).toEqual([first, second])
   })
-  it('报价门槛只看已保存明细，不限状态；取最近一张非空报价，忽略空单和说明', () => {
+  it('报价展示取最近一张有明细的单据，不限状态，忽略空单和说明', () => {
     const empty = { ...draftQuote, id: 'empty', code: 'BJ0003', note: '待填写', lines: [], total: 0, costTotal: 0 }
     expect(projectQuotes([]).latestSaved).toBeUndefined()
     expect(projectQuotes([empty]).latestSaved).toBeUndefined()
     for (const status of ['draft', 'pending', 'approved', 'withdrawn', 'rejected'] as const) {
       const saved = { ...approvedQuote, status }
-      expect(projectQuotes([saved, empty]).latestSaved).toBe(saved)
+      const quotes = projectQuotes([saved, empty])
+      expect(quotes.latestSaved).toBe(saved)
+      expect(quotes.pending).toBe(status === 'pending' ? saved : undefined)
     }
     const { latestSaved, approved } = projectQuotes([approvedQuote, draftQuote, empty])
     expect(latestSaved).toBe(draftQuote)

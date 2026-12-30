@@ -221,10 +221,11 @@ export interface ProjectDetail extends ProjectSummary {
   createdAt: number
   version: number
   allowedProjectTypes: ProjectType[]
-  progressBlockReason: string | null
   stageReady: boolean
   canComplete: boolean
   content: {
+    /** Source stage ID, not its display position; cleared on rollback. */
+    earlyClosingFrom?: number
     requirement: string
     budget: string
     stages: Record<string, StageData>

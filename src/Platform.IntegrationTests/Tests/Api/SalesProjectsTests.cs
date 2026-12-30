@@ -725,7 +725,6 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         var id = (await Send(client, root, input)).GetProperty("id").GetGuid();
         var project = await Detail(sales, id);
         AssertProjectFields(project, input);
-        Assert.Equal(JsonValueKind.Null, project.GetProperty("progressBlockReason").ValueKind);
         Assert.False(project.GetProperty("stageReady").GetBoolean());
         var path = $"{root}/{id}/basic";
         async Task Reject(object invalid)
@@ -1216,9 +1215,7 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         Assert.Equal(Version(p), Version(saved));
         AssertRequirements(saved, "升级方案", "");
         p = await Send(client, path + "/stage", full, true);
-        Assert.False(p.GetProperty("stageReady").GetBoolean());
-        await BadRequest(client, path + "/advance", new SalesVersionInput(Version(p)));
-        p = await Draft(sales, id, p);
+        Assert.Empty(Quotes(p).EnumerateArray());
         Assert.True(p.GetProperty("stageReady").GetBoolean());
         await BadRequest(client, path + "/stage", new { version = Version(p), stage = 1, fields = new { }, full.CompletedTasks }, true);
         await BadRequest(client, path + "/stage", FirstStage(Version(p)) with { Requirement = null }, true);
@@ -2301,26 +2298,23 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
     }
 
     [Fact]
-    public async Task SimplifiedDiscoveryRequiresSavedLinesAndDeletingTheLastPricedDraftRestoresTheGate()
+    public async Task SimplifiedDiscoveryAllowsSavingAndAdvancingWithoutAQuoteButProcurementRequiresApproval()
     {
         var sales = await Login(); using var client = sales.Client;
         var input = (await Input(sales)) with { ProjectType = "renewal" };
         var id = (await Send(client, "/api/sales-projects", input)).GetProperty("id").GetGuid();
         var path = $"/api/sales-projects/{id}";
         var p = await Detail(sales, id);
-        p = await Send(client, path + "/quotes", new SalesVersionInput(Version(p)));
-        await BadRequest(client, path + "/stage", FirstStage(Version(p)), true);
-        p = await Draft(sales, id, p);
         p = await Send(client, path + "/stage", FirstStage(Version(p)), true);
         Assert.True(p.GetProperty("stageReady").GetBoolean());
-        p = await DeleteQuote(client, QuotePath(p, 1), p);
-        Assert.False(p.GetProperty("stageReady").GetBoolean());
-        await BadRequest(client, path + "/stage", FirstStage(Version(p)), true);
-        await BadRequest(client, path + "/advance", new SalesVersionInput(Version(p)));
-        p = await Send(client, QuotePath(p), QuoteEdit(p), true);
-        Assert.Equal(0m, Quotes(p)[0].GetProperty("costTotal").GetDecimal());
+        p = await Draft(sales, id, p);
+        p = await DeleteQuote(client, QuotePath(p), p);
+        Assert.Empty(Quotes(p).EnumerateArray());
         Assert.True(p.GetProperty("stageReady").GetBoolean());
         p = await Send(client, path + "/advance", new SalesVersionInput(Version(p)));
+        p = await Send(client, path + "/stage", FilledStage(Version(p), 4), true);
+        await AssertProcurementBlocked(client, path, p);
+        p = await Draft(sales, id, p);
         await AssertProcurementBlocked(client, path, p);
     }
 
@@ -2722,10 +2716,9 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         AssertStagePath(p, 1, 4, 6);
         await BadRequest(client, path + "/advance", new SalesVersionInput(Version(p)));
         await BadRequest(client, path + "/stage", FilledStage(Version(p), 4), true);
-        await BadRequest(client, path + "/stage", FirstStage(Version(p)), true);
-        p = await Draft(sales, id, p);
         p = await Send(client, path + "/stage", FirstStage(Version(p)), true);
         p = await Send(client, path + "/advance", new SalesVersionInput(Version(p)));
+        p = await Draft(sales, id, p);
         Assert.Equal(4, p.GetProperty("stage").GetInt32());
         var list = await Read(client, $"/api/sales-projects?search={p.GetProperty("code").GetString()}&stage=4");
         AssertStagePath(Assert.Single(list.GetProperty("items").EnumerateArray()), 1, 4, 6);

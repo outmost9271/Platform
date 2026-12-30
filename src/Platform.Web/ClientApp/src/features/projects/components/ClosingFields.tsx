@@ -7,8 +7,8 @@ import { useProjectResults, useStageFieldLabel } from '../model/projectLabels'
 import { changeOutcome, validSignedAmount, type StageDraft } from '../model/workflow'
 import css from './Journey.module.css'
 
-export function ClosingFields({ draft, createdAt, approvedAmount, edit }: {
-  draft: StageDraft; createdAt: number; approvedAmount?: number; edit?: (patch: Partial<StageDraft>) => void
+export function ClosingFields({ draft, createdAt, approvedAmount, outcomes, edit }: {
+  draft: StageDraft; createdAt: number; approvedAmount?: number; outcomes: string[]; edit?: (patch: Partial<StageDraft>) => void
 }) {
   const text = useBilingualText()
   const results = useProjectResults()
@@ -36,7 +36,7 @@ export function ClosingFields({ draft, createdAt, approvedAmount, edit }: {
   return <Stack gap="md" className={css.editFields}>
     <Radio.Group label={fieldLabel('项目结果')} value={result} required
       onChange={next => edit(changeOutcome(draft, next, today, approvedAmount))}>
-      <Group gap="xl" mt={4}>{['won', 'lost', 'invalid'].map(key => <Radio key={key} value={key} label={results[key]} />)}</Group>
+      <Group gap="xl" mt={4}>{outcomes.map(key => <Radio key={key} value={key} label={results[key]} />)}</Group>
     </Radio.Group>
     <Group grow align="start">
       <WorkDatePickerInput label={dateLabel} minDate={toBusinessDate(createdAt)} maxDate={today} required

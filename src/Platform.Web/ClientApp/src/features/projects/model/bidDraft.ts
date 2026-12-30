@@ -8,7 +8,7 @@ export const quoteStage = 4
 
 type BidText = (zh: string, en: string) => string
 
-type BidProject = Pick<ProjectDetail, 'stage' | 'result' | 'ownerId' | 'progressBlockReason'> & {
+type BidProject = Pick<ProjectDetail, 'stage' | 'result' | 'ownerId'> & {
   content: Pick<ProjectDetail['content'], 'quotes'>
 }
 
@@ -31,7 +31,6 @@ export function selectBid(
   const author = open && (meta.isAdmin || project.ownerId === meta.userId)
   const canEdit = author && quote?.status === 'draft'
   const active = activeBid(quotes)
-  const showSubmit = canEdit && procurement && !active
   const submitter = quote?.submittedBy === meta.userId
   const pending = quote?.steps.findIndex((step) => step.status === 'pending') ?? -1
   const assigned = procurement && quote?.status === 'pending' && meta.canApprove && !submitter &&
@@ -42,8 +41,7 @@ export function selectBid(
     canCreate: author && !missing,
     canCopy: author && !!quote,
     canEdit,
-    showSubmit,
-    canSubmit: showSubmit && !project.progressBlockReason,
+    canSubmit: canEdit && procurement && !active,
     canWithdraw: procurement && ((quote?.status === 'pending' && (author || submitter)) ||
       (quote?.status === 'approved' && submitter)),
     decisionStep: assigned ? pending : null,
