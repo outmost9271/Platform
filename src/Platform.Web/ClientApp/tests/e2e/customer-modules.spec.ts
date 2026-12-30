@@ -161,7 +161,7 @@ test('customer-overview', { tag: '@客户详情默认展示全部时间概览，
   await expect(page.getByRole('list', { name: '联系人' }).getByRole('button', { name: contact.name, exact: true })).toBeVisible()
 })
 
-test('customer-project-stages', { tag: '@客户概览按项目完结与已完结分别下钻，回显进行中与失效' }, async ({ page }) => {
+test('customer-project-stages', { tag: '@客户概览按项目完结与已完结分别下钻，回显进行中与无效' }, async ({ page }) => {
   const { id, customer } = await mockModules(page)
   const stages = ['需求识别', '价值认可', '推动立项', '引导采购', '制定投标策略', '项目完结']
   const counts = [0, 0, 0, 0, 0, 1, 1]
@@ -193,7 +193,8 @@ test('customer-project-stages', { tag: '@客户概览按项目完结与已完结
   await page.goto(`/customers?customer=${id}`)
   await expect(page.getByRole('button', { name: '查看商机金额明细' })).toContainText('100.09')
   await expect(page.getByRole('region', { name: '项目概况' })).toContainText('100.09')
-  for (const [stage, label, result] of [['6', '项目完结', '进行中'], ['7', '已完结', '失效']]) {
+  await expect(page.getByRole('region', { name: '项目概况' }).getByRole('button', { name: /^无效/ })).toBeVisible()
+  for (const [stage, label, result] of [['6', '项目完结', '进行中'], ['7', '已完结', '无效']]) {
     await page.getByRole('region', { name: '项目概况' }).getByRole('button', { name: new RegExp(`^${label}`) }).click()
     await expect(page).toHaveURL((url) => url.searchParams.get('stage') === stage)
     await expect(page.getByRole('group', { name: '来自客户概览' })).toContainText(label)
@@ -203,7 +204,12 @@ test('customer-project-stages', { tag: '@客户概览按项目完结与已完结
     await expect(row).toContainText(stage === '6' ? '100.09' : '—')
     await expect(row).toContainText(label)
     await expect(row).toContainText(result)
-    await page.getByRole('button', { name: '返回概览' }).click()
+    if (stage === '7') {
+      await page.getByRole('button', { name: '切换页面语言' }).click()
+      await page.getByRole('menuitem', { name: /繁體中文/ }).click()
+      await expect(page.getByRole('list', { name: '關聯專案' }).getByRole('link')).toContainText('無效')
+    }
+    await page.getByRole('button', { name: /返回概[览覽]/ }).click()
   }
 })
 

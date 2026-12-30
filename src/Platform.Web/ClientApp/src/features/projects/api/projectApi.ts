@@ -224,6 +224,8 @@ export interface ProjectDetail extends ProjectSummary {
   stageReady: boolean
   canComplete: boolean
   content: {
+    /** Source stage ID, not its display position; cleared on rollback. */
+    earlyClosingFrom?: number
     requirement: string
     budget: string
     stages: Record<string, StageData>
