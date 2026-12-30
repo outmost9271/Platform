@@ -1,9 +1,10 @@
 import { readPhase } from '@Shared/utils/readPhase'
-import { validApprovalSettings, type ApprovalConfiguration, type ApprovalRoute } from '../api/projectApi'
+import { validApprovalSettings, type ApprovalConfiguration } from '../api/projectApi'
+import { normalizeRoute, type ResolvedRoute } from './approvalRoutes'
 
 type ChainState =
   | { status: 'pending' | 'failed' | 'unconfigured'; route?: never }
-  | { status: 'ready' | 'refreshing'; route: ApprovalRoute; assigned: boolean; version: number }
+  | { status: 'ready' | 'refreshing'; route: ResolvedRoute; assigned: boolean; version: number }
 
 export function approvalChainState(
   data: ApprovalConfiguration | undefined,
@@ -20,7 +21,7 @@ export function approvalChainState(
     const assignment = data.assignments.find((entry) => entry.userId === userId)
     const id = assignment?.routeId ?? data.defaultRouteId
     const route = data.routes.find((item) => item.id === id)
-    if (route) return { status: phase, route, assigned: Boolean(assignment), version: data.version }
+    if (route) return { status: phase, route: normalizeRoute(route), assigned: Boolean(assignment), version: data.version }
     return { status: 'failed' }
   }
   return { status: 'pending' }

@@ -2,6 +2,7 @@ import axios from 'axios'
 import type { KeyedMutator } from 'swr'
 import type { ChannelOption } from '@Features/partners/public/channelOptions'
 import { loadModule, moduleMutationOptions } from '@Shared/api/moduleApi'
+import { maxLevels, minLevels } from '../model/approvalRoutes'
 
 export const projectsBaseUrl = '/api/sales-projects'
 export const projectsPageSize = 20
@@ -251,6 +252,7 @@ export interface ApprovalStepConfig {
 export interface ApprovalRoute {
   id: string
   name: string
+  allowSelfApproval?: boolean
   steps: ApprovalStepConfig[]
 }
 
@@ -271,8 +273,13 @@ export function validApprovalSettings(data: ApprovalConfiguration): boolean {
   const ids = new Set<string>()
   for (const route of data.routes) {
     if (typeof route?.id !== 'string' || !route.id || ids.has(route.id) || typeof route.name !== 'string' || !route.name.trim() ||
-      !Array.isArray(route.steps) || route.steps.length < 2 || route.steps.length > 10 ||
-      route.steps.some((step) => typeof step?.label !== 'string' || typeof step?.userId !== 'string')) return false
+      (route.allowSelfApproval !== undefined && typeof route.allowSelfApproval !== 'boolean') ||
+      !Array.isArray(route.steps) || route.steps.length < minLevels || route.steps.length > maxLevels) return false
+    const reviewers = new Set<string>()
+    for (const step of route.steps) {
+      if (typeof step?.label !== 'string' || typeof step.userId !== 'string' || !step.userId.trim() || reviewers.has(step.userId)) return false
+      reviewers.add(step.userId)
+    }
     ids.add(route.id)
   }
   if (ids.size ? !data.defaultRouteId || !ids.has(data.defaultRouteId) : data.defaultRouteId !== null) return false

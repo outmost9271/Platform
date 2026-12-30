@@ -6,7 +6,7 @@ import { approvalSettingsKey, type ApprovalConfiguration } from '../api/projectA
 const empty: ApprovalConfiguration = { version: 1, routes: [], defaultRouteId: null, assignments: [] }
 const steps = [{ label: '初审', userId: 'a' }, { label: '复核', userId: 'b' }]
 const standard = { id: 'standard', name: '标准审批', steps }
-const special = { id: 'special', name: '专项审批', steps: [steps[1], steps[0]] }
+const special = { id: 'special', name: '专项审批', allowSelfApproval: true, steps: [steps[1], steps[0]] }
 const configured: ApprovalConfiguration = {
   version: 2, routes: [standard, special], defaultRouteId: standard.id,
   assignments: [{ userId: 'sales', routeId: special.id }],
@@ -25,10 +25,27 @@ describe('报价提交前的审批配置', () => {
   it('复核期间保留预览；只用当前提交人的指定路线，未指定则用全局默认', () => {
     expect(approvalChainState(configured, undefined, true, 'sales')).toMatchObject({ status: 'refreshing', route: special })
     expect(approvalChainState(configured, undefined, false, 'sales')).toEqual({ status: 'ready', route: special, assigned: true, version: 2 })
-    expect(approvalChainState(configured, undefined, false, 'other')).toEqual({ status: 'ready', route: standard, assigned: false, version: 2 })
+    expect(approvalChainState(configured, undefined, false, 'other')).toEqual({
+      status: 'ready', route: { ...standard, allowSelfApproval: false }, assigned: false, version: 2,
+    })
     const key = approvalSettingsKey({ userId: 'sales', isAdmin: true })
     expect(key).not.toEqual(approvalSettingsKey({ userId: 'other', isAdmin: true }))
     expect(key).not.toEqual(approvalSettingsKey({ userId: 'sales', isAdmin: false }))
+  })
+
+  it('允许一至十名不同的审批人；开启自审也不能出现空级、重复或越界', () => {
+    const levels = Array.from({ length: 11 }, (_, i) => ({ label: `审批 ${i + 1}`, userId: `user-${i}` }))
+    const preview = (steps: typeof levels, allowSelfApproval: boolean) => approvalChainState({
+      ...configured, routes: [standard, { ...special, steps, allowSelfApproval }],
+    }, null, false, 'sales')
+    for (const steps of [[levels[0]], levels.slice(0, 10)]) {
+      expect(preview(steps, false)).toMatchObject({ status: 'ready', route: { steps, allowSelfApproval: false } })
+    }
+    const own = [{ label: '核价', userId: 'sales' }]
+    expect(preview(own, true)).toMatchObject({ status: 'ready', route: { steps: own, allowSelfApproval: true } })
+    for (const steps of [[], [{ label: '初审', userId: '' }], [levels[0], levels[0]], levels]) {
+      expect(preview(steps, true)).toEqual({ status: 'failed' })
+    }
   })
 
   it('无效引用、缺省默认、重复指派或重复路线不能回退为可提交', () => {
@@ -46,8 +63,19 @@ describe('审批路线与指派草稿', () => {
     const second = addRoute(first, 'b')
     expect(first.defaultRouteId).toBe('a')
     expect(second.defaultRouteId).toBe('a')
-    expect(second.routes[1].steps).toHaveLength(2)
-    expect(routePayload(editRoutes(configured))).toEqual(configured)
+    expect(second.routes[1].steps).toHaveLength(1)
+    expect(second.routes[1].allowSelfApproval).toBe(false)
+    expect(routePayload(editRoutes(configured))).toEqual({ ...configured, routes: [{ ...standard, allowSelfApproval: false }, special] })
+  })
+
+  it('只切换一条路线的自审开关也算修改，改回原值后恢复干净状态', () => {
+    const base = editRoutes(configured)
+    const draft = editRoutes(configured)
+    draft.routes[1].allowSelfApproval = false
+    expect(sameSettings(base, draft)).toBe(false)
+    expect(routePayload(draft).routes.map((route) => route.allowSelfApproval)).toEqual([false, false])
+    draft.routes[1].allowSelfApproval = true
+    expect(sameSettings(base, draft)).toBe(true)
   })
 
   it('改派覆盖旧绑定；显式指定默认与跟随默认的行为不同，取消后恢复跟随', () => {
