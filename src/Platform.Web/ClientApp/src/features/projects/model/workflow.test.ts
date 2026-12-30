@@ -191,15 +191,16 @@ describe('项目建档与阶段边界', () => {
   })
   it('需求识别同时统计原有两项和问因方值碍，保留部分填写并按阶段字段提交', () => {
     const empty = stageDraft(project, first)
-    expect(stageGaps(first, empty)).toEqual({ fields: 7, tasks: 1 })
+    expect(stageGaps(first, empty)).toEqual({ fields: 7, tasks: 1,
+      missingFields: ['客户需求', '预算或资金情况', ...first.fields], missingTasks: first.tasks })
     const saved = { fields: { 问题: '机房空间不足', 动因: '  ' }, completedTasks: first.tasks }
     const current = { ...standard, content: { ...standard.content, requirement: '新建机房', budget: '待评估', stages: { 1: saved } } }
     const draft = stageDraft(current, first)
     expect(draft.fields).toEqual({ 问题: '机房空间不足', 动因: '  ', 方法: '', 价值: '', 阻碍: '' })
-    expect(stageGaps(first, draft)).toEqual({ fields: 4, tasks: 0 })
+    expect(stageGaps(first, draft)).toEqual({ fields: 4, tasks: 0, missingFields: ['动因', '方法', '价值', '阻碍'], missingTasks: [] })
     const fields = { ...draft.fields, 动因: '新设备即将到货', 方法: '扩建', 价值: '满足扩容', 阻碍: '选址' }
     const ready = { ...draft, fields }
-    expect(stageGaps(first, ready)).toEqual({ fields: 0, tasks: 0 })
+    expect(stageGaps(first, ready)).toEqual({ fields: 0, tasks: 0, missingFields: [], missingTasks: [] })
     expect(stageCommand(current, ready)).toEqual({
       version: 3, stage: 1, fields, completedTasks: first.tasks, requirement: '新建机房', budget: '待评估',
     })
@@ -239,12 +240,12 @@ describe('项目建档与阶段边界', () => {
     const draft = stageDraft(current, closing)
     const won = changeOutcome(draft, 'won', '2026-12-10', 120.5)
     expect(won.fields.实际签约金额).toBe('120.5')
-    expect(stageGaps(closing, won)).toEqual({ fields: 1, tasks: 3 })
+    expect(stageGaps(closing, won)).toEqual({ fields: 1, tasks: 3, missingFields: ['项目总结'], missingTasks: closing.tasks })
     const ready = { ...won, completedTasks: closing.tasks, fields: { ...won.fields, 项目总结: '达成预期，分批供货' } }
-    expect(stageGaps(closing, ready)).toEqual({ fields: 0, tasks: 0 })
+    expect(stageGaps(closing, ready)).toEqual({ fields: 0, tasks: 0, missingFields: [], missingTasks: [] })
     for (const result of ['lost', 'invalid']) {
       const changed = changeOutcome(ready, result, '2026-12-11')
-      expect(stageGaps(closing, changed)).toEqual({ fields: 0, tasks: 0 })
+      expect(stageGaps(closing, changed)).toEqual({ fields: 0, tasks: 0, missingFields: [], missingTasks: [] })
       expect(stageCommand(current, changed)).toEqual({ version: current.version, stage: 6, completedTasks: [],
         fields: { 项目结果: result, 实际签约金额: '', 完结日期: '2026-12-10', 项目总结: '达成预期，分批供货' } })
     }

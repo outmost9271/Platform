@@ -206,7 +206,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
       !canManage && text('仅项目负责人或管理员可推进或完结项目。', 'Only the owner or an administrator can advance or close this project.'),
       conflict && text('请先刷新最新数据', 'Load the latest version first'),
       invalidAmount && text('实际签约金额须为不超过一万亿元的正数，最多两位小数。', 'Enter a positive signed amount up to CNY 1 trillion with at most two decimals.'),
-      !latestSaved && t('projects.quote.saveItems'),
+      !latestSaved && !project.progressBlockReason && t('projects.quote.saveItems'),
       approvalHint(),
       dirty && !conflict && (gaps.fields || gaps.tasks || invalidAmount
         ? text('当前阶段的修改尚未保存。', 'Current stage changes are unsaved.') : text('请先保存阶段信息', 'Save progress first')),
