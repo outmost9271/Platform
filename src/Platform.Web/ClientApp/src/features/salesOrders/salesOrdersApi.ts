@@ -20,9 +20,12 @@ export interface OrderRow {
   syncedAt: string
 }
 
+export type ContractFile = { id: string; name: string; size: number }
+
 export interface OrderDetail extends OrderRow {
   remark: string | null
   webFields?: Record<string, string | null> | null
+  contractFiles?: ContractFile[] | null
 }
 
 export type OrderOwner = { id: string; name: string }
@@ -57,11 +60,36 @@ export async function loadOrders(url: string) {
   return { ...result, url, lastPage }
 }
 
+function decodeContractFiles(value: unknown) {
+  if (!Array.isArray(value)) return []
+  const files = new Map<string, ContractFile>()
+  for (const file of value) {
+    if (typeof file?.id !== 'string' || !/^[0-9a-f]{64}$/.test(file.id) || files.has(file.id)) continue
+    if (typeof file.name !== 'string' || !file.name.trim() || /^[. ]+$|[/\\\p{Cc}\p{Bidi_Control}]/u.test(file.name)) continue
+    if (!Number.isSafeInteger(file.size) || file.size <= 0) continue
+    files.set(file.id, { id: file.id, name: file.name, size: file.size })
+  }
+  return [...files.values()]
+}
+
+export async function loadContract(orderId: string, file: ContractFile, signal: AbortSignal) {
+  const { data, headers, status } = await axios.get<Blob>(`${orderUrl(orderId)}/contracts/${encodeURIComponent(file.id)}`, {
+    signal, responseType: 'blob', adapter: 'fetch',
+    fetchOptions: { mode: 'same-origin', redirect: 'error', cache: 'no-store' },
+  })
+  // A login page or a truncated response must never be saved as the contract.
+  const disposition = headers['content-disposition']
+  if (status !== 200 || typeof disposition !== 'string' || !/^attachment\s*(?:;|$)/i.test(disposition) || data.size !== file.size) {
+    throw new Error('Invalid sales order attachment')
+  }
+  return data
+}
+
 export async function loadOrder(url: string) {
   try {
     const order = await readOrders<OrderDetail>(url)
     if (orderUrl(order.id) !== url) throw new Error('Unexpected sales order ID')
-    return order
+    return { ...order, contractFiles: decodeContractFiles(order.contractFiles) }
   } catch (error) {
     // A missing order supersedes any previously cached detail, even on a later failed refresh.
     if (isNotFoundError(error)) return null
