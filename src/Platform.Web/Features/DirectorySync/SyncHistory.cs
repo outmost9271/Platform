@@ -20,8 +20,6 @@ internal sealed class SyncRun
     public string Counts { get; set; } = "[]";
     internal const string Directory = "directory-v1";
     internal const string Organization = "organization-v1";
-    // Archive-only previews do not authorize writes into native project management.
-    internal const string Projects = "projects-v2";
     internal const string SalesOrders = "sales-orders-v1";
     public string? OwnerSet { get; set; }
     // Requested while queued, actual scan mode once the sales-order batch completes.
@@ -70,7 +68,6 @@ internal sealed class SyncHistory(IDataProtectionProvider provider)
 
     internal static void Configure(ModelBuilder model)
     {
-        ImportedProject.Configure(model);
         var runs = model.Entity<SyncRun>().ToTable("DirectorySyncRuns");
         runs.Property(x => x.Status).IsConcurrencyToken();
         runs.HasIndex(x => x.Status).IsUnique().HasFilter("\"Status\" = 'running'");

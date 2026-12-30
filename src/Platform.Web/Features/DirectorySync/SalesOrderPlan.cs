@@ -23,8 +23,6 @@ internal sealed class SalesOrderPlan(AppDbContext db, SyncHistory history, Sales
             join c in db.Customers on l.TargetId equals c.Id
             where l.Tenant == source.Tenant && l.Kind == "customer"
             select new { l.SourceId, c.FullName }).ToDictionaryAsync(x => x.SourceId, x => x.FullName, ct);
-        var projects = source.WebDetails != null ? [] : await db.Set<ImportedProject>()
-            .Where(p => p.Tenant == source.Tenant && p.Active).ToDictionaryAsync(p => p.SourceId, p => p.Name, ct);
         var entries = new List<SyncEntry>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var now = DateTimeOffset.UtcNow;
@@ -52,7 +50,7 @@ internal sealed class SalesOrderPlan(AppDbContext db, SyncHistory history, Sales
             if (!seen.Add(id)) throw new SyncGuardException("重复的销售订单标识。");
             existing.Remove(id, out var prior);
             var issues = new List<string>();
-            var order = Project(source, row, id, customers, projects, issues, run.Id, now);
+            var order = MapOrder(source, row, id, customers, issues, run.Id, now);
             if (prior != null) order.Id = prior.Id;
             var before = prior == null ? [] : Fields(prior);
             var changes = Fields(order).Where(p => p.Value != before.GetValueOrDefault(p.Key))
@@ -127,8 +125,8 @@ internal sealed class SalesOrderPlan(AppDbContext db, SyncHistory history, Sales
         return changed;
     }
 
-    internal static SalesOrder Project(SalesOrderSnapshot data, JsonElement row, string id,
-        Dictionary<string, string> customers, Dictionary<string, string> projects, List<string> issues, Guid runId, DateTimeOffset now)
+    internal static SalesOrder MapOrder(SalesOrderSnapshot data, JsonElement row, string id,
+        Dictionary<string, string> customers, List<string> issues, Guid runId, DateTimeOffset now)
     {
         var web = data.WebDetails == null ? null : data.WebDetails.GetValueOrDefault(id)
             ?? throw new SyncGuardException("缺少销售订单对应的网页详情。");
@@ -138,11 +136,11 @@ internal sealed class SalesOrderPlan(AppDbContext db, SyncHistory history, Sales
         if (!data.Owners.TryGetValue(owner, out var ownerName)) throw new SyncGuardException("订单负责人不属于销售部。");
         string? Get(string field) => data.Columns.TryGetValue(field, out var key) ? Value(row, key) : null;
         string? Label(string field) => Get(field) is { } code ? data.Options.GetValueOrDefault(data.Columns[field])?.GetValueOrDefault(code) ?? code : null;
-        string? Resolve(string field, Dictionary<string, string> names, string kind)
+        string? ResolveCustomer()
         {
-            if (Get(field) is not { } reference) return null;
-            if (names.TryGetValue(reference, out var name)) return name;
-            issues.Add($"{kind}来源编号未匹配");
+            if (Get("customer") is not { } customerId) return null;
+            if (customers.TryGetValue(customerId, out var customerName)) return customerName;
+            issues.Add("客户来源编号未匹配");
             return null;
         }
         decimal? amount = null;
@@ -155,7 +153,8 @@ internal sealed class SalesOrderPlan(AppDbContext db, SyncHistory history, Sales
         DateOnly? date = null;
         if (Get("date") is { } raw)
         {
-            if (ProjectValues.SigningDate(raw) is { } day) date = DateOnly.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+            if (DateOnly.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)) date = day;
+            else if (FxReader.Timestamp(raw) is { } stamp) date = BusinessDate.FromInstant(stamp);
             else issues.Add("订单日期格式异常");
         }
         var life = Value(row, "life_status");
@@ -169,11 +168,11 @@ internal sealed class SalesOrderPlan(AppDbContext db, SyncHistory history, Sales
         return new SalesOrder
         {
             Id = Guid.NewGuid(), Tenant = data.Tenant, SourceId = id, OwnerId = owner, OwnerName = ownerName,
-            Name = name, Number = code, CustomerName = web != null ? web.CustomerName : Resolve("customer", customers, "客户"),
-            ProjectName = web != null ? web.ProjectName : Get("projectName") ?? Resolve("project", projects, "项目"),
+            Name = name, Number = code, CustomerName = web != null ? web.CustomerName : ResolveCustomer(),
+            ProjectName = web != null ? web.ProjectName : Get("projectName"),
             Amount = amount, Currency = Label("currency"),
             Status = status, OrderDate = date, Remark = Get("remark"), Active = true, RunId = runId,
-            SyncedAt = now, SourceModifiedAt = ProjectValues.Timestamp(Value(row, "last_modified_time"))
+            SyncedAt = now, SourceModifiedAt = FxReader.Timestamp(Value(row, "last_modified_time"))
         };
     }
 

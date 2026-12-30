@@ -15,23 +15,22 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
 {
     private const int PageSize = 30;
     private SyncWorker Worker => HttpContext.RequestServices.GetRequiredService<SyncWorker>();
+    private IQueryable<SyncRun> AuditRuns => db.Set<SyncRun>().AsNoTracking().Where(r =>
+        r.Rules == SyncRun.Directory || r.Rules == SyncRun.Organization || r.Rules == SyncRun.SalesOrders);
     public sealed record StartRequest([Required] string Mode, string Scope = "directory", bool FullScan = false);
 
     [HttpGet]
     public async Task<IActionResult> Runs(CancellationToken token, [Range(1, 1000000)] int page = 1)
     {
-        var owners = await ProjectOwners(token);
-        var query = db.Set<SyncRun>().AsNoTracking();
+        var query = AuditRuns;
         var total = await query.CountAsync(token);
         var runs = await query.OrderByDescending(x => x.StartedAt).ThenByDescending(x => x.Id)
             .Skip((page - 1) * PageSize).Take(PageSize).ToListAsync(token);
         return Ok(new
         {
             configured = Worker.Configured, intervalHours = Worker.IntervalHours, organizationEnabled = Worker.OrganizationEnabled,
-            projectsEnabled = owners.Count == Worker.Projects?.Count, projectOwnerCount = Worker.Projects?.Count ?? 0,
             salesOrdersEnabled = Worker.SalesOrders != null, salesOrderDepartment = FxReader.SalesDepartment,
             salesOrderConnected = Worker.SalesOrders != null && SalesOrderWebSource.Connected,
-            projectOwners = owners.Values.OrderBy(x => x.Name),
             requestToken = antiforgery.GetAndStoreTokens(HttpContext).RequestToken,
             total, pageSize = PageSize,
             items = runs.Select(r => new
@@ -46,19 +45,22 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
     [HttpPost]
     public async Task<IActionResult> Start(StartRequest request, CancellationToken token)
     {
-        if (request.Mode is not ("preview" or "apply") || request.Scope is not ("directory" or "organization" or "projects" or "sales-orders")) return BadRequest();
-        if (request.FullScan && request.Scope != "sales-orders") return BadRequest();
-        if (request.Scope != "sales-orders" && !Worker.Configured) return RequestResponse.Result("当前实例未配置纷享只读凭据。", 409);
-        if (request.Scope == "organization" && !Worker.OrganizationEnabled)
+        var rules = request.Scope switch
+        {
+            "directory" => SyncRun.Directory,
+            "organization" => SyncRun.Organization,
+            "sales-orders" => SyncRun.SalesOrders,
+            _ => null
+        };
+        if (request.Mode is not ("preview" or "apply") || rules == null) return BadRequest();
+        if (request.FullScan && rules != SyncRun.SalesOrders) return BadRequest();
+        if (rules != SyncRun.SalesOrders && !Worker.Configured) return RequestResponse.Result("当前实例未配置纷享只读凭据。", 409);
+        if (rules == SyncRun.Organization && !Worker.OrganizationEnabled)
             return RequestResponse.Result("未配置允许同步的组织范围。", 409);
         var run = new SyncRun
         {
             Mode = request.Mode, Trigger = $"{User.Identity?.Name} · {User.FindFirstValue(ClaimTypes.NameIdentifier)}",
-            Rules = request.Scope switch
-            {
-                "organization" => SyncRun.Organization, "projects" => SyncRun.Projects,
-                "sales-orders" => SyncRun.SalesOrders, _ => SyncRun.Directory
-            }
+            Rules = rules
         };
         if (run.Rules == SyncRun.SalesOrders)
         {
@@ -71,21 +73,9 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
                     (r.Status == "succeeded" || r.Status == "warning"), token))
                 return RequestResponse.Result("请先试算云信安销售部的订单，再确认执行。", 409);
         }
-        if (run.Rules == SyncRun.Projects)
-        {
-            if (Worker.Projects is not { } roster || (await ProjectOwners(token)).Count != roster.Count)
-                return RequestResponse.Result("需核实项目负责人名单、人数和本地账号。", 409);
-            run.OwnerSet = roster.Fingerprint;
-            if (run.Mode == "apply" && !await db.Set<SyncRun>().AnyAsync(r => r.Rules == SyncRun.Projects &&
-                    r.OwnerSet == run.OwnerSet && r.Mode == "preview" && (r.Status == "succeeded" || r.Status == "warning"), token))
-                return RequestResponse.Result("请先对当前负责人名单试算，再确认执行。", 409);
-        }
         if (!await Worker.EnqueueAsync(db, run, token)) return RequestResponse.Result("已有同步批次正在运行。", 409);
         return Accepted(new { run.Id });
     }
-
-    private async Task<Dictionary<string, ProjectOwner>> ProjectOwners(CancellationToken ct) =>
-        Worker.Projects is { } scope ? await scope.ResolveAsync(db, ct) : [];
 
     [HttpGet("entries")]
     public async Task<IActionResult> Entries(CancellationToken token, Guid? runId = null,
@@ -105,10 +95,11 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
                 EF.Functions.ILike(x.SourceId, like, "\\") || EF.Functions.ILike(x.Reason, like, "\\") ||
                 x.SourceCode != null && EF.Functions.ILike(x.SourceCode, like, "\\"));
         }
-        var total = await q.CountAsync(token);
-        var data = await (from e in q join r in db.Set<SyncRun>() on e.RunId equals r.Id
+        var entries = from e in q join r in AuditRuns on e.RunId equals r.Id
             orderby r.StartedAt descending, e.Issue descending, e.RunId, e.Kind, e.SourceId
-            select new { Entry = e, r.StartedAt, r.Mode, r.Rules }).Skip((page - 1) * PageSize).Take(PageSize).ToListAsync(token);
+            select new { Entry = e, r.StartedAt, r.Mode, r.Rules };
+        var total = await entries.CountAsync(token);
+        var data = await entries.Skip((page - 1) * PageSize).Take(PageSize).ToListAsync(token);
         var history = HttpContext.RequestServices.GetRequiredService<SyncHistory>();
         return Ok(new
         {

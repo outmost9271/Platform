@@ -19,11 +19,12 @@ public class FxSalesOrderReaderTests
         k => k switch { "purchaseCost" => "0.00", "grossMargin" => "18.230%", "contracts" => "example.pdf（32 B）", _ => null });
 
     private static object Sample(string department = "云信安-销售部", string owner = "45", string tenant = "25",
-        Dictionary<string, string?>? fields = null, string? unresolvedProjectId = null) => new
+        Dictionary<string, string?>? fields = null, string? unresolvedProjectId = null, string date = "2026-06-02",
+        long modified = 1760000000000L) => new
     {
         id = "abcd01234567890123456789", tenantId = tenant, departmentId = "31", department, ownerId = owner,
-        ownerName = "销售", modified = 1760000000000L, number = "SO-01", customer = "示例客户", project = unresolvedProjectId == null ? "示例项目" : null, unresolvedProjectId,
-        amount = "12345678901234567.123456", remark = (string?)null, date = "2026-06-02", status = "正常",
+        ownerName = "销售", modified, number = "SO-01", customer = "示例客户", project = unresolvedProjectId == null ? "示例项目" : null, unresolvedProjectId,
+        amount = "12345678901234567.123456", remark = (string?)null, date, status = "正常",
         currency = (string?)null, fields = fields ?? Fields,
         contractFiles = new[] { new { id = new string('a', 64), name = "example.pdf", size = 32 } }
     };
@@ -44,12 +45,12 @@ public class FxSalesOrderReaderTests
     }
 
     [Fact]
-    public void ProjectWebSnapshotWithoutRoundingOrRequiringLocalReferences()
+    public void MapWebSnapshotWithoutRoundingOrRequiringLocalReferences()
     {
         var source = Parse([Sample()]);
         var row = Assert.Single(source.Rows);
         var id = row.GetProperty("_id").GetString()!;
-        var order = SalesOrderPlan.Project(source, row, id, [], [], [], Guid.NewGuid(), DateTimeOffset.UtcNow);
+        var order = SalesOrderPlan.MapOrder(source, row, id, [], [], Guid.NewGuid(), DateTimeOffset.UtcNow);
         Assert.Equal("SO-01", order.Number);
         Assert.Null(order.Name);
         Assert.Equal("示例客户", order.CustomerName);
@@ -57,11 +58,33 @@ public class FxSalesOrderReaderTests
         Assert.Equal("销售", order.OwnerName);
         Assert.Equal(12345678901234567.123456m, order.Amount);
         Assert.Equal(new DateOnly(2026, 6, 2), order.OrderDate);
+        Assert.Equal(DateTimeOffset.FromUnixTimeMilliseconds(1760000000000L), order.SourceModifiedAt);
         Assert.Equal(29, source.WebDetails![id].Fields.Count);
         Assert.Equal(Fields, source.WebDetails[id].Fields);
         var contract = Assert.Single(source.WebDetails[id].ContractFiles!);
         Assert.Equal("example.pdf", contract.Name);
         Assert.Empty(contract.Sha256);
+    }
+
+    [Theory]
+    [InlineData("1767196800000", true)] // Midnight on January 1 in the business time zone.
+    [InlineData("2026-02-29", false)]
+    public void OrderDateUsesBusinessTimeAndFlagsInvalidDates(string date, bool valid)
+    {
+        var source = Parse([Sample(date: date)]);
+        var row = Assert.Single(source.Rows);
+        var issues = new List<string>();
+        var order = SalesOrderPlan.MapOrder(source, row, row.GetProperty("_id").GetString()!, [], issues, Guid.NewGuid(), DateTimeOffset.UtcNow);
+        if (valid)
+        {
+            Assert.Equal(new DateOnly(2026, 1, 1), order.OrderDate);
+            Assert.Empty(issues);
+        }
+        else
+        {
+            Assert.Null(order.OrderDate);
+            Assert.Contains("订单日期", Assert.Single(issues));
+        }
     }
 
     [Fact]
@@ -71,7 +94,7 @@ public class FxSalesOrderReaderTests
         var source = Parse([Sample(unresolvedProjectId: reference)]);
         var row = Assert.Single(source.Rows);
         var issues = new List<string>();
-        var order = SalesOrderPlan.Project(source, row, row.GetProperty("_id").GetString()!, [], [], issues, Guid.NewGuid(), DateTimeOffset.UtcNow);
+        var order = SalesOrderPlan.MapOrder(source, row, row.GetProperty("_id").GetString()!, [], issues, Guid.NewGuid(), DateTimeOffset.UtcNow);
         Assert.Null(order.ProjectName);
         Assert.Contains(reference, Assert.Single(issues));
         Assert.Throws<SyncGuardException>(() => Parse([Sample(unresolvedProjectId: "invalid")]));
@@ -136,6 +159,11 @@ public class FxSalesOrderReaderTests
         Assert.Throws<SyncGuardException>(() => SalesOrderIndex.Validate([key, key], 2));
         Assert.Throws<SyncGuardException>(() => SalesOrderIndex.Validate([other, key], 2));
         Assert.Throws<SyncGuardException>(() => SalesOrderIndex.Validate([key with { Digest = "" }], 1));
+        foreach (var invalid in new[] { 0L, 253402300800000L })
+        {
+            Assert.Throws<SyncGuardException>(() => SalesOrderIndex.Validate([key with { Modified = invalid }], 1));
+            Assert.Throws<SyncGuardException>(() => Parse([Sample(modified: invalid)]));
+        }
         var keys = SalesOrderIndex.Validate([key, other], 2);
         var index = new SalesOrderSelection(false, keys.ToDictionary(x => x.Id), [], [key.Id]);
         byte[] Reply(object[] orders) => JsonSerializer.SerializeToUtf8Bytes(new { scope = Scope, total = orders.Length, orders }, JsonSerializerOptions.Web);

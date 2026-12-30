@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
@@ -50,6 +51,20 @@ public class DirectorySyncTests
         Assert.Equal(new[] { "13800000000" }, Assert.IsType<string[]>(item.Values["Phones"]));
         Assert.Single(item.Exceptions);
         Assert.Null(item.Values["IsEmployed"]);
+    }
+
+    [Fact]
+    public void DirectoryTimestampsAcceptMillisecondsAndIgnoreInvalidValues()
+    {
+        var row = JsonSerializer.SerializeToElement(new { create_time = 1760000000000L, last_modified_time = "1760000000001" });
+        var item = new SourceRecord(new FxSnapshot("test", [], []), "AccountObj", "customer", row);
+        Assert.Equal(DateTimeOffset.FromUnixTimeMilliseconds(1760000000000L), item.Created);
+        Assert.Equal(DateTimeOffset.FromUnixTimeMilliseconds(1760000000001L), item.Modified);
+        foreach (var invalid in new[] { "0", "-1", "253402300800000", "invalid" })
+        {
+            var bad = JsonSerializer.SerializeToElement(new { last_modified_time = invalid });
+            Assert.Null(new SourceRecord(new FxSnapshot("test", [], []), "AccountObj", "customer", bad).Modified);
+        }
     }
 
     [Fact]
