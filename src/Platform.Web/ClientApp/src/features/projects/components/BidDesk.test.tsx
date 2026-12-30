@@ -15,7 +15,15 @@ const i18n = createInstance()
 await i18n.init({ lng: 'zh-CN', resources: { 'zh-CN': { translation: {} } } })
 const meta: ProjectMetadata = {
   stageLayout: 'horizontal', requestToken: 'token', userId: 'sales', isAdmin: false,
-  canApprove: false, canReadChannels: false, stages: [], users: [{ id: 'sales', name: '销售甲' }, { id: 'reviewer', name: '审批乙' }],
+  canApprove: false, canReadChannels: false, users: [{ id: 'sales', name: '销售甲' }, { id: 'reviewer', name: '审批乙' }],
+  stages: [
+    { number: 1, name: '需求识别', fields: [], tasks: ['客户需求明确'] },
+    { number: 2, name: '价值认可', fields: ['客户反馈'], tasks: ['获得关键人支持'] },
+    { number: 3, name: '推动立项', fields: ['立项安排'], tasks: ['协助客户立项'] },
+    { number: 4, name: '引导采购', fields: ['采购方式', '采购要求'], tasks: ['厂商/渠道竞合分析'] },
+    { number: 5, name: '制定投标策略', fields: ['投标策略'], tasks: ['标书检查及投标预演'] },
+    { number: 6, name: '项目完结', fields: ['项目结果', '完结日期', '实际签约金额', '项目总结'], tasks: ['完成合同链签约'] },
+  ],
 }
 const draft: ProjectQuote = {
   id: 'q1', code: 'BJ0001', projectName: '', customerName: '', status: 'draft', note: '含首年维保', partners: [], companyRoles: [], winningTier: 0, steps: [],
@@ -30,7 +38,7 @@ const project: ProjectDetail = {
   contacts: [{ id: 'ct1', name: '张经理' }], channels: null, ownerId: 'sales', ownerName: '销售甲', projectStatus: 'committed', isImportant: false, isLowRisk: false,
   projectType: 'initialContact', opportunityAmount: 50000, estimatedGrossProfit: 10, expectedSigningDate: '2026-12-31', stage: 4, stagePath: [1, 2, 3, 4, 5, 6],
   result: 'open', completedDate: null, createdAt: 1700000000000, updatedAt: 1700000000000, version: 1,
-  allowedProjectTypes: ['initialContact', 'other'], stageReady: false, canComplete: false, progressBlockReason: null,
+  allowedProjectTypes: ['initialContact', 'other'], stageReady: false, canComplete: false,
   content: { requirement: '', budget: '', stages: {}, quotes: [draft], followUps: [], events: [], completedBy: null },
 }
 function renderView(view: ReactNode) {
@@ -44,12 +52,7 @@ function render(quote = draft, actor = meta, detail = project) {
     onSelect={() => {}} onChange={() => {}} onHandled={() => {}} onLock={() => {}} />)
 }
 function journey(detail: ProjectDetail) {
-  const stages = [
-    { number: 1, name: '需求识别', fields: [], tasks: [] },
-    { number: 4, name: '引导采购', fields: ['采购方式', '采购要求'], tasks: ['厂商/渠道竞合分析'] },
-    { number: 6, name: '项目完结', fields: ['项目结果', '完结日期', '实际签约金额', '项目总结'], tasks: ['完成合同链签约'] },
-  ]
-  return renderView(<ProjectJourney meta={{ ...meta, stages }} project={{ ...detail, projectType: 'renewal', stagePath: [1, 4, 6] }}
+  return renderView(<ProjectJourney meta={meta} project={detail}
     onChange={() => {}} onLock={() => {}} onQuote={() => {}} onCloseProject={() => {}} />)
 }
 function button(html: string, label: string) {
@@ -59,34 +62,64 @@ function button(html: string, label: string) {
 }
 
 describe('项目推进与报价提交', () => {
-  it('项目资料缺项与报价、阶段缺项同时可见，不影响保存报价或回退', () => {
-    const progressBlockReason = '请到「项目资料」补充联系人、预估毛利。'
-    const detail = { ...project, progressBlockReason }
-    const bid = render({ ...draft, lines: [] }, meta, detail)
-    expect(bid).toContain('暂不能提交报价')
-    expect(bid).toContain(progressBlockReason)
+  const source: ProjectDetail = {
+    ...project, sourceId: 'source', contacts: [], opportunityAmount: null, estimatedGrossProfit: null, projectStatus: 'unknown',
+    content: { ...project.content, quotes: [] },
+  }
+
+  it('简化流程无报价也可编辑并保存需求识别', () => {
+    const stage = journey({ ...source, stage: 1, projectType: 'renewal', stagePath: [1, 4, 6] })
+    expect(stage).toContain('可编辑')
+    expect(stage).toContain('保存阶段')
+    expect(stage).toContain('编制报价')
+    expect(button(stage, '进入下一阶段')).toContain(' disabled=')
+  })
+
+  it.each([2, 3, 5])('阶段 %i 保存齐全后，无基础资料、前序记录或报价也可推进', stage => {
+    const { fields, tasks } = meta.stages[stage - 1]
+    const saved = { fields: Object.fromEntries(fields.map(field => [field, '已确认'])), completedTasks: tasks }
+    const html = journey({ ...source, stage, stageReady: true, content: { ...source.content, stages: { [stage]: saved } } })
+    expect(html).toContain('已满足推进条件')
+    expect(button(html, stage === 5 ? '进入项目完结' : '进入下一阶段')).not.toContain(' disabled=')
+  })
+
+  it('简化流程的第二步仍是引导采购，已保存采购信息和报价明细但未审批时不可推进', () => {
+    const saved = { fields: { 采购方式: '招标', 采购要求: '按期交付' }, completedTasks: meta.stages[3].tasks }
+    const stage = journey({ ...source, projectType: 'renewal', stagePath: [1, 4, 6],
+      content: { ...source.content, quotes: [draft], stages: { 4: saved } } })
+    expect(stage).toContain('尚无生效报价')
+    expect(stage).not.toMatch(/还需填写|还需确认/)
+    expect(button(stage, '进入项目完结')).toContain(' disabled=')
+  })
+
+  it('报价提示自身缺项，引导采购提示本阶段缺项和审批条件，不影响保存报价或回退', () => {
+    const bid = render({ ...draft, lines: [] }, meta, source)
+    expect(bid).toContain('暂不能保存或提交')
     expect(bid).toContain('请配置 1 至 100 条物料')
     expect(button(bid, '提交审批')).toContain(' disabled=')
     expect(button(bid, '保存报价')).not.toContain(' disabled=')
-    const stage = journey({ ...detail, content: { ...detail.content, stages: { 4: { fields: { 采购方式: '招标' }, completedTasks: [] } } } })
+    const stage = journey({ ...source, content: { ...source.content, stages: { 4: { fields: { 采购方式: '招标' }, completedTasks: [] } } } })
     const visible = stage.replace(/<[^>]+>/g, '')
-    expect(visible).toContain(`暂不能推进：${progressBlockReason}`)
+    expect(visible).toContain('暂不能推进：尚无生效报价')
     expect(visible).toContain('还需填写 1 项信息：采购要求')
     expect(visible).toContain('还需确认 1 个事项：厂商/渠道竞合分析')
-    expect(visible).toContain('尚无生效报价')
+    expect(button(stage, '进入下一阶段')).toContain(' disabled=')
     expect(button(stage, '回退项目阶段')).toContain('aria-disabled="false"')
   })
 
-  it('完结处显示回退指引和赢单实际字段，不把前置阻断误报为已就绪', () => {
-    const progressBlockReason = '请先回退到「引导采购」，完成报价审批。'
+  it('完结只提示赢单本身的缺项，保存齐全后无报价也可确认完结', () => {
     const fields = { 项目结果: 'won', 项目总结: '如期签约' }
-    const stage = journey({ ...project, stage: 6, canComplete: true, progressBlockReason,
-      content: { ...project.content, stages: { 6: { fields, completedTasks: [] } } } })
+    const stage = journey({ ...source, stage: 6, content: { ...source.content, stages: { 6: { fields, completedTasks: [] } } } })
     const visible = stage.replace(/<[^>]+>/g, '')
-    expect(visible).toContain(`暂不能完结：${progressBlockReason}`)
+    expect(visible).toContain('暂不能完结')
+    expect(visible).not.toMatch(/回退到|报价审批|生效报价/)
     expect(visible).toContain('还需填写 2 项信息：实际签约日期、实际签约金额（元）')
     expect(visible).toContain('还需确认 1 个事项：完成合同链签约')
     expect(button(stage, '确认完结')).toContain(' disabled=')
+    const saved = { fields: { ...fields, 完结日期: '2026-12-10', 实际签约金额: '200' }, completedTasks: ['完成合同链签约'] }
+    const ready = journey({ ...source, stage: 6, stageReady: true, canComplete: true,
+      content: { ...source.content, stages: { 6: saved } } })
+    expect(button(ready, '确认完结')).not.toContain(' disabled=')
   })
 })
 

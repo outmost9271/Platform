@@ -20,7 +20,7 @@ const project: ProjectDetail = {
   ownerId: 'me', ownerName: '我', opportunityAmount: 123, estimatedGrossProfit: 24.6, isImportant: false, isLowRisk: false,
   projectStatus: 'sprint', projectType: 'renewal', expectedSigningDate: '2027-04-01',
   stagePath: [1, 4, 6], allowedProjectTypes: ['initialContact', 'other', 'under100k', 'renewal'],
-  createdAt: 0, updatedAt: 0, completedDate: null, progressBlockReason: null, stageReady: false, canComplete: false,
+  createdAt: 0, updatedAt: 0, completedDate: null, stageReady: false, canComplete: false,
   content: { requirement: '', budget: '', stages: {}, quotes: [], followUps: [], events: [], completedBy: null },
 }
 
@@ -286,7 +286,7 @@ describe('项目建档与阶段边界', () => {
     expect(stageRollback(third, actor)?.targets).toEqual([first, second])
     expect(stageRollback({ ...third, ownerId: 'other' }, { ...actor, isAdmin: true })?.targets).toEqual([first, second])
   })
-  it('报价门槛只看已保存明细，不限状态；取最近一张非空报价，忽略空单和说明', () => {
+  it('报价展示取最近一张有明细的单据，不限状态，忽略空单和说明', () => {
     const empty = { ...draftQuote, id: 'empty', code: 'BJ0003', note: '待填写', lines: [], total: 0, costTotal: 0 }
     expect(projectQuotes([]).latestSaved).toBeUndefined()
     expect(projectQuotes([empty]).latestSaved).toBeUndefined()

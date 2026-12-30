@@ -300,7 +300,7 @@ describe('报价编制', () => {
 
 const owner = { isAdmin: false, canApprove: false, userId: 'sales' }
 const admin = { isAdmin: true, canApprove: true, userId: 'admin' }
-const project = { stage: 4, result: 'open' as const, ownerId: 'sales', progressBlockReason: null, content: { quotes: [quote] } }
+const project = { stage: 4, result: 'open' as const, ownerId: 'sales', content: { quotes: [quote] } }
 const first: ApprovalStep = {
   userId: 'a', userName: '甲', label: '初审', status: 'approved', opinion: '', decidedAt: 1,
 }
@@ -347,10 +347,11 @@ describe('独立报价单与审批权限', () => {
     }
   })
 
-  it('前置缺项仅阻止提交，仍可维护草稿、处理审批和撤回', () => {
-    const blocked = { ...project, progressBlockReason: '请到项目资料补充联系人' }
-    expect(selectBid(blocked, owner, quote.id)).toMatchObject({ canEdit: true, canCopy: true, canCreate: true, showSubmit: true, canSubmit: false })
-    const pending = { ...blocked, content: { quotes: [current] } }
+  it('引导采购未就绪且没有项目资料和历史阶段时，仍可提交、处理审批和撤回', () => {
+    const source = { ...project, contacts: [], opportunityAmount: null, estimatedGrossProfit: null, projectStatus: 'unknown',
+      stageReady: false, content: { ...project.content, stages: {} } }
+    expect(selectBid(source, owner, quote.id)).toMatchObject({ canEdit: true, canCopy: true, canCreate: true, canSubmit: true })
+    const pending = { ...source, content: { ...source.content, quotes: [current] } }
     expect(selectBid(pending, reviewer, current.id).decisionStep).toBe(1)
     expect(selectBid(pending, owner, current.id).canWithdraw).toBe(true)
   })

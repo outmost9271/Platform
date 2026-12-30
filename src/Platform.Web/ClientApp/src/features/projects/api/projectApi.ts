@@ -221,7 +221,6 @@ export interface ProjectDetail extends ProjectSummary {
   createdAt: number
   version: number
   allowedProjectTypes: ProjectType[]
-  progressBlockReason: string | null
   stageReady: boolean
   canComplete: boolean
   content: {

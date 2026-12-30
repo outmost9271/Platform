@@ -175,7 +175,7 @@ export function projectSteps(project: ProjectDetail, meta: ProjectMetadata) {
 }
 
 export function projectQuotes(quotes: readonly ProjectQuote[]) {
-  // The API appends new quotes. Any persisted lines satisfy the initial gate, regardless of review status.
+  // Display the most recent saved items independently of approval status.
   const latestSaved = quotes.findLast(quote => quote.lines.length > 0)
   // Match SalesProjectRules.ApprovedQuote: a second active candidate makes the result ambiguous.
   const active = quotes.filter(quote => quote.status === 'approved' || quote.status === 'pending')

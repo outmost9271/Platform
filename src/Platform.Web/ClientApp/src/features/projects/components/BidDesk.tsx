@@ -48,7 +48,7 @@ export default function BidDesk({
 }: BidDeskProps) {
   const text = useBilingualText()
   const statuses = useQuoteLabels()
-  const { quote, active, canEdit, canCreate, canCopy, canWithdraw, showSubmit, canSubmit, decisionStep, missing } = selectBid(project, meta, quoteId)
+  const { quote, active, canEdit, canCreate, canCopy, canWithdraw, canSubmit, decisionStep, missing } = selectBid(project, meta, quoteId)
   const hintId = useId()
   const [conflict, setConflict] = useState<Conflict | null>(null)
   const preview = useBidChain(canEdit, meta)
@@ -232,10 +232,6 @@ export default function BidDesk({
           success(text('报价已保存', 'Quote saved'))
           return
         }
-        if (saved.progressBlockReason) {
-          setFailure(text('报价已保存，未提交审批。', 'Quote saved but not submitted. ') + saved.progressBlockReason)
-          return
-        }
         // Do not silently submit after a settings refresh or a change in the confirmed amount.
         if (approvalVersion.current !== preview.version || savedQuote.total !== report.total || savedQuote.costTotal !== report.costTotal ||
           !selectBid(saved, meta, quote.id).canSubmit) {
@@ -280,7 +276,7 @@ export default function BidDesk({
   function guidance() {
     if (quote?.status === 'draft' && project.result === 'open' && !canEdit) return text(
       '仅项目负责人或管理员可提交报价。', 'Only the project owner or an administrator can submit a quote.')
-    if (canEdit && project.stage !== quoteStage) return project.stage > quoteStage && !project.progressBlockReason
+    if (canEdit && project.stage !== quoteStage) return project.stage > quoteStage
       ? text('请先回退到「引导采购」再提交报价。', 'Move back to Procurement before submitting a quote.')
       : text('仅在引导采购阶段可提交审批。', 'Submit quotes only at procurement guidance.')
     if (canEdit && active) return active.status === 'approved'
@@ -314,7 +310,7 @@ export default function BidDesk({
     return firstBidIssue(draft, report, text)
   }
 
-  const submissionHint = [quote?.status === 'draft' && project.progressBlockReason, guidance(), approvalHint()].filter(Boolean).join(' ')
+  const submissionHint = guidance() ?? approvalHint()
   const inputIssue = draftHint()
   const submitLabel = text('提交审批', 'Submit for approval')
   const saveLabel = text('保存报价', 'Save quote')
@@ -410,9 +406,9 @@ export default function BidDesk({
                 leftSection={<Icon path={mdiContentSaveOutline} size={0.85} aria-hidden />}
                 disabled={Boolean(conflict) || channelLookupBlocked} loading={busy === 'save'}
                 onClick={() => { void run('save') }}>{saveLabel}</Button>
-              {showSubmit && <Button type="button" variant="default" aria-haspopup="dialog" onClick={() => ask('submit')}
+              {canSubmit && <Button type="button" variant="default" aria-haspopup="dialog" onClick={() => ask('submit')}
                 aria-describedby={submissionHint || inputIssue ? hintId : undefined}
-                loading={busy === 'submit'} disabled={!canSubmit || !preview.ready || Boolean(conflict) || channelLookupBlocked}>{submitLabel}</Button>}
+                loading={busy === 'submit'} disabled={!preview.ready || Boolean(conflict) || channelLookupBlocked}>{submitLabel}</Button>}
             </Group>
           </Group>}
         </>}
@@ -450,8 +446,8 @@ function BidConfirmation({ command, quote, draftTotal, route, submitIssue, dirty
     ? text(`将按「${route}」审批。提交后不能编辑或删除。该单审批中或已通过时，不能提交其他报价单。`,
       `Review route: ${route}. This quote will be locked. Pending or approved quotes block other submissions.`)
     : deleting ? text('删除后无法恢复。', 'This cannot be undone.')
-    : quote.status === 'approved' ? text('撤回后项目不再引用该单，须有其他报价单通过审批才能继续推进或完结。',
-      'The project will require another approved quote before it can advance or close.')
+    : quote.status === 'approved' ? text('撤回后项目不再引用该单，须有其他报价单通过审批才能从「引导采购」进入下一阶段。',
+      'After withdrawal, another quote must be approved before the project can advance from procurement guidance.')
     : text('撤回将终止审批，保留已有审批记录。该单不能再次提交。',
       'Withdrawal ends the review and keeps its history. This quote cannot be resubmitted.')
 
