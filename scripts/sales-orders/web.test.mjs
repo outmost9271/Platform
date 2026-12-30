@@ -70,7 +70,7 @@ test('网页订单只带出核准字段和合同清单，区分空值与零，�
 test('原件只使用本批核准的文件地址，清单不含地址，字节与摘要一致', async () => {
   const { read, detail } = setup()
   const file = detail.data.field_1czFo__c[0]
-  file.signedUrl = 'https://img.fxiaoke.com/FilesOne/Anonymity/download?Sig=demo'
+  file.signedUrl = 'https://img.fxiaoke.com/FilesOne/Anonymity/Sign/download?Sig=demo'
   const orders = await read(await read(null), true)
   const tickets = splitContracts(orders, scope.tenantId)
   const [{ id }] = orders[0].contractFiles
@@ -92,9 +92,15 @@ test('原件只使用本批核准的文件地址，清单不含地址，字节�
   await assert.rejects(sendContracts(socket, tickets, ['wrong']), /manifest/)
   await assert.rejects(sendContracts(socket, tickets, [id], () => new Response('short')), /length/)
   await assert.rejects(sendContracts(socket, tickets, [id], () => new Response('<html>'.padEnd(30))), /length/)
-  const altered = await read(await read(null), true)
-  altered[0].resources[0].url = 'https://invalid.example/FilesOne/Anonymity/download?Sig=demo'
-  assert.throws(() => splitContracts(altered, scope.tenantId), /host/)
+  const second = await read(await read(null), true)
+  second[0].resources[0].url = 'https://img.fxiaoke.com/FilesOne/Sign/AuthXC/download?Sig=fresh'
+  assert.ok(splitContracts(second, scope.tenantId).has(id))
+  for (const url of ['https://invalid.example/FilesOne/Anonymity/Sign/download?Sig=demo',
+    'https://img.fxiaoke.com/FilesOne/Sign/other/download?Sig=demo', 'https://img.fxiaoke.com/FilesOne/Sign/AuthXC/download']) {
+    const altered = await read(await read(null), true)
+    altered[0].resources[0].url = url
+    assert.throws(() => splitContracts(altered, scope.tenantId), /host/)
+  }
   socket.destroy()
 })
 
