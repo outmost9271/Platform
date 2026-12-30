@@ -102,7 +102,9 @@ public static class SalesProjectRules
         if (tasks.Length > 0) actions.Add("勾选：" + string.Join('、', tasks));
         if (stage.Number == ClosingStage && ClosingError(data, content.EarlyClosingFrom.HasValue) is { } invalid) actions.Add(invalid);
         if (actions.Count > 0) actions.Add("保存阶段");
-        if (stage.Number == QuoteStage && !QuoteApproved(content))
+        if (content.Quotes.Any(q => q.HistoricalReview && q.Status == "pending"))
+            actions.Add("请由指定管理员在报价审批中完成历史核价");
+        else if (stage.Number == QuoteStage && !QuoteApproved(content))
             actions.Add(content.Quotes.Any(q => q.Status == "pending") ? "等待报价审批通过" : "在「报价单」中提交报价并通过全部审批");
         return actions.Count == 0 ? null : $"「{stage.Name}」：{string.Join('；', actions)}";
     }

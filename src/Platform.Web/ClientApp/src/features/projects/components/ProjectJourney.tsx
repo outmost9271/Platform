@@ -150,7 +150,8 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   const { quotes } = project.content
   const { latestSaved, approved, pending } = projectQuotes(quotes)
   const editing = !closed && viewingCurrent && (meta.isAdmin || meta.userId === project.ownerId)
-  const canStartEarly = editing && project.stage >= 1 && project.stage < closingStage
+  const awaitingVerification = pending?.historicalReview === true
+  const canStartEarly = editing && !awaitingVerification && project.stage >= 1 && project.stage < closingStage
   const shown = viewingCurrent ? draft : stageDraft(project, step)
   const gaps = stageGaps(step, shown)
   const fieldLabel = useStageFieldLabel()
@@ -162,7 +163,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
     ? computeGrossProfit(approved.total, approved.costTotal) : null
   const quoteLabels = useQuoteLabels()
   const [quoteLabel, quoteColor] = quote ? quoteLabels[quote.status] : [text('未编制', 'Not created'), 'gray']
-  const needsApproval = project.stage === quoteStage && !approved
+  const needsApproval = awaitingVerification || (project.stage === quoteStage && !approved)
   const tasks = step.tasks
   function changeTask(task: string, checked: boolean) {
     if (!editing || busy || !tasks.includes(task)) return
@@ -212,6 +213,8 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
 
   function approvalHint() {
     if (!needsApproval) return null
+    if (awaitingVerification) return text('请由指定管理员在「报价审批 → 历史核价」核实此单后再推进。',
+      'The assigned administrator must verify this historical quote in Quote reviews before advancing.')
     if (quote?.status === 'pending') {
       if (dirty || gaps.fields || gaps.tasks) return text(
         `${quote.code} 审批中，还需等待全部通过。`, `${quote.code} is in review. Wait for all approvals.`)

@@ -464,8 +464,6 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
     [HttpPost("{id:guid}/advance")]
     public Task<IActionResult> Advance(Guid id, SalesVersionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
         var path = SalesProjectRules.StagePath(p.IsSimplified);
-        if (content.Quotes.Any(q => q.HistoricalReview && q.Status == "pending"))
-            return Task.FromResult<string?>("请先在报价审批中完成历史核价");
         var next = path.SkipWhile(number => number != p.Stage).Skip(1).FirstOrDefault();
         if (next == 0) return Task.FromResult<string?>("请在「项目完结」中保存项目结果并确认完结");
         if (SalesProjectRules.StageError(p.Stage, content) is { } error) return Task.FromResult<string?>(error);

@@ -81,8 +81,9 @@ public sealed partial class SalesProjectsController
         if (batch.Items.Any(i => i == null || i.ProjectId == Guid.Empty) ||
             batch.Items.Select(i => i.ProjectId).Distinct().Count() != batch.Items.Count)
             return BadRequest(Error("项目编号无效或重复"));
-        var actor = await Actor(token);
         await using var tx = await db.Database.BeginTransactionAsync(token);
+        var actor = await ActiveApprovalUsers([ActorId]).SingleOrDefaultAsync(token);
+        if (actor?.Role != Role.Admin) return Forbid();
         // Acquire all row locks in the same order; one stale row cancels the whole selection.
         foreach (var input in batch.Items.OrderBy(i => i.ProjectId))
         {
