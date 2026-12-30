@@ -1,6 +1,6 @@
 import { App } from '@App'
 import { WithWiderScreen } from '@App/layout/WithWiderScreen'
-import { localCacheProvider } from '@App/session/Cache'
+import { discardCachedPage, localCacheProvider } from '@App/session/Cache'
 import { aTrustView, installATrust } from '@App/session/atrust'
 import api, { fetcher } from '@Api'
 import { SWRConfig } from 'swr'
@@ -37,7 +37,8 @@ i18n
   })
 
 const app = ReactDOM.createRoot(document.getElementById('root')!)
-installATrust(api.instance, () => app.unmount())
+if (aTrustView) installATrust(api.instance, () => app.unmount())
+else discardCachedPage(() => app.unmount())
 const refresh = aTrustView
   ? { refreshInterval: 0, revalidateOnFocus: false, revalidateOnReconnect: false, errorRetryCount: 2 }
   : { refreshInterval: 10000 }

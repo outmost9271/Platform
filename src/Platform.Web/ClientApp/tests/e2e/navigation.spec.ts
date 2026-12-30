@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
-import { expectReportPanel, loginAdmin } from './helpers'
+import { expectReportPanel, loginAdmin, mockMember } from './helpers'
 
 const sidebarSelector = '[data-modal-workspace-sidebar]'
 const overlaySelector = '.mantine-LoadingOverlay-root'
@@ -123,7 +123,7 @@ test('partner-tabs', { tag: '@往来单位共用侧栏入口，依次为客户�
 })
 
 test('plan-history', { tag: '@从侧栏进入市场计划，切换计划标签后刷新和后退保持正确选中项' }, async ({ page }) => {
-  await page.goto('/reports')
+  await loginAdmin(page)
   const marketing = page.locator(sidebarSelector).getByRole('link', { name: '市场计划' })
   await marketing.click()
   await expect(page).toHaveURL('/marketing')
@@ -157,7 +157,7 @@ test('plan-history', { tag: '@从侧栏进入市场计划，切换计划标签�
 
 test('icon-alignment', { tag: '@桌面二级导航只有一项文字折行时，图标仍在同一排' }, async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 720 })
-  await page.goto('/reports')
+  await loginAdmin(page)
   const daily = page.getByRole('tab', { name: '日报', exact: true })
   const tickets = page.getByRole('tab', { name: '服务工单' })
   const label = tickets.getByText('服务工单', { exact: true })
@@ -172,6 +172,7 @@ test('icon-alignment', { tag: '@桌面二级导航只有一项文字折行时，
 test('brand-palette', { tag: '@个人主题的色盘始终匹配当前实际生效的品牌' }, async ({ page }) => {
   await page.route('**/api/config', (route) => route.fulfill({ json: { title: 'YIIXCRM', customTheme: '#6655CC' } }))
   await page.setViewportSize({ width: desktopMinWidth, height: 720 })
+  await mockMember({ page })
   await page.goto('/reports')
   await page.getByRole('button', { name: '账号菜单' }).click()
   await page.getByRole('menuitem', { name: '个人主题颜色' }).click()
@@ -205,23 +206,27 @@ test('tab-focus', { tag: '@后台和项目跨路由切换后焦点仍在激活�
 })
 
 for (const signedIn of [false, true]) {
-  test(`root-${signedIn ? 'signed-in' : 'guest'}`, { tag: `@${signedIn ? '登录' : '匿名'}访问根路径时直接替换为汇报，后退不再经过根路径` }, async ({ page }) => {
+  test(`root-${signedIn ? 'signed-in' : 'guest'}`, { tag: `@根路径替换为${signedIn ? '汇报' : '登录'}，后退不再经过根路径` }, async ({ page }) => {
     if (signedIn) await loginAdmin(page)
-    await page.goto('/customers')
-    await expect(page.getByRole('heading', { name: '往来单位', level: 1, exact: true })).toBeVisible()
+    const start = signedIn ? '/customers' : '/account/recovery'
+    await page.goto(start)
+    await expect(page.getByRole('main')).toBeVisible()
     const before = await page.evaluate(() => history.length)
     await page.goto('/')
-    await expect(page).toHaveURL('/reports')
-    await expect(page.getByRole('button', { name: '账号菜单' })).toBeEnabled()
-    await expect(page.getByRole('button', { name: '管理', exact: true })).toHaveCount(signedIn ? 1 : 0)
-    await expectReportPanel(page, '日报', signedIn)
+    await expect(page).toHaveURL(signedIn ? '/reports' : '/account/login')
+    if (signedIn) await expectReportPanel(page)
+    else {
+      await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible()
+      await expect(page.locator(sidebarSelector)).toHaveCount(0)
+    }
     expect(await page.evaluate(() => history.length)).toBe(before + 1)
     await page.goBack()
-    await expect(page).toHaveURL('/customers')
+    await expect(page).toHaveURL(start)
   })
 }
 
-test('brand-links', { tag: '@认证页和侧栏品牌均可用键盘通过原生链接进入汇报' }, async ({ page }) => {
+test('brand-links', { tag: '@已登录时认证页和侧栏品牌均可用键盘通过原生链接进入汇报' }, async ({ page }) => {
+  await loginAdmin(page)
   await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   await page.goto('/account/login')
   const brand = { name: 'YIIXCRM · 汇报', exact: true }
@@ -251,6 +256,7 @@ test('removed-routes', { tag: '@已移除的入口对管理员也只显示 404' 
 })
 
 test('unknown-route', { tag: '@未知路径不追加历史项，直接打开 404 可替换为汇报' }, async ({ page }) => {
+  await loginAdmin(page)
   await page.goto('/customers')
   await page.goto('/missing-page')
   await expect(page.getByRole('heading', { name: '页面不存在' })).toBeVisible()
@@ -418,7 +424,9 @@ for (const scheme of schemeCases) {
         await test.step(path, async () => {
           await page.goto(`/account/${path}`)
           await expect(page).toHaveTitle(`${title} - YIIXCRM`)
-          await expect(page.getByRole('link', { name: 'YIIXCRM · 汇报', exact: true })).toHaveAttribute('href', '/reports')
+          const brand = page.getByRole('link', { name: 'YIIXCRM · 汇报', exact: true })
+          if (path === 'login') await expect(brand).toHaveCount(0)
+          else await expect(brand).toHaveAttribute('href', '/reports')
           await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', scheme)
           await expect(page.locator(sidebarSelector)).toHaveCount(0)
           await expect(page.locator(overlaySelector)).toHaveCount(0)

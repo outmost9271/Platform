@@ -9,21 +9,19 @@ import { IconTabsFocus } from './IconTabs'
 import { Watermark } from './Watermark'
 import { rememberNavigation } from '@App/navigation/navigationHistory'
 import { sessionFor } from '@App/session/sessionCache'
-import { useUser } from '@App/session/useUser'
-import { Role } from '@Api'
+import { type ProfileUserInfoModel, Role } from '@Api'
 
 export interface AppControlProps {
   openColorModal: () => void
   openPreferences: () => void
 }
 
-export const PageShell: FC<PropsWithChildren> = ({ children }) => {
+export const PageShell: FC<PropsWithChildren<{ user: ProfileUserInfoModel }>> = ({ children, user }) => {
   const location = useLocation()
   const theme = useMantineTheme()
   const { colorScheme } = useMantineColorScheme()
   const { cache, mutate } = useSWRConfig()
   const session = sessionFor(cache, mutate)
-  const { user, status } = useUser({ watchSession: true })
   const { generation } = session
   const workspace = useMemo(() => session.workspace(generation), [session, generation])
   const tabFocus = useRef<string>(undefined)
@@ -31,14 +29,14 @@ export const PageShell: FC<PropsWithChildren> = ({ children }) => {
   const openColorModal = () => setColorModalOpened(true)
   const [preferencesSession, setPreferencesSession] = useState<number>()
 
-  const adminId = status === 'authenticated' && user?.role === Role.Admin ? user.userId : undefined
+  const adminId = user.role === Role.Admin ? user.userId : undefined
   useEffect(() => {
     if (adminId) rememberNavigation(adminId, location)
   }, [adminId, location])
 
   return (
     <Watermark
-      text={status === 'authenticated' ? (user?.userId ?? '') : ''}
+      text={user.userId ?? ''}
       textColor={colorScheme === 'dark' ? theme.colors.gray[3] : theme.colors.gray[7]}
       rotate={-12}
       textSize={14}
@@ -50,7 +48,7 @@ export const PageShell: FC<PropsWithChildren> = ({ children }) => {
         <AppShell.Main w="100%">
           <SWRConfig key={generation} value={workspace}>
             <IconTabsFocus.Provider value={tabFocus}>{children}</IconTabsFocus.Provider>
-            {preferencesSession === generation && status === 'authenticated' && user?.userId &&
+            {preferencesSession === generation && user.userId &&
               <ProjectPreferences userId={user.userId} onClose={() => setPreferencesSession(undefined)} />}
           </SWRConfig>
           <CustomColorModal opened={colorModalOpened} onClose={() => setColorModalOpened(false)} />

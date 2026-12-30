@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test'
 import type { Customer } from '../../src/features/customers/public/contracts'
-import { customerOverview } from './helpers'
+import { customerOverview, mockMember } from './helpers'
+
+test.beforeEach(mockMember)
 
 for (const scheme of ['light', 'dark'] as const) {
   test(`basic-fields-${scheme}`, { tag: `@客户只提交基础信息，选填档案、默认状态与异常提示：${scheme}` }, async ({ page }) => {

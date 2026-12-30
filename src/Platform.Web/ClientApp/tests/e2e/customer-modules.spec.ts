@@ -2,7 +2,9 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
 import type { ChannelOption } from '../../src/features/partners/public/channelOptions'
 import type { Contact } from '../../src/features/customers/public/contracts'
-import { customerOverview } from './helpers'
+import { customerOverview, mockMember } from './helpers'
+
+test.beforeEach(mockMember)
 
 async function mockModules(page: Page, id = 'abcdef12-3456-4789-abcd-1234567890ab') {
   const customer = {

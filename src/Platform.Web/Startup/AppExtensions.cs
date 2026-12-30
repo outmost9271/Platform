@@ -1,6 +1,5 @@
 using System.Net;
 using System.Reflection;
-using Platform.Web.Features.Account.Models;
 using Platform.Web.Features.Admin;
 using Platform.Web.Features.ATrust;
 using Platform.Web.Infrastructure.Logging;
@@ -120,9 +119,6 @@ internal static class AppExtensions
 
             app.MapHealthCheck();
             app.MapControllers();
-            app.MapGet(UserInfo.BuiltInAdministratorAvatarUrl, () => Results.Stream(
-                typeof(Program).Assembly.GetManifestResourceStream("Platform.Web.Resources.builtin-admin-avatar.png")!,
-                "image/png")).ExcludeFromDescription();
 
             app.MapHub<AdminHub>("/hub/admin");
 

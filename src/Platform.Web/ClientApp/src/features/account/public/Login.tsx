@@ -9,7 +9,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { AccountView, usePasswordConfig } from '../components/AccountView'
 import { Captcha, useCaptchaRef } from '../components/Captcha'
 import { clearNavigationHistory } from '@App/navigation/navigationHistory'
-import { defaultDestination } from '@App/navigation/publicNavigation'
+import { isShowcaseDestination, loginDestination } from '@App/navigation/loginRedirect'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { encryptApiData } from '@Shared/api/Crypto'
 import { loginWithPasskey, showPasskeyError, supportsPasskeys } from '../api/Passkey'
@@ -32,7 +32,7 @@ const Login: FC = () => {
   const [pwd, setPwd] = useInputState('')
   const [uname, setUname] = useInputState('')
   const { captchaRef, ready, setReady, getToken, cleanUp } = useCaptchaRef()
-  const { verifySession } = useUser()
+  const { status, verifySession } = useUser()
   const { config, loading, notice } = usePasswordConfig()
   const operation = useRef<AbortController | null>(null)
   const [method, setMethod] = useState<LoginMethod | null>(null)
@@ -135,12 +135,17 @@ const Login: FC = () => {
     })
     if (typeof confirmation === 'string' && confirmation.startsWith('?')) {
       navigate({ pathname: '/account/confirm', search: confirmation }, { replace: true })
-    } else navigate(params.get('from') || defaultDestination.link)
+      return
+    }
+    const target = loginDestination(params.get('from'))
+    if (isShowcaseDestination(target)) window.location.replace(target)
+    else navigate(target, { replace: true })
   }
 
   return (
     <AccountView
       title={t('account.title.login')}
+      withBrandLink={status === 'authenticated' && !disabled && !retry}
       onSubmit={(event) => {
         event.preventDefault()
         return login('password')

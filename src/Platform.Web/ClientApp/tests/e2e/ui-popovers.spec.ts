@@ -1,6 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test'
 import type { ProjectMetadata } from '../../src/features/projects/public/contracts'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
+import { mockMember } from './helpers'
 
 // Check before clicking: Playwright can otherwise scroll a clipped row into view for us.
 async function expectCalendarFits(calendar: Locator) {
@@ -109,6 +110,7 @@ test('showcase-calendar', { tag: '@实时展示的通用日历保留日期格状
   await page.route('**/api/service-tickets', (route) => route.fulfill({
     json: { items: [], total: 0, page: 1, businessToday: '2026-08-26' },
   }))
+  await mockMember({ page })
   await page.goto('/ui-showcase.html?case=calendars')
   await expect(page.locator('iframe')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '禁用日期输入' })).toBeDisabled()
@@ -178,6 +180,7 @@ test('project-date', { tag: '@新建项目预签时间在矮屏初开和高度�
 
 test('clear-date', { tag: '@独立日期可按名称清除，短弹窗中的日历不被正文裁切' }, async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 480 })
+  await mockMember({ page })
   await page.goto('/ui-showcase.html?view=fixture&case=calendars&state=field')
   const clear = page.getByRole('button', { name: '清除选择', exact: true })
   await expect(clear).toHaveAccessibleDescription('示例日期')

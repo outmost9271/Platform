@@ -282,7 +282,7 @@ for (const [id, action] of [['rename', '重命名'], ['remove', '移除']]) {
   })
 }
 
-test('profile-workspace', { tag: '@个人资料读取前后共用一个工作区标题，表单限宽并与标题左对齐' }, async ({ page }) => {
+test('profile-workspace', { tag: '@身份确认之前不展示个人资料，确认后表单限宽并与标题左对齐' }, async ({ page }) => {
   const gate = Promise.withResolvers<void>()
   await page.route('**/api/account/profile', async (route) => {
     await gate.promise
@@ -293,8 +293,8 @@ test('profile-workspace', { tag: '@个人资料读取前后共用一个工作区
   const title = main.getByRole('heading', { level: 1 })
   const form = main.locator('form')
   try {
-    await expect(title).toHaveText('个人资料')
-    await expect(main.locator('[aria-busy="true"]')).toBeVisible()
+    await expect(page.locator('[aria-busy="true"]')).toBeVisible()
+    await expect(title).toHaveCount(0)
     await expect(form).toHaveCount(0)
   } finally {
     gate.resolve()

@@ -63,7 +63,7 @@ export PLATFORM_PREVIEW_CLIENT="${BROWSER_IP:-}"
 bash scripts/branch-env.sh preview up
 ```
 
-打开输出地址，路径可沿用业务路由，例如 `/customers`、`/projects`、`/reports?section=service-tickets`。首次登录使用**工作台自己的测试账号和数据**，不会继承测试站登录或记录。需要立即查看有内容的示例，可直接打开：
+打开输出地址，路径可沿用业务路由，例如 `/customers`、`/projects`、`/reports?section=service-tickets`。首次登录使用**工作台自己的测试账号和数据**，不会继承测试站登录或记录。以下站内示例同样需要先登录，验证成功后回到原展示地址：
 
 - `/ui-showcase.html?view=fixture`：固定虚拟数据，不请求业务数据。
 - `/ui-showcase.html?view=fixture&case=tickets&state=recovery`：工单表单和异常状态。

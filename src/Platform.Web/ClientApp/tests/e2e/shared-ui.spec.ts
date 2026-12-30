@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
-import { customerOverview } from './helpers'
+import { customerOverview, mockMember } from './helpers'
+
+test.beforeEach(mockMember)
 
 test('showcase-readonly', { tag: '@展示页只渲染组件，读取业务选项和列表，表单不会写入' }, async ({ page }) => {
   const writes: string[] = []

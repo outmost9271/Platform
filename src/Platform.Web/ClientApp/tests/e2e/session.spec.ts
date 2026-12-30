@@ -8,7 +8,28 @@ async function recheck(page: Page) {
 }
 const admin = { userId: 'admin-a', userName: '最初的管理员', role: 'Admin', avatar: '/old-avatar.png' }
 
-test('identity-retry', { tag: '@身份未定或复核失败时不切到公共侧栏、不沿用后台权限，重试后可恢复' }, async ({ page }) => {
+test('guest-entry', { tag: '@匿名直达站内页面只进入登录，不挂载侧栏或请求业务数据' }, async ({ page }) => {
+  const business: string[] = []
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname.toLowerCase()
+    if (/^\/(api|hub)\//.test(path) && !['/api/config', '/api/captcha', '/api/account/profile'].includes(path)) {
+      business.push(path)
+    }
+  })
+  for (const path of ['/', '/reports', '/customers?customer=123&tab=contacts#record', '/admin/users',
+    '/account/profile', '/missing-page', '/ui-showcase.html?view=fixture', '/ui-showcase.html']) {
+    await page.goto(path)
+    await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible()
+    const url = new URL(page.url())
+    expect(url.pathname).toBe('/account/login')
+    expect(url.searchParams.get('from')).toBe(['/', '/reports', '/missing-page'].includes(path) ? null : path)
+    await expect(sidebar(page)).toHaveCount(0)
+    await expect(page.locator('[role=tablist], [data-testid=showcase-ready]')).toHaveCount(0)
+  }
+  expect(business).toEqual([])
+})
+
+test('identity-retry', { tag: '@身份未定或复核失败时不挂载工作台，重试后可恢复' }, async ({ page }) => {
   await page.clock.install()
   const initial = Promise.withResolvers<void>()
   let status = 200
@@ -23,8 +44,8 @@ test('identity-retry', { tag: '@身份未定或复核失败时不切到公共侧
   const unexpectedItems = nav.locator('a[href="/customers"], a[href^="/admin/"], [data-admin-toggle], img[src="/old-avatar.png"]')
   const heading = page.getByRole('tab', { name: '权限目录', exact: true })
   try {
-    await expect(nav).toBeVisible()
-    await expect(unexpectedItems).toHaveCount(0)
+    await expect(page.locator('[aria-busy=true]')).toBeVisible()
+    await expect(nav).toHaveCount(0)
     await expect(heading).toHaveCount(0)
   } finally {
     initial.resolve()
@@ -62,9 +83,9 @@ for (const status of [401, 403]) {
     expired = true
     await recheck(page)
     await expect(create).toHaveCount(0)
-    await expect(sidebar(page).locator('[data-admin-toggle], a[href="/projects"], img[src="/old-avatar.png"]')).toHaveCount(0)
-    await sidebar(page).getByRole('button', { name: '账号菜单' }).click()
-    await expect(page.getByRole('menuitem', { name: '登录', exact: true })).toBeVisible()
+    await expect(sidebar(page)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible()
+    await expect(page).toHaveURL(`/account/login?from=${encodeURIComponent('/reports?section=service-tickets')}`)
     await expect.poll(() => page.evaluate(() => sessionStorage.getItem('platform-navigation-history'))).toBeNull()
     expect(await page.evaluate(() => sessionStorage.getItem('service-ticket:pending'))).toContain('admin-a')
   })
@@ -91,7 +112,7 @@ test('logout', { tag: '@账号菜单只登出一次并返回登录页，清理�
   await page.getByRole('menuitem', { name: '登出' }).click()
   await expect(page).toHaveURL('/account/login')
   await expect(page).toHaveTitle('登录 - 会话测试')
-  await expect(page.getByRole('link', { name: '会话测试 · 汇报', exact: true })).toHaveAttribute('href', '/reports')
+  await expect(page.getByRole('link', { name: '会话测试 · 汇报', exact: true })).toHaveCount(0)
   await expect(sidebar(page)).toHaveCount(0)
   expect(exits).toBe(1)
   expect(await page.evaluate(() => [sessionStorage.getItem('service-ticket:pending'),
@@ -99,6 +120,7 @@ test('logout', { tag: '@账号菜单只登出一次并返回登录页，清理�
 })
 
 test('brand-cache', { tag: '@已确认的本地品牌在配置暂时不可用时仍用于页面标题和侧栏' }, async ({ page }) => {
+  await page.route('**/api/account/profile', (route) => route.fulfill({ json: admin }))
   await page.addInitScript(() => localStorage.setItem('client-config', JSON.stringify({ title: '上次的品牌' })))
   await page.route('**/api/config', (route) => route.fulfill({ status: 503, json: {} }))
   await page.goto('/reports')

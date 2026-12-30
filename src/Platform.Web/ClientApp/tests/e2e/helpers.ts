@@ -11,12 +11,18 @@ export async function loginAdmin(page: Page) {
   await expect(page).toHaveTitle('日报 - YIIXCRM')
 }
 
-export async function expectReportPanel(page: Page, name: '日报' | '周报' = '日报', signedIn = true) {
+// For UI fixtures that mock the business endpoints, not for testing authorization itself.
+export async function mockMember({ page }: { page: Page }) {
+  await page.route('**/api/account/profile', (route) => route.fulfill({
+    json: { userId: 'fixture-member', userName: '普通成员', role: 'User', permissions: [] },
+  }))
+}
+
+export async function expectReportPanel(page: Page, name: '日报' | '周报' = '日报') {
   await expect(page.getByRole('tab', { name, exact: true })).toHaveAttribute('aria-selected', 'true')
   const panel = page.getByRole('tabpanel', { name, exact: true })
   if (name === '日报') {
-    if (signedIn) await expect(panel.getByLabel('日报日期')).toBeVisible()
-    else await expect(panel.getByRole('link', { name: '登录' })).toBeVisible()
+    await expect(panel.getByLabel('日报日期')).toBeVisible()
     return
   }
   // 周报空面板可以没有高度；同时排除无文字的图标、输入框等子元素。

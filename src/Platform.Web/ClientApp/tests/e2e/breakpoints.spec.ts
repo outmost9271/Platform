@@ -48,7 +48,9 @@ test('narrow-entry', { tag: '@首次在宽度不足的窗口访问任何入口�
   await expectWidthNotice(page)
   expect(requests).toEqual([])
   await page.setViewportSize({ width: 1366, height: 720 })
-  await expect(page.getByTestId('showcase-ready')).toBeVisible()
+  await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible()
+  await expect(page.getByTestId('showcase-ready')).toHaveCount(0)
+  expect(new URL(page.url()).searchParams.get('from')).toBe('/ui-showcase.html?view=fixture')
 })
 
 test('restore-deep-link', { tag: '@直接打开深链接后增宽进入原页面，反复缩放不重建编辑器、不清空输入' }, async ({ page }) => {
