@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import useSWR from 'swr'
 import {
-  ActionIcon, Alert, Badge, Button, Center, Group, Loader, Stack, Text, TextInput, Timeline, Title, Tooltip,
+  ActionIcon, Alert, Badge, Button, Center, Group, Loader, Stack, Switch, Text, TextInput, Timeline, Title, Tooltip,
 } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { mdiAccountMultipleOutline, mdiArrowDown, mdiArrowUp, mdiCheck, mdiPlus, mdiSourceBranch } from '@mdi/js'
@@ -236,8 +236,8 @@ function Settings({ meta }: { meta: ProjectMetadata }) {
               )}
             </div>
           ) : !failed && <Empty appearance="panel" mdiPath={mdiSourceBranch} title={text('尚未配置审批路线', 'No approval route yet')}
-            description={editable ? text('第一条路线将成为全局默认。请设置至少两名不同的审批人。',
-              'The first route becomes the global default. Choose at least two different approvers.')
+            description={editable ? text('第一条路线将成为全局默认。请至少选择一名审批人。',
+              'The first route becomes the global default. Choose at least one approver.')
               : text('请联系管理员配置审批路线后再提交报价。', 'Ask an administrator to set up the route before submitting a quote.')}
             action={editable && createButton} />}
         </>}
@@ -292,13 +292,19 @@ function RouteEditor({ route, settings, meta, editable, fields, isMine, change, 
           onConfirm={onDelete} />}
       </Group> : isMine && <Badge variant="light">{text('我使用的路线', 'My route')}</Badge>}
     </Group>
-    {editable ? <Text size="sm" c="dimmed">{isDefault
-      ? text('未指定路线的用户提交报价时使用此路线。', 'This route applies to users without an assignment.')
-      : text(`已指定 ${assignedCount} 位用户。可在「用户指派」中调整。`, `${assignedCount} users assigned. Manage them in User assignments.`)}</Text>
-      : <Text size="sm">{text('仅管理员可修改审批路线。', 'Only administrators can edit the route.')}</Text>}
+    <Group justify="space-between" gap="sm">
+      {editable ? <Text size="sm" c="dimmed">{isDefault
+        ? text('未指定路线的用户提交报价时使用此路线。', 'This route applies to users without an assignment.')
+        : text(`已指定 ${assignedCount} 位用户。可在「用户指派」中调整。`, `${assignedCount} users assigned. Manage them in User assignments.`)}</Text>
+        : <Text size="sm">{text('仅管理员可修改审批路线。', 'Only administrators can edit the route.')}</Text>}
+      {editable ? <Switch label={text('允许提交人自审', 'Allow self-approval')} checked={route.allowSelfApproval}
+        onChange={(event) => onChange({ ...route, allowSelfApproval: event.currentTarget.checked })} />
+        : <Text size="sm">{route.allowSelfApproval ? text('允许提交人自审', 'Self-approval allowed')
+          : text('不允许提交人自审', 'Self-approval not allowed')}</Text>}
+    </Group>
     <Group gap="xs">
       <Title order={3} fz="var(--app-section-title-size)">{text('审批层级', 'Approval steps')}</Title>
-      <Badge color="gray" variant="light">{text(`${levels.length} 级`, `${levels.length} steps`)}</Badge>
+      <Badge color="gray" variant="light">{text(`${levels.length} 级`, levels.length === 1 ? '1 step' : `${levels.length} steps`)}</Badge>
     </Group>
     <Timeline className={classes.levels} bulletSize={32} lineWidth={2}>
       {levels.map(({ key, label, userId }, index) => {
@@ -349,7 +355,7 @@ function RouteEditor({ route, settings, meta, editable, fields, isMine, change, 
         </Timeline.Item>
       })}
     </Timeline>
-    <Text size="sm" c="dimmed">{text('每条路线设置 2 至 10 级，审批人不能重复，也不能审批自己的报价。普通审批人须具备项目访问和报价审批权限。路线变更只影响之后提交的报价。',
-      'Use 2–10 distinct reviewers. Submitters cannot approve their own quotes. Non-admins need project access and approval permissions. Changes apply only to future submissions.')}</Text>
+    <Text size="sm" c="dimmed">{text(`每条路线设置 ${minLevels} 至 ${maxLevels} 级，审批人不能重复。允许自审时，提交人也只能审批分配给自己的层级。普通审批人须具备项目访问和报价审批权限。路线变更只影响之后提交的报价。`,
+      `Use ${minLevels}–${maxLevels} distinct reviewers. Self-approval only applies to the submitter’s assigned step. Non-admins need project access and approval permissions. Changes apply only to future submissions.`)}</Text>
   </Stack>
 }

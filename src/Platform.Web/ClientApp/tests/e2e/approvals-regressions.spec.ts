@@ -22,8 +22,8 @@ const line: ProjectQuote['lines'][number] = { groupKey: 1, category: 'service', 
 const date = '2026-12-10'
 const timestamp = Date.parse(date)
 
-function standardSettings(levels = steps, version = 1): ApprovalConfiguration {
-  return { version, routes: [{ id: 'standard', name: '标准审批', steps: levels }], defaultRouteId: 'standard', assignments: [] }
+function standardSettings(levels = steps, version = 1, allowSelfApproval = false): ApprovalConfiguration {
+  return { version, routes: [{ id: 'standard', name: '标准审批', allowSelfApproval, steps: levels }], defaultRouteId: 'standard', assignments: [] }
 }
 
 function quoteIdentity(number: number) {
@@ -1189,7 +1189,7 @@ test('reorder-reviewers', { tag: '@最小桌面宽度下同屏核对层级和审
   const down = page.getByRole('button', { name: '下移第 1 级' })
   await expect(down).toBeInViewport({ ratio: 0.99 })
   await expectCenteredRow(name, approver, down)
-  await expect(page.getByRole('button', { name: '删除第 1 级' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '删除第 1 级' })).toBeEnabled()
   await name.fill('复核')
   await approver.fill('复核人员')
   await page.getByRole('option', { name: '复核人员' }).click()
@@ -1251,7 +1251,7 @@ test('duplicate-reviewers', { tag: '@审批设置定位首错，末级重复显�
   expect(writes).toEqual([standardSettings([steps[1], steps[0], { label: '复核', userId: 'alternate' }])])
 })
 
-test('level-limits', { tag: '@未配置时从两级开始编排，插入和删除不丢失后续输入，达到十级停止添加' }, async ({ page }) => {
+test('level-limits', { tag: '@未配置时从一级开始且默认不允许自审，插入和删除不丢失后续输入，达到十级停止添加' }, async ({ page }) => {
   await setup(page, 'owner', true)
   await page.route(`**${api}/approval-settings`, (route) => {
     expect(route.request().method()).toBe('GET')
@@ -1260,15 +1260,23 @@ test('level-limits', { tag: '@未配置时从两级开始编排，插入和删�
   await page.goto('/projects/settings')
   await page.getByRole('button', { name: '创建审批路线' }).click()
   const names = page.getByRole('textbox', { name: /级名称/ })
-  await expect(names).toHaveCount(2)
+  const add = page.getByRole('button', { name: '添加一级' })
+  const removeFirst = page.getByRole('button', { name: '删除第 1 级' })
+  await expect(names).toHaveCount(1)
+  await expect(removeFirst).toBeDisabled()
+  await expect(page.getByRole('switch', { name: '允许提交人自审' })).not.toBeChecked()
+  await add.click()
   await names.last().fill('终审')
   await page.getByRole('button', { name: '在第 1 级后插入一级' }).click()
   await expect(names.nth(1)).toBeFocused()
   await expect(names.nth(2)).toHaveValue('终审')
   await page.getByRole('button', { name: '删除第 2 级' }).click()
   await expect(names.nth(1)).toHaveValue('终审')
-  const add = page.getByRole('button', { name: '添加一级' })
-  for (let index = 2; index < 10; index++) await add.click()
+  await removeFirst.click()
+  await expect(names).toHaveCount(1)
+  await expect(names.first()).toHaveValue('终审')
+  await expect(removeFirst).toBeDisabled()
+  for (let index = 1; index < 10; index++) await add.click()
   await expect(names).toHaveCount(10)
   await expect(add).toBeDisabled()
   await expect(page.getByRole('button', { name: '在第 1 级后插入一级' })).toBeDisabled()
@@ -1292,10 +1300,13 @@ test('settings-conflict', { tag: '@审批设置冲突后保留本地值和提交
   const name = page.getByLabel('第 1 级名称', { exact: true })
   const save = page.getByRole('button', { name: '保存设置' })
   const refresh = page.getByRole('button', { name: '刷新审批设置' })
+  const selfApproval = page.getByLabel('允许提交人自审', { exact: true })
   await name.fill('本地初审')
   await expect(refresh).toBeDisabled()
   await name.fill('初审')
   await expect(refresh).toBeEnabled()
+  await selfApproval.press('Space')
+  await expect(save).toBeEnabled()
   await name.fill('本地初审')
   await save.click()
   const reload = page.getByRole('button', { name: '刷新最新数据' })
@@ -1305,6 +1316,7 @@ test('settings-conflict', { tag: '@审批设置冲突后保留本地值和提交
     await expect.poll(() => reads).toBe(count)
     await expect(page.getByText(/未能获取更新的版本/)).toBeVisible()
     await expect(name).toHaveValue('本地初审')
+    await expect(selfApproval).toBeChecked()
     await expect(save).toBeDisabled()
     await expect(refresh).toBeDisabled()
   }
@@ -1313,7 +1325,8 @@ test('settings-conflict', { tag: '@审批设置冲突后保留本地值和提交
   await expect(reload).toHaveCount(0)
   await expect(refresh).toBeEnabled()
   await expect(save).toBeDisabled()
-  expect(writes).toEqual([standardSettings([{ label: '本地初审', userId: 'reviewer' }, steps[1]])])
+  await expect(selfApproval).not.toBeChecked()
+  expect(writes).toEqual([standardSettings([{ label: '本地初审', userId: 'reviewer' }, steps[1]], 1, true)])
 })
 
 test('route-assignment', { tag: '@多条路线一起保存，指派为单选，撤销后报价预览使用新默认' }, async ({ page }) => {
@@ -1332,16 +1345,17 @@ test('route-assignment', { tag: '@多条路线一起保存，指派为单选，�
   const save = page.getByRole('button', { name: '保存设置' })
   const name = page.getByRole('textbox', { name: '路线名称' })
   await name.fill('专项审批')
+  const selfApproval = page.getByRole('switch', { name: '允许提交人自审' })
+  await selfApproval.press('Space')
   const assign = page.getByRole('button', { name: '用户指派' })
   await assign.click()
   await save.click()
   await expect(page.getByLabel('第 1 级名称', { exact: true })).toBeFocused()
   expect(settings.version).toBe(1)
-  for (const [i, user] of ['复核人员', '终审人员'].entries()) {
-    await page.getByLabel(`第 ${i + 1} 级名称`, { exact: true }).fill(`专项审批 ${i + 1}`)
-    await page.getByRole('combobox', { name: `第 ${i + 1} 级审批人` }).click()
-    await page.getByRole('option', { name: user }).click()
-  }
+  await expect(selfApproval).toBeChecked()
+  await page.getByLabel('第 1 级名称', { exact: true }).fill('专项复核')
+  await page.getByRole('combobox', { name: '第 1 级审批人' }).click()
+  await page.getByRole('option', { name: '复核人员' }).click()
   await page.getByRole('button', { name: '设为全局默认' }).click()
   await assign.click()
   const ownerRow = page.getByRole('list', { name: '用户审批路线' }).getByRole('button', { name: /负责销售/ })
@@ -1355,7 +1369,8 @@ test('route-assignment', { tag: '@多条路线一起保存，指派为单选，�
   await expect(page.getByText('审批设置已保存')).toBeVisible()
   await expect(save).toBeDisabled()
   await expect.poll(() => settings.version).toBe(2)
-  expect(settings.routes).toHaveLength(2)
+  expect(settings.routes.map((route) => route.allowSelfApproval)).toEqual([false, true])
+  expect(settings.routes[1].steps).toEqual([{ label: '专项复核', userId: 'alternate' }])
   expect(settings.defaultRouteId).toBe(settings.routes[1].id)
   expect(settings.assignments).toEqual([{ userId: 'owner', routeId: 'standard' }])
   const quote = `/projects/${project.id}?view=quote&quoteId=${project.content.quotes[0].id}`
@@ -1364,6 +1379,7 @@ test('route-assignment', { tag: '@多条路线一起保存，指派为单选，�
   await expect(preview).toContainText('标准审批')
   await expect(preview).toContainText('用户指定')
   await page.goto('/projects/settings')
+  await expect(selfApproval).toBeChecked()
   await assign.click()
   await ownerRow.click()
   await expect(userRoute).toHaveValue('标准审批')
@@ -1373,6 +1389,7 @@ test('route-assignment', { tag: '@多条路线一起保存，指派为单选，�
   await expect(page.getByText('审批设置已保存')).toBeVisible()
   await expect.poll(() => settings.version).toBe(3)
   expect(settings.assignments).toEqual([])
+  expect(settings.routes.map((route) => route.allowSelfApproval)).toEqual([false, true])
   await page.goto(quote)
   await expect(preview).toContainText('专项审批')
   await expect(preview).toContainText('全局默认')
@@ -1383,6 +1400,8 @@ test('readonly-settings', { tag: '@普通审批人可查看层级和审批人但
   await page.setViewportSize({ width: desktopMinWidth, height: 844 })
   await page.goto('/projects/settings')
   await expect(page.getByText('只读', { exact: true })).toBeVisible()
+  await expect(page.getByText('不允许提交人自审', { exact: true })).toBeVisible()
+  await expect(page.getByRole('switch', { name: '允许提交人自审' })).toHaveCount(0)
   await expect(page.getByText('初审', { exact: true })).toBeVisible()
   await expect(page.getByText('初审人员', { exact: true })).toBeInViewport({ ratio: 0.99 })
   await expect(page.getByRole('combobox')).toHaveCount(0)

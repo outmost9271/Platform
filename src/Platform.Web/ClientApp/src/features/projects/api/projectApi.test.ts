@@ -51,14 +51,16 @@ describe('冲突后的显式重载', () => {
     const reload = createConflictReload('/approval-settings', settings, publish)
     read.mockRejectedValueOnce(new Error('offline'))
     expect(await reload(4)).toBeUndefined()
+    const route = { id: 'one', name: '标准', allowSelfApproval: true, steps: [{ label: '初审', userId: 'one' }] }
+    const latest = { ...settings, version: 5, defaultRouteId: route.id, routes: [route] }
     for (const data of [{ ...settings, version: 3 }, settings, { version: 5 }, { version: 5, steps: [] },
-      { ...settings, version: 5, defaultRouteId: 'missing' }]) {
+      { ...settings, version: 5, defaultRouteId: 'missing' },
+      { ...latest, routes: [{ ...route, allowSelfApproval: 'true' }] },
+      { ...latest, routes: [{ ...route, allowSelfApproval: null }] }]) {
       read.mockResolvedValueOnce({ data })
       expect(await reload(4)).toBeUndefined()
     }
     expect(publish).not.toHaveBeenCalled()
-    const latest = { ...settings, version: 5, defaultRouteId: 'one', routes: [{ id: 'one', name: '标准',
-      steps: [{ label: '初审', userId: 'one' }, { label: '复核', userId: 'two' }] }] }
     read.mockResolvedValueOnce({ data: latest })
     expect(await reload(4)).toEqual(latest)
     expect(publish).toHaveBeenCalledExactlyOnceWith(latest, { revalidate: false })

@@ -1,21 +1,27 @@
 import type { ApprovalConfiguration, ApprovalRoute, ApprovalStepConfig } from '../api/projectApi'
 
 type Level = ApprovalStepConfig & { key: number }
-export type EditableRoute = Omit<ApprovalRoute, 'steps'> & { steps: Level[] }
+export type ResolvedRoute = ApprovalRoute & { allowSelfApproval: boolean }
+export type EditableRoute = Omit<ResolvedRoute, 'steps'> & { steps: Level[] }
 export type RouteDraft = Omit<ApprovalConfiguration, 'routes'> & { routes: EditableRoute[] }
-export const minLevels = 2
+export const minLevels = 1
 export const maxLevels = 10
+
+export function normalizeRoute(route: ApprovalRoute): ResolvedRoute {
+  return { ...route, allowSelfApproval: route.allowSelfApproval === true }
+}
 
 export function editRoutes(settings: ApprovalConfiguration): RouteDraft {
   return {
     ...settings,
-    routes: settings.routes.map((route) => ({ ...route, steps: route.steps.map((step, key) => ({ ...step, key })) })),
+    routes: settings.routes.map((route) => ({ ...normalizeRoute(route), steps: route.steps.map((step, key) => ({ ...step, key })) })),
   }
 }
 
 export function addRoute(settings: RouteDraft, id: string): RouteDraft {
   const steps = Array.from({ length: minLevels }, (_, key) => ({ key, label: '', userId: '' }))
-  return { ...settings, routes: [...settings.routes, { id, name: '', steps }], defaultRouteId: settings.defaultRouteId ?? id }
+  const route = { id, name: '', allowSelfApproval: false, steps }
+  return { ...settings, routes: [...settings.routes, route], defaultRouteId: settings.defaultRouteId ?? id }
 }
 
 // Following the default is the absence of an assignment, not a copy of the current default's ID.
@@ -26,8 +32,8 @@ export function assignRoute(settings: RouteDraft, userId: string, routeId: strin
 }
 
 export function routePayload(settings: RouteDraft): ApprovalConfiguration {
-  const routes = settings.routes.map(({ id, name, steps }) => ({
-    id, name: name.trim(), steps: steps.map(({ label, userId }) => ({ label: label.trim(), userId })),
+  const routes = settings.routes.map<ResolvedRoute>(({ id, name, allowSelfApproval, steps }) => ({
+    id, name: name.trim(), allowSelfApproval, steps: steps.map(({ label, userId }) => ({ label: label.trim(), userId })),
   }))
   return { version: settings.version, routes, defaultRouteId: settings.defaultRouteId, assignments: settings.assignments }
 }
@@ -37,7 +43,8 @@ export function sameSettings(a: RouteDraft, b: RouteDraft) {
   const assigned = new Map(a.assignments.map(({ userId, routeId }) => [userId, routeId]))
   return b.assignments.every(({ userId, routeId }) => assigned.get(userId) === routeId) && a.routes.every((route, index) => {
     const other = b.routes[index]
-    return route.id === other.id && route.name === other.name && route.steps.length === other.steps.length &&
+    return route.id === other.id && route.name === other.name && route.allowSelfApproval === other.allowSelfApproval &&
+      route.steps.length === other.steps.length &&
       route.steps.every((step, i) => step.label === other.steps[i].label && step.userId === other.steps[i].userId)
   })
 }
