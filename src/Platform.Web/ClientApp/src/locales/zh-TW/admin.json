@@ -164,8 +164,8 @@
     "empty": "暫無內建權限",
     "no_results": "找不到符合的權限",
     "fetch_failed": "載入權限目錄失敗",
-    "modules": { "channels": "渠道管理", "suppliers": "供應商管理", "performance": "績效管理" },
-    "names": { "channels_access": "渠道管理存取與維護", "suppliers_access": "供應商管理存取與維護", "performance_access": "績效管理存取權限" }
+    "modules": { "channels": "渠道管理", "suppliers": "供應商管理", "salesOrders": "銷售訂單", "performance": "績效管理" },
+    "names": { "channels_access": "渠道管理存取與維護", "suppliers_access": "供應商管理存取與維護", "salesOrders_access": "查看銷售訂單", "performance_access": "績效管理存取權限" }
   },
   "atrust": {
     "title": "零信任帳號",
