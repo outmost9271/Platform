@@ -238,11 +238,6 @@ table.pipelineTable[data-business-table] {
   }
 }
 
-.categoryCell[data-indent='true'] {
-  padding-inline-start: 10px;
-  color: var(--mantine-color-dimmed);
-}
-
 .pairCount {
   color: var(--mantine-color-dimmed);
   font-weight: 400;
