@@ -19,10 +19,15 @@ internal sealed class SalesOrder
     public string? Status { get; set; }
     public string? ProjectName { get; set; }
     public string? Remark { get; set; }
+    // SyncHistory-protected display fields. Null means no web snapshot has been received.
+    public string? WebFields { get; set; }
     public DateTimeOffset? SourceModifiedAt { get; set; }
     public DateTimeOffset SyncedAt { get; set; }
     public bool Active { get; set; }
     public Guid RunId { get; set; }
+
+    internal static Dictionary<string, string?>? ReadWebFields(SyncHistory history, string? snapshot) =>
+        snapshot == null ? null : history.Read<Dictionary<string, string?>>(snapshot);
 
     internal static void Configure(ModelBuilder model)
     {
