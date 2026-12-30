@@ -12,7 +12,9 @@ import { ReadError } from '@Shared/layout/ReadFeedback'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { useProjectMutation } from '../hooks/useProjectMutation'
 import { useProjectLabels } from '../model/projectLabels'
-import { chooseCustomer, chooseProjectStatus, identityFields, initialIdentity, projectAmount, projectAmountError, projectChoices, projectInput } from '../model/workflow'
+import {
+  chooseCustomer, chooseProjectStatus, identityFields, initialIdentity, projectAmountError, projectChoices, projectEntryAmount, projectEstimate, projectInput,
+} from '../model/workflow'
 import { isForbiddenError, isHttpStatus, isResourceUnavailable } from '@Shared/api/httpError'
 import {
   loadProjectsData, projectsBaseUrl, writeProjects, type Choice, type ProjectDetail, type ProjectMetadata,
@@ -83,7 +85,8 @@ function useCustomerLinks<T extends Choice | ChannelOption>(
   const retry = () => { if (url) void request.mutate() }
   return {
     empty, invalid, select, retry,
-    blocked: !!url && (!available || invalid || (people && empty)),
+    waiting: !!url && !available && !request.error,
+    failed: !!url && !!request.error,
     field: {
       data, value, searchable: true, clearable: true, openOnFocus: false, hidePickedOptions: invalid,
       loading: request.isValidating, 'aria-busy': request.isValidating, disabled: !available || !data.length,
@@ -129,9 +132,28 @@ export default function ProjectEntry(props: EntryProps) {
     void mutate<ProjectMetadata>((key) => Array.isArray(key) && key[0] === `${projectsBaseUrl}/metadata`,
       (current) => current?.userId === meta.userId ? { ...current, canReadChannels: false } : current, { revalidate: false })
   })
-  const blocked = busy || conflict || contacts.blocked || channels.blocked
+  const linkHint = contacts.failed ? text('联系人加载失败，请在联系人下方重试。', 'Could not load contacts. Retry below Contacts.')
+    : channels.failed ? text('关联渠道加载失败，请在关联渠道下方重试。', 'Could not load channels. Retry below Linked channels.')
+      : contacts.waiting || channels.waiting ? text('正在核对客户关联资料…', 'Checking customer records…')
+        : contacts.empty ? text('该客户暂无联系人，请先到客户资料添加联系人。', 'Add a contact to this customer first.') : null
+  const blocked = busy || conflict || !!linkHint || contacts.invalid || channels.invalid
   const clear = (key: string) => setErrors((prev) => ({ ...prev, [key]: '' }))
+  const opportunity = projectEntryAmount(input.opportunityAmount)
+  const estimate = projectEstimate(opportunity, input.estimate)
+  const opportunityError = estimate.issue !== 'opportunity' ? errors.opportunityAmount : input.opportunityAmount.trim()
+    ? text('请核对商机金额，如 120000 或 120,000.00，最多两位小数', 'Check the amount, e.g. 120000 or 120,000.00, up to two decimals.')
+    : text('请先填写商机金额，才能换算预估毛利和毛利率', 'Enter the opportunity amount to calculate profit and margin.')
+  const profitError = estimate.issue === 'excess' ? text('预估毛利不能超过商机金额', 'Estimated profit cannot exceed the opportunity amount.')
+    : estimate.issue === 'profit' ? text('预估毛利须为 0.01 至 9,999,999,999.99 元，最多两位小数', 'Enter CNY 0.01–9,999,999,999.99, up to two decimals.') : errors.profit
+  const marginError = estimate.issue === 'margin' ? text('预估毛利率须在 0.01% 至 100% 之间，最多两位小数', 'Enter 0.01–100%, up to two decimals.')
+    : estimate.issue === 'rounding' ? text('折算后不足 0.01 元，请调高毛利率或直接填写预估毛利', 'The estimate rounds to zero. Raise the margin or enter the profit directly.') : undefined
+
   const title = project ? text('编辑项目资料', 'Edit project') : text('新建项目', 'New project')
+
+  function changeEstimate(basis: 'profit' | 'margin', value: string) {
+    setInput(current => ({ ...current, estimate: { basis: value ? basis : 'profit', value } }))
+    clear('profit')
+  }
 
   function handleSaveError(error: unknown): never {
     if (isHttpStatus(error, 400) || isForbiddenError(error)) {
@@ -153,9 +175,10 @@ export default function ProjectEntry(props: EntryProps) {
       if (!input.projectStatus || needsStatus) failed.projectStatus = text('请选择项目状态', 'Choose a project status')
       if (!input.projectType) failed.projectType = text('请选择项目类型', 'Choose a project type')
       if (!input.expectedSigningDate) failed.expectedSigningDate = text('请选择预签时间', 'Choose an expected signing date')
-      if (projectAmount(input.opportunityAmount) === null) failed.opportunityAmount = input.opportunityAmount.trim()
+      if (opportunity === null) failed.opportunityAmount = input.opportunityAmount.trim()
         ? projectAmountError(text)
         : text('请输入商机金额', 'Enter the opportunity amount')
+      if (estimate.issue === 'missing') failed.profit = text('请输入预估毛利，或填写预估毛利率自动计算', 'Enter the profit or a margin to calculate it.')
     }
     setErrors(failed)
     if (!payload || Object.keys(failed).length) {
@@ -215,16 +238,28 @@ export default function ProjectEntry(props: EntryProps) {
             data={typeOptions} disabled={typeOptions.length === 1} value={input.projectType} error={errors.projectType}
             onChange={(value) => { setInput({ ...input, projectType: value as typeof input.projectType }); clear('projectType') }} />
           <TextInput label={text('商机金额（元）', 'Opportunity amount (CNY)')} required inputMode="decimal"
-            placeholder={text('请输入正数，最多两位小数', 'Positive amount, up to two decimals')} value={input.opportunityAmount} error={errors.opportunityAmount}
-            onChange={(event) => { setInput({ ...input, opportunityAmount: event.currentTarget.value }); clear('opportunityAmount') }} />
+            placeholder={text('请输入正数，最多两位小数', 'Positive amount, up to two decimals')} value={input.opportunityAmount} error={opportunityError}
+            onChange={(event) => {
+              const opportunityAmount = event.currentTarget.value
+              setInput(current => ({ ...current, opportunityAmount }))
+              clear('opportunityAmount')
+            }} />
           <WorkDatePickerInput ref={signingDate} inDialog label={text('预签时间', 'Expected signing date')} required
             value={input.expectedSigningDate} error={errors.expectedSigningDate}
             onChange={(expectedSigningDate) => { setInput({ ...input, expectedSigningDate }); clear('expectedSigningDate') }} />
+          <TextInput label={text('预估毛利（元）', 'Estimated gross profit (CNY)')} required inputMode="decimal"
+            placeholder={text('输入金额或由毛利率计算', 'Enter profit or use the margin')} value={estimate.profit} error={profitError}
+            onChange={(event) => changeEstimate('profit', event.currentTarget.value)} />
+          <TextInput label={text('预估毛利率', 'Estimated gross margin')} inputMode="decimal"
+            rightSection={/[%％]\s*$/.test(estimate.margin) ? null : '%'} rightSectionPointerEvents="none"
+            placeholder={text('例如 15 或 15%', 'e.g. 15 or 15%')} value={estimate.margin} error={marginError}
+            onChange={(event) => changeEstimate('margin', event.currentTarget.value)} />
           <Switch label={text('重要项目', 'Important project')} checked={input.isImportant}
             onChange={(event) => setInput({ ...input, isImportant: event.currentTarget.checked })} />
           {input.projectStatus === 'sprint' && <Switch label={lowRisk} checked={input.isLowRisk}
             onChange={(event) => setInput({ ...input, isLowRisk: event.currentTarget.checked })} />}
         </SimpleGrid>
+        {linkHint && !busy && !conflict && <Text size="sm" role="status">{linkHint}</Text>}
         {feedback}
         <FormActions onCancel={close} saving={busy} submitDisabled={blocked}
           cancelLabel={text('取消', 'Cancel')} submitLabel={project ? text('保存修改', 'Save changes') : text('创建项目', 'Create project')} />

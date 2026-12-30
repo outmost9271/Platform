@@ -75,12 +75,12 @@ async function setup(page: Page, stage = 1) {
     users: [{ id: ownerId, name: '王晓' }, { id: 'other', name: '李明' }],
   }
   const project: ProjectDetail = {
-    id: projectId, code: 'XM123456789ABC', name: '回归验证项目', stage, result: 'open', opportunityAmount: 100,
+    id: projectId, code: 'XM123456789ABC', name: '回归验证项目', stage, result: 'open', opportunityAmount: 100, estimatedGrossProfit: 25,
     projectStatus: 'sprint', isImportant: false, isLowRisk: false, projectType: 'initialContact', expectedSigningDate: date,
     stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: stage === 1 ? ['initialContact', 'other', 'under100k', 'renewal'] : ['initialContact', 'other'],
     createdAt: Date.parse(`${date}T02:00:00Z`), updatedAt: Date.parse(`${date}T02:00:00Z`), ownerId, ownerName: '王晓', customerId,
     customerName: '回归验证客户', contacts: [{ id: 'contact', name: '客户代表' }], channels: [], completedDate: null,
-    version: 4, stageReady: false, canComplete: false,
+    version: 4, stageReady: false, canComplete: false, progressBlockReason: null,
     content: { requirement: '', budget: '', stages: {}, quotes: stage === 1 ? [] : [stage > 4 ? approvedQuote() : savedQuote()],
       followUps: [], events: [], completedBy: null },
   }
@@ -302,6 +302,9 @@ test('grouped-board', { tag: '@项目看板独立翻页，进入详情后恢复�
   const lane = page.getByRole('region', { name: '冲刺项目', exact: true })
   const pipeline = page.getByRole('table', { name: '季度商机保有量' })
   await expect(pipeline.getByRole('row', { name: /商机保有量/ })).toContainText('41.00 / 41')
+  const markers = pipeline.getByRole('rowheader').locator('i')
+  await expect(markers).toHaveCount(4)
+  expect(await markers.evaluateAll(dots => new Set(dots.map(dot => dot.getBoundingClientRect().left)).size)).toBe(1)
   await expect(page.getByRole('region', { name: '必签项目' })).toContainText('暂无项目')
   await lane.getByRole('button', { name: '下一页' }).click()
   const row = lane.getByRole('link', { name: /回归验证项目/ })
@@ -411,7 +414,8 @@ test('source-project', { tag: '@同步项目与手工项目共用看板和列表
   const inactive = { id: 'former', name: '原销售' }
   metadata.filterUsers = [...metadata.users, inactive]
   Object.assign(project, {
-    ownerId: inactive.id, ownerName: inactive.name, projectStatus: 'unknown', opportunityAmount: null, contacts: [],
+    ownerId: inactive.id, ownerName: inactive.name, projectStatus: 'unknown', opportunityAmount: null, estimatedGrossProfit: null, contacts: [],
+    progressBlockReason: '请在编辑项目资料中补齐联系人、项目状态、商机金额和预估毛利',
     sourceId: 'source-1', sourceStage: '项目中标', sourceStatus: '重点', sourceType: '增购', sourceIssue: '原金额未填写',
     sourceFields: [{ label: '决策依据', value: '交付周期符合要求' }],
   } satisfies Partial<ProjectDetail>)
@@ -462,6 +466,7 @@ test('source-project', { tag: '@同步项目与手工项目共用看板和列表
   await expect(facts).toContainText('原阶段：项目中标')
   await expect(facts).toContainText('原金额未填写')
   await expect(facts).not.toContainText('0.00')
+  await expect(page.getByText(/补齐联系人、项目状态、商机金额和预估毛利/)).toBeVisible()
   await expect(page.getByRole('heading', { name: '项目完结', exact: true })).toBeVisible()
   await expect(page.getByRole('radio', { name: '赢单' })).not.toBeChecked()
   await expect(facts.getByText('交付周期符合要求')).not.toBeVisible()
@@ -474,7 +479,7 @@ test('source-project', { tag: '@同步项目与手工项目共用看板和列表
   await expect(amount).toHaveValue('')
   const save = form.getByRole('button', { name: '保存修改' })
   await save.click()
-  for (const message of ['请至少选择一位联系人。', '请选择项目状态', '请输入商机金额']) await expect(form.getByText(message)).toBeVisible()
+  for (const message of ['请至少选择一位联系人。', '请选择项目状态', '请输入商机金额', '请输入预估毛利']) await expect(form.getByText(message)).toBeVisible()
   expect(writes).toHaveLength(0)
   const people = form.getByRole('combobox', { name: /联系人/ })
   await people.click()
@@ -484,10 +489,11 @@ test('source-project', { tag: '@同步项目与手工项目共用看板和列表
   await expect(page.getByRole('option')).toHaveText(['必签', '冲刺', '高风险'])
   await page.getByRole('option', { name: '必签' }).click()
   await amount.fill('0.01')
+  await form.getByLabel('预估毛利（元）').fill('0.01')
   await save.click()
   await expect(form).toHaveCount(0)
   expect(writes[0]).toMatchObject({ action: `/${project.id}/basic`, input: { input: {
-    ownerId: inactive.id, opportunityAmount: 0.01, expectedSigningDate: date, projectStatus: 'committed', contactIds: ['contact'],
+    ownerId: inactive.id, opportunityAmount: 0.01, estimatedGrossProfit: 0.01, expectedSigningDate: date, projectStatus: 'committed', contactIds: ['contact'],
   } } })
   await page.getByRole('tab', { name: '跟进记录' }).click()
   await page.getByRole('button', { name: '新增跟进' }).click()
@@ -520,7 +526,12 @@ test('create-project', { tag: '@建档搜索并多选联系人和客户渠道，
   await page.goto('/projects')
   await page.getByRole('button', { name: '新建项目' }).click()
   const form = page.getByRole('dialog', { name: '新建项目' })
-  await expect(form.getByRole('textbox')).toHaveCount(2)
+  await expect(form.getByRole('textbox')).toHaveCount(4)
+  const profit = form.getByLabel('预估毛利（元）')
+  const margin = form.getByLabel('预估毛利率')
+  await expect(profit).toHaveValue('')
+  await expect(profit).toHaveAttribute('required', '')
+  await expect(margin).not.toHaveAttribute('required', '')
   const amount = form.getByLabel('商机金额（元）')
   await expect(amount).toHaveValue('')
   await expect(amount).toHaveAttribute('required', '')
@@ -565,7 +576,7 @@ test('create-project', { tag: '@建档搜索并多选联系人和客户渠道，
   const submit = form.getByRole('button', { name: '创建项目' })
   await submit.click()
   await expect(form.getByRole('combobox', { name: /项目状态/ })).toBeFocused()
-  for (const message of ['请选择项目状态', '请选择项目类型', '请选择预签时间', '请输入商机金额']) {
+  for (const message of ['请选择项目状态', '请选择项目类型', '请选择预签时间', '请输入商机金额', '请输入预估毛利']) {
     await expect(form.getByText(message)).toBeVisible()
   }
   expect(writes).toHaveLength(0)
@@ -593,11 +604,29 @@ test('create-project', { tag: '@建档搜索并多选联系人和客户渠道，
     await expect(form.getByText(/最多两位小数/)).toBeVisible()
   }
   expect(writes).toHaveLength(0)
+  await amount.fill('100')
+  await profit.fill('101')
+  await submit.click()
+  await expect(profit).toBeFocused()
+  await expect(form.getByText('预估毛利不能超过商机金额')).toBeVisible()
+  await profit.fill('25')
+  await expect(margin).toHaveValue('25')
+  await amount.fill('200')
+  await expect(margin).toHaveValue('12.5')
+  await margin.clear()
+  await amount.clear()
+  await margin.pressSequentially('15%')
+  await expect(form.getByText(/请先填写商机金额/)).toBeVisible()
+  await amount.fill('120,000.00')
+  await expect(profit).toHaveValue('18000')
+  await margin.fill('２０％')
+  await expect(profit).toHaveValue('24000')
   await amount.fill('128.09')
+  await expect(profit).toHaveValue('25.62')
   await submit.click()
   await expect(page.getByRole('heading', { name: '需求识别' })).toBeVisible()
   expect(writes).toEqual([{ action: '', input: {
-    name: project.name, customerId, contactIds: ['engineer', 'contact'], channelIds: ['east', 'west'], ownerId: 'other', opportunityAmount: 128.09,
+    name: project.name, customerId, contactIds: ['engineer', 'contact'], channelIds: ['east', 'west'], ownerId: 'other', opportunityAmount: 128.09, estimatedGrossProfit: 25.62,
     projectStatus: 'committed', isImportant: true, isLowRisk: false, projectType: 'under100k', expectedSigningDate: date,
   } }])
   await expect(page.getByRole('heading', { level: 1 }).getByRole('img', { name: '重要项目' })).toBeVisible()
@@ -605,7 +634,7 @@ test('create-project', { tag: '@建档搜索并多选联系人和客户渠道，
   await expect(timeline.getByRole('button')).toHaveCount(3)
   await expect(timeline.getByRole('button', { name: /^2\s*引导采购/ })).toBeDisabled()
   const facts = page.getByLabel('项目基本信息')
-  for (const value of ['必签', '10W以下', date, '128.09', '陈工、客户代表', '东海信息、西岭科技']) await expect(facts).toContainText(value)
+  for (const value of ['必签', '10W以下', date, '128.09', '25.62', '20%', '陈工、客户代表', '东海信息、西岭科技']) await expect(facts).toContainText(value)
   await expect(page.getByLabel('预算或资金情况')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '进入下一阶段' })).toBeDisabled()
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -742,12 +771,15 @@ test('fixed-type', { tag: '@已推进的标准项目回显资料，不能跨流�
   await expect(form.getByRole('button', { name: /预签时间/ })).toHaveText('2026 年 12 月 10 日')
   const amount = form.getByLabel('商机金额（元）')
   await expect(amount).toHaveValue(String(project.opportunityAmount))
+  await expect(form.getByLabel('预估毛利（元）')).toHaveValue('25')
+  await expect(form.getByLabel('预估毛利率')).toHaveValue('25')
   await amount.fill('0.01')
+  await form.getByLabel('预估毛利率').fill('100')
   await form.getByRole('button', { name: '保存修改' }).click()
   await expect(page.getByLabel('项目基本信息')).toContainText('其他')
   await expect(page.getByLabel('项目基本信息')).toContainText('0.01')
   await expect(page.getByRole('navigation', { name: '项目阶段' }).getByRole('button')).toHaveCount(6)
-  expect(writes[0].input.input).toMatchObject({ projectType: 'other', opportunityAmount: 0.01 })
+  expect(writes[0].input.input).toMatchObject({ projectType: 'other', opportunityAmount: 0.01, estimatedGrossProfit: 0.01 })
 })
 
 test('discard-draft', { tag: '@空白可直接关闭；取消、Escape 和后退只有明确放弃后才清除填写' }, async ({ page }) => {
@@ -1320,6 +1352,8 @@ test('renewal-project', { tag: '@为真实客户和多位联系人新建续费�
   await page.getByRole('button', { name: '2026-12-18', exact: true }).click()
   const amount = page.getByLabel('商机金额（元）')
   await amount.fill('1234')
+  await form.getByLabel('预估毛利率').fill('20')
+  await expect(form.getByLabel('预估毛利（元）')).toHaveValue('246.8')
   await form.getByRole('button', { name: '创建项目' }).click()
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
   const timeline = page.getByRole('navigation', { name: '项目阶段' })
@@ -1339,8 +1373,9 @@ test('renewal-project', { tag: '@为真实客户和多位联系人新建续费�
   await expect(amount).toHaveValue('')
   const save = page.getByRole('button', { name: '保存修改' })
   await save.click()
-  await expect(page.getByText('请输入商机金额')).toBeVisible()
+  await expect(page.getByText(/请先填写商机金额/)).toBeVisible()
   await amount.fill('1')
+  await page.getByLabel('预估毛利（元）').fill('0.2')
   await save.click()
   await expect(page.locator('dd').filter({ hasText: /1\.00$/ })).toBeVisible()
   const href = new URL(page.url()).pathname

@@ -223,6 +223,8 @@ internal static partial class Workbench
             if (stageIndex < 0) throw new InvalidOperationException($"{title} 的项目类型 {projectType} 不包含阶段 {stage}。");
             if (offers != null && stage < SalesProjectRules.QuoteStage) throw new InvalidOperationException($"{title} 尚未进入引导采购。");
             if (!SalesProjectRules.ValidOpportunityAmount(amount)) throw new InvalidOperationException($"{title} 的商机金额无效。");
+            var estimate = decimal.Round(amount * (0.15m + projects.Count % 6 * 0.03m), 2, MidpointRounding.AwayFromZero);
+            if (!SalesProjectRules.ValidEstimatedGrossProfit(estimate, amount)) throw new InvalidOperationException($"{title} 的预估毛利无效。");
             var remaining = path.Count - stageIndex - 1;
             var account = clients[client % clients.Length];
             var customer = account.Customer;
@@ -243,7 +245,8 @@ internal static partial class Workbench
                 Name = account.Alias + title, OwnerId = seller.Id, CustomerId = customer.Id,
                 ContactIds = [.. contacts.Select(c => c.Id)], ContactNames = [.. contacts.Select(c => c.Name)],
                 ChannelIds = [.. channels.Select(c => c.Id)], ChannelNames = [.. channels.Select(c => c.FullName)],
-                OpportunityAmount = amount, CreatedAt = At(created, 9, random.Next(30, 60)),
+                OpportunityAmount = amount, EstimatedGrossProfit = estimate,
+                CreatedAt = At(created, 9, random.Next(30, 60)),
                 ProjectStatus = projectStatus ?? (((client + owner) % 3) switch { 0 => "committed", 1 => "sprint", _ => "highRisk" }),
                 IsImportant = isImportant, IsLowRisk = isLowRisk,
                 ProjectType = projectType, ExpectedSigningDate = expectedSigningDate ?? expected.AddDays(3)

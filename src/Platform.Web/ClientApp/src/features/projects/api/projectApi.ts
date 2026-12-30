@@ -56,6 +56,7 @@ export interface ProjectIdentity extends ProjectAttributes {
   channelIds?: string[]
   ownerId: string
   opportunityAmount: number
+  estimatedGrossProfit: number
 }
 
 export interface ContactChoice extends Choice {
@@ -198,6 +199,7 @@ export interface ProjectSummary extends ProjectAttributes {
   stagePath: number[]
   result: ProjectResult
   opportunityAmount: number | null
+  estimatedGrossProfit: number | null
   /** Source labels are descriptive only. Local stages and results drive the workflow. */
   sourceId?: string | null
   sourceStage?: string | null
@@ -219,6 +221,7 @@ export interface ProjectDetail extends ProjectSummary {
   createdAt: number
   version: number
   allowedProjectTypes: ProjectType[]
+  progressBlockReason: string | null
   stageReady: boolean
   canComplete: boolean
   content: {

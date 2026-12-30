@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,6 +12,16 @@ namespace Platform.IntegrationTests.Tests.Api;
 
 public sealed partial class SalesProjectsTests
 {
+    private static async Task AssertProgressBlocked(HttpClient client, string path, object input, JsonElement project)
+    {
+        var reason = project.GetProperty("progressBlockReason").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(reason));
+        using var response = await client.PostAsJsonAsync(path, input, Token);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(Token);
+        Assert.Equal(reason, body.GetProperty("message").GetString());
+    }
+
     [Fact]
     public async Task SourceProjectsAreSearchableWithoutMakingUnknownStatusOrDisabledOwnersAssignable()
     {
@@ -28,6 +39,7 @@ public sealed partial class SalesProjectsTests
         row.SourceIssue = "来源渠道编号：private-channel-123";
         row.Write(new() { Events = [new(row.CreatedAt, Guid.Empty, "系统", "directorySync", row.SourceIssue)] });
         row.OpportunityAmount = null;
+        row.EstimatedGrossProfit = null;
         row.ContactIds = [];
         row.ContactNames = [];
         await using (var scope = factory.Services.CreateAsyncScope()) {
@@ -52,6 +64,7 @@ public sealed partial class SalesProjectsTests
             Assert.Equal(row.SourceStatus, value.GetProperty("sourceStatus").GetString());
             Assert.Equal(JsonValueKind.Null, value.GetProperty("sourceIssue").ValueKind);
             Assert.Equal(JsonValueKind.Null, value.GetProperty("opportunityAmount").ValueKind);
+            Assert.Equal(JsonValueKind.Null, value.GetProperty("estimatedGrossProfit").ValueKind);
             AssertLinks(value, [], null);
         }
         Assert.Empty(detail.GetProperty("sourceFields").EnumerateArray());
@@ -68,12 +81,16 @@ public sealed partial class SalesProjectsTests
         var draft = await Draft(admin, row.Id, detail);
         var saved = await Send(client, path + "/stage", FirstStage(Version(draft)), true);
         Assert.False(saved.GetProperty("stageReady").GetBoolean());
-        await BadRequest(client, path + "/advance", new SalesVersionInput(Version(saved)));
+        Assert.Equal("请在「编辑项目资料」中补齐：客户联系人、项目状态、商机金额、预估毛利",
+            saved.GetProperty("progressBlockReason").GetString());
+        await AssertProgressBlocked(client, path + "/advance", new SalesVersionInput(Version(saved)), saved);
         var retain = input with { OwnerId = owner.UserId };
         var edited = await Send(client, path + "/basic", new SalesProjectEdit(Version(saved), retain), true);
         Assert.Equal(owner.UserId, edited.GetProperty("ownerId").GetGuid());
         Assert.Equal(row.SourceId, edited.GetProperty("sourceId").GetString());
         Assert.Equal(1, edited.GetProperty("stage").GetInt32());
+        Assert.Equal(JsonValueKind.Null, edited.GetProperty("progressBlockReason").ValueKind);
+        Assert.Equal(retain.EstimatedGrossProfit, edited.GetProperty("estimatedGrossProfit").GetDecimal());
         Assert.True(edited.GetProperty("stageReady").GetBoolean());
         var advanced = await Send(client, path + "/advance", new SalesVersionInput(Version(edited)));
         Assert.Equal(2, advanced.GetProperty("stage").GetInt32());
@@ -83,14 +100,44 @@ public sealed partial class SalesProjectsTests
     }
 
     [Fact]
+    public async Task ImportedEstimateBlocksQuoteSubmissionButNotDraftsAndCurrentProcurementFieldsAreNotPrerequisites()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        var first = await Login(); using var firstClient = first.Client;
+        var second = await Login(); using var secondClient = second.Client;
+        var approvalVersion = await Configure(sales, first, second);
+        var input = (await Input(sales)) with { ProjectType = "renewal" };
+        var row = ProjectRow(input with { EstimatedGrossProfit = null }, 4);
+        row.SourceId = Guid.NewGuid().ToString("N");
+        var discovery = FirstStage(1);
+        row.Write(new ProjectContent {
+            Requirement = discovery.Requirement!, Budget = discovery.Budget!,
+            Stages = { [1] = new() { Fields = discovery.Fields, CompletedTasks = discovery.CompletedTasks } }
+        });
+        await SaveBoardRows(row);
+        var path = $"/api/sales-projects/{row.Id}";
+        var draft = await Draft(sales, row.Id, await Detail(sales, row.Id));
+        Assert.Equal("请在「编辑项目资料」中补齐：预估毛利", draft.GetProperty("progressBlockReason").GetString());
+        await AssertProgressBlocked(client, path + "/advance", new SalesVersionInput(Version(draft)), draft);
+        var submit = QuotePath(draft) + "/submit";
+        await AssertProgressBlocked(client, submit, new SalesQuoteSubmitInput(Version(draft), approvalVersion), draft);
+        await BadRequest(client, path + "/basic", new SalesProjectEdit(Version(draft), input with { EstimatedGrossProfit = null }), true);
+        var edited = await Send(client, path + "/basic", new SalesProjectEdit(Version(draft), input), true);
+        Assert.Equal(JsonValueKind.Null, edited.GetProperty("progressBlockReason").ValueKind);
+        Assert.False(edited.GetProperty("stageReady").GetBoolean());
+        var submitted = await Send(client, submit, new SalesQuoteSubmitInput(Version(edited), approvalVersion));
+        Assert.Equal("pending", Quotes(submitted)[0].GetProperty("status").GetString());
+    }
+
+    [Fact]
     public async Task ImportedAwardRemainsOpenForWorkButUndatedSignedProjectIsReadOnly()
     {
         var admin = await Login(); using var client = admin.Client;
         var input = await Input(admin);
-        var award = ProjectRow(input, 6);
+        var award = ProjectRow(input with { EstimatedGrossProfit = null }, 6);
         award.SourceId = Guid.NewGuid().ToString("N");
         award.SourceStage = "项目中标";
-        var signed = ProjectRow(input, 7, "won");
+        var signed = ProjectRow(input with { EstimatedGrossProfit = null }, 7, "won");
         signed.SourceId = Guid.NewGuid().ToString("N");
         signed.SourceStage = "已签约";
         signed.CompletedDate = null;
@@ -105,10 +152,16 @@ public sealed partial class SalesProjectsTests
         Assert.Empty(Quotes(followed).EnumerateArray());
         var analysis = await Send(client, path + "/analysis", new SalesAnalysisInput(0, new() { ["needs"] = new("确认需求", false) }), true);
         Assert.True(analysis.GetProperty("canEdit").GetBoolean());
-        await BadRequest(client, path + "/complete", new SalesCompletionInput(Version(followed)));
+        var reason = followed.GetProperty("progressBlockReason").GetString();
+        Assert.Contains("预估毛利", reason);
+        Assert.Contains("回退到「需求识别」", reason);
+        Assert.Contains("客户需求", reason);
+        Assert.DoesNotContain("项目总结", reason);
+        await AssertProgressBlocked(client, path + "/complete", new SalesCompletionInput(Version(followed)), followed);
 
         var closed = await Detail(admin, signed.Id);
         Assert.Equal(7, closed.GetProperty("stage").GetInt32());
+        Assert.Equal(JsonValueKind.Null, closed.GetProperty("progressBlockReason").ValueKind);
         Assert.Equal("won", closed.GetProperty("result").GetString());
         Assert.Equal(JsonValueKind.Null, closed.GetProperty("completedDate").ValueKind);
         Assert.Empty(closed.GetProperty("content").GetProperty("stages").EnumerateObject());

@@ -3,7 +3,7 @@ import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { WorkDatePickerInput } from '@Shared/ui/WorkDatePickerInput'
 import { getBusinessToday, toBusinessDate } from '@Shared/utils/businessDate'
 import { formatMoney } from '@Shared/utils/currency'
-import { useProjectResults } from '../model/projectLabels'
+import { useProjectResults, useStageFieldLabel } from '../model/projectLabels'
 import { changeOutcome, validSignedAmount, type StageDraft } from '../model/workflow'
 import css from './Journey.module.css'
 
@@ -16,15 +16,16 @@ export function ClosingFields({ draft, createdAt, approvedAmount, edit }: {
   const { fields } = draft
   const result = fields.项目结果
   const won = result === 'won'
-  const dateLabel = won ? text('实际签约日期', 'Signing date') : text('完结日期', 'Closing date')
-  const amountLabel = text('实际签约金额（元）', 'Signed amount (CNY)')
-  const summaryLabel = text('项目总结', 'Project summary')
+  const fieldLabel = useStageFieldLabel(won)
+  const dateLabel = fieldLabel('完结日期')
+  const amountLabel = fieldLabel('实际签约金额')
+  const summaryLabel = fieldLabel('项目总结')
   const guidance = won ? text('哪些做法促成了签约？后续交付和回款还有哪些注意事项？', 'What secured the deal? Note any delivery or payment considerations.')
     : result === 'lost' ? text('在哪个环节失去优势？下次遇到同类项目，准备怎么改进？', 'Where did we lose the advantage? What would we change next time?')
       : result === 'invalid' ? text('项目何时、因何停止？有哪些经验，后续是否需要重新跟进？', 'When and why did work stop? Note lessons and whether to follow up.')
         : text('说明项目结果的原因，总结经验和后续安排', 'Explain the outcome, lessons learned and next steps')
   if (!edit) {
-    const rows = [[text('项目结果', 'Outcome'), results[result]], [dateLabel, fields.完结日期]]
+    const rows = [[fieldLabel('项目结果'), results[result]], [dateLabel, fields.完结日期]]
     if (won) rows.push([amountLabel, fields.实际签约金额 && formatMoney(Number(fields.实际签约金额))])
     rows.push([summaryLabel, fields.项目总结])
     return <Stack gap={0}>{rows.map(([label, value]) => <section className={css.readField} key={label}>
@@ -33,7 +34,7 @@ export function ClosingFields({ draft, createdAt, approvedAmount, edit }: {
   }
   function field(name: string, value: string) { edit?.({ fields: { ...fields, [name]: value } }) }
   return <Stack gap="md" className={css.editFields}>
-    <Radio.Group label={text('项目结果', 'Outcome')} value={result} required
+    <Radio.Group label={fieldLabel('项目结果')} value={result} required
       onChange={next => edit(changeOutcome(draft, next, today, approvedAmount))}>
       <Group gap="xl" mt={4}>{['won', 'lost', 'invalid'].map(key => <Radio key={key} value={key} label={results[key]} />)}</Group>
     </Radio.Group>

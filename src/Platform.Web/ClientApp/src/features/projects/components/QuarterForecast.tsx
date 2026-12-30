@@ -75,11 +75,10 @@ export function QuarterForecast({ data }: { data: ProjectForecast }) {
     key: keyof Pick<ForecastQuarter, 'committed' | 'lowRisk' | 'otherSprint' | 'highRisk'>
     label: string
     dot: string
-    indent?: boolean
   }[] = [
     { key: 'committed', label: text('必签', 'Committed'), dot: 'light-dark(var(--mantine-color-teal-7), var(--mantine-color-teal-4))' },
-    { key: 'lowRisk', label: text('冲刺勾选（低风险）', 'Stretch (low risk)'), dot: 'var(--app-measure)', indent: true },
-    { key: 'otherSprint', label: text('冲刺未勾选', 'Stretch (other)'), dot: 'var(--app-measure-secondary)', indent: true },
+    { key: 'lowRisk', label: text('冲刺勾选（低风险）', 'Stretch (low risk)'), dot: 'var(--app-measure)' },
+    { key: 'otherSprint', label: text('冲刺未勾选', 'Stretch (other)'), dot: 'var(--app-measure-secondary)' },
     { key: 'highRisk', label: text('高风险', 'High risk'), dot: 'light-dark(var(--mantine-color-red-6), var(--mantine-color-red-5))' },
   ]
 
@@ -233,7 +232,7 @@ export function QuarterForecast({ data }: { data: ProjectForecast }) {
                 {pipelineRows.map((row) => (
                   <Table.Tr key={row.key}>
                     <Table.Th scope="row">
-                      <span className={css.categoryCell} data-indent={row.indent || undefined}>
+                      <span className={css.categoryCell}>
                         <i style={{ backgroundColor: row.dot }} aria-hidden="true" />
                         {row.label}
                       </span>

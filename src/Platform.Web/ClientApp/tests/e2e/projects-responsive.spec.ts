@@ -25,11 +25,11 @@ async function setup(page: Page, reviewer = false) {
   const steps = [{ label: '初审', userId: 'reviewer' }, { label: '复核', userId: 'sales' }]
   const project: ProjectDetail = {
     ...base, id, code: 'XM001', name: projectName, stage: 4, result: 'open', createdAt: timestamp, updatedAt: timestamp,
-    opportunityAmount: 9999999999.99, projectStatus: 'highRisk', isImportant: false, isLowRisk: false,
+    opportunityAmount: 9999999999.99, estimatedGrossProfit: 1888888888.99, projectStatus: 'highRisk', isImportant: false, isLowRisk: false,
     projectType: 'initialContact', expectedSigningDate: date,
     stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: ['initialContact', 'other'],
     contacts: [{ id: 'contact', name: '联系人' }], channels: [],
-    completedDate: null, version: 1, stageReady: false, canComplete: false,
+    completedDate: null, version: 1, progressBlockReason: null, stageReady: false, canComplete: false,
     content: {
       requirement: '安装需求', budget: '预算', stages: {}, completedBy: null,
       quotes: [{
@@ -80,7 +80,7 @@ test('facts-direct', { tag: '@项目摘要按完整字段换排，不拆开标�
   project.customerName = '华东精密传动设备有限公司'
   await page.goto(`/projects/${id}`)
   const facts = page.getByLabel('项目基本信息')
-  await expect(facts.locator('dd')).toHaveCount(8)
+  await expect(facts.locator('dd')).toHaveCount(10)
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
   for (const width of [desktopMinWidth, 1560]) {
     await page.setViewportSize({ width, height: 900 })
@@ -91,7 +91,7 @@ test('facts-direct', { tag: '@项目摘要按完整字段换排，不拆开标�
       ).map(node => node.textContent),
       overflow: list.scrollWidth > list.clientWidth + 1,
     }))
-    expect(layout).toEqual({ rows: width === desktopMinWidth ? 2 : 1, wrapped: [], overflow: false })
+    expect(layout).toEqual({ rows: 2, wrapped: [], overflow: false })
   }
 })
 
@@ -113,8 +113,10 @@ test('linked-facts', { tag: '@项目列表与摘要显示多位联系人，长�
   await expect(channels).toHaveText(`东海信息、${longName}`)
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
   const tops = await facts.locator('dt').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top))
-  expect(new Set(tops.slice(0, 8)).size).toBe(1)
-  expect(tops[8]).toBeGreaterThan(tops[0])
+  expect(new Set(tops.slice(0, 5)).size).toBe(1)
+  expect(new Set(tops.slice(5, 10)).size).toBe(1)
+  expect(tops[5]).toBeGreaterThan(tops[0])
+  expect(tops[10]).toBeGreaterThan(tops[5])
   expect(await channels.evaluate(node => node.clientHeight > parseFloat(getComputedStyle(node).lineHeight) &&
     node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1)).toBe(true)
   await fits(page)

@@ -65,13 +65,29 @@ export function saleByMargin(cost: number, margin: number) {
   return cents > 100_000_000_000_000n ? null : Number(cents) / 100
 }
 
+function marginBasisPoints(profit: bigint, revenue: bigint) {
+  return (profit * 10_000n + revenue / 2n) / revenue
+}
+
+/** Only the estimate in cents is persisted; never round-trip through the displayed rate. */
+export function estimatedMargin(revenue: number, profit: number) {
+  const cents = toScaledBigInt(revenue, 2)
+  if (cents <= 0n) return ''
+  return String(Number(marginBasisPoints(toScaledBigInt(profit, 2), cents)) / 100)
+}
+
+export function estimatedProfitAtMargin(revenue: number, margin: number) {
+  const product = toScaledBigInt(revenue, 2) * toScaledBigInt(margin, 2)
+  return Number((product + 5000n) / 10_000n) / 100
+}
+
 /** Use saved tax-inclusive totals. Round the margin once to the nearest basis point, including losses. */
 export function computeGrossProfit(quoteTotal: number, costTotal: number) {
   const revenue = toScaledBigInt(quoteTotal, 2)
   if (revenue <= 0n) return null
   const profit = revenue - toScaledBigInt(costTotal, 2)
   const magnitude = profit < 0n ? -profit : profit
-  const basisPoints = (magnitude * 10_000n + revenue / 2n) / revenue
+  const basisPoints = marginBasisPoints(magnitude, revenue)
   const sign = profit < 0n && basisPoints > 0n ? '-' : ''
   return {
     amount: Number(profit) / 100,

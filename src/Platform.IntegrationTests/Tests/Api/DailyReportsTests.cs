@@ -175,7 +175,7 @@ public sealed class DailyReportsTests(WebApplicationTestFactory factory)
         var project = new SalesProject
         {
             CustomerId = customer.Id, Name = "验收项目", OwnerId = owner.Id, ContactIds = [Guid.NewGuid()], ContactNames = ["采购"],
-            ProjectStatus = "committed", ProjectType = "initialContact", OpportunityAmount = 10000,
+            ProjectStatus = "committed", ProjectType = "initialContact", OpportunityAmount = 10000, EstimatedGrossProfit = 2500,
             CreatedAt = new DateTimeOffset(2023, 12, 30, 0, 0, 0, TimeSpan.Zero), ExpectedSigningDate = Day.AddMonths(1)
         };
         var content = project.Read();

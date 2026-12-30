@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changeOutcome, chooseCustomer, chooseProjectStatus, initialIdentity, projectChoices, projectInput, projectQuotes, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback, validSignedAmount } from './workflow'
+import { changeOutcome, chooseCustomer, chooseProjectStatus, initialIdentity, projectChoices, projectEstimate, projectInput, projectQuotes, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback, validSignedAmount } from './workflow'
 import { convertFilterAmounts, emptyFilters, filterErrors, projectPeriods, projectQuery, selectStage } from './projectFilters'
 import type { ProjectDetail, ProjectMetadata, ProjectQuote } from '../api/projectApi'
 
@@ -17,10 +17,10 @@ const project: ProjectDetail = {
   id: 'p', version: 3, name: '项目', code: 'P', stage: 1, result: 'open', customerId: 'client', customerName: '客户',
   contacts: [{ id: 'second', name: '李工' }, { id: 'first', name: '周工' }],
   channels: [{ id: 'west', fullName: '西岭科技' }, { id: 'east', fullName: '东海信息' }],
-  ownerId: 'me', ownerName: '我', opportunityAmount: 123, isImportant: false, isLowRisk: false,
+  ownerId: 'me', ownerName: '我', opportunityAmount: 123, estimatedGrossProfit: 24.6, isImportant: false, isLowRisk: false,
   projectStatus: 'sprint', projectType: 'renewal', expectedSigningDate: '2027-04-01',
   stagePath: [1, 4, 6], allowedProjectTypes: ['initialContact', 'other', 'under100k', 'renewal'],
-  createdAt: 0, updatedAt: 0, completedDate: null, stageReady: false, canComplete: false,
+  createdAt: 0, updatedAt: 0, completedDate: null, progressBlockReason: null, stageReady: false, canComplete: false,
   content: { requirement: '', budget: '', stages: {}, quotes: [], followUps: [], events: [], completedBy: null },
 }
 
@@ -42,21 +42,23 @@ const approvedQuote: ProjectQuote = {
 }
 
 describe('项目建档与阶段边界', () => {
-  it('新建项目只预填当前负责销售，状态、类型、预签时间和商机金额留空', () => {
+  it('新建项目只预填当前负责销售，状态、类型、预签时间和金额留空', () => {
     const blank = initialIdentity(meta)
     expect(blank).toEqual({
       name: '', customerId: '', contacts: [], channels: [], ownerId: 'me',
-      projectStatus: null, projectType: null, expectedSigningDate: null, opportunityAmount: '', isImportant: false, isLowRisk: false,
+      projectStatus: null, projectType: null, expectedSigningDate: null, opportunityAmount: '', estimate: { basis: 'profit', value: '' },
+      isImportant: false, isLowRisk: false,
     })
     expect(projectInput(blank, true)).toBeNull()
   })
   it('新建项目至少选择一位联系人，渠道可留空', () => {
     const selection = { projectStatus: 'committed', projectType: 'under100k', expectedSigningDate: '2027-02-01' } as const
-    const draft = { ...initialIdentity(meta), name: '新项目', customerId: 'client', opportunityAmount: '1', ...selection }
+    const draft = { ...initialIdentity(meta), name: '新项目', customerId: 'client', opportunityAmount: '1',
+      estimate: { basis: 'margin', value: '15' } as const, ...selection }
     expect(projectInput(draft, true)).toBeNull()
     expect(projectInput({ ...draft, contacts: [project.contacts[0]] }, true))
       .toEqual({ name: '新项目', ownerId: 'me', customerId: 'client', contactIds: ['second'], channelIds: [],
-        opportunityAmount: 1, isImportant: false, isLowRisk: false, ...selection })
+        opportunityAmount: 1, estimatedGrossProfit: 0.15, isImportant: false, isLowRisk: false, ...selection })
   })
   it('冲刺项目回显两个标记，切换状态只清除低风险，切回冲刺不恢复', () => {
     const draft = initialIdentity(meta, { ...project, isImportant: true, isLowRisk: true })
@@ -76,10 +78,12 @@ describe('项目建档与阶段边界', () => {
     const inactive = { id: 'former', name: '原销售' }
     const draft = initialIdentity({ ...meta, isAdmin: true, filterUsers: [inactive] }, {
       ...project, sourceId: 'source', sourceStage: '项目中标', ownerId: inactive.id, ownerName: inactive.name,
-      projectStatus: 'unknown', opportunityAmount: null, contacts: [],
+      projectStatus: 'unknown', opportunityAmount: null, estimatedGrossProfit: null, contacts: [],
     })
     expect(draft).toMatchObject({ ownerId: inactive.id, opportunityAmount: '', expectedSigningDate: project.expectedSigningDate })
-    const filled = { ...draft, opportunityAmount: '0.01', contacts: project.contacts }
+    expect(draft.estimate.value).toBe('')
+    const filled = { ...draft, opportunityAmount: '0.01', contacts: project.contacts,
+      estimate: { basis: 'profit', value: '0.01' } as const }
     expect(projectInput(filled, true)).toBeNull()
     const ready = chooseProjectStatus(filled, 'committed')
     expect(projectInput({ ...ready, contacts: [] }, true)).toBeNull()
@@ -108,11 +112,11 @@ describe('项目建档与阶段边界', () => {
   })
   it('编辑时回显到分，整数不补零，始终按原金额提交数值', () => {
     for (const value of [0.01, 1.5, 123, 123.09, 9999999999.99]) {
-      const draft = initialIdentity(meta, { ...project, opportunityAmount: value })
+      const draft = initialIdentity(meta, { ...project, opportunityAmount: value, estimatedGrossProfit: 0.01 })
       expect(draft.opportunityAmount).toBe(String(value))
       expect(projectInput(draft, true)?.opportunityAmount).toBe(value)
     }
-    const draft = initialIdentity(meta, project)
+    const draft = initialIdentity(meta, { ...project, estimatedGrossProfit: 0.1 })
     expect(projectInput({ ...draft, opportunityAmount: ' 1.00 ' }, true)?.opportunityAmount).toBe(1)
   })
   it('商机金额必填，拒绝零、负数、三位及以上小数、超限及非十进制写法', () => {
@@ -121,12 +125,54 @@ describe('项目建档与阶段边界', () => {
       expect(projectInput({ ...draft, opportunityAmount }, true)).toBeNull()
     }
   })
+  it('手填毛利和毛利率均以最后修改的一项为准，不用显示率覆盖原金额', () => {
+    const draft = initialIdentity(meta, { ...project, opportunityAmount: 30000, estimatedGrossProfit: 1000.01 })
+    expect(projectEstimate(30000, draft.estimate)).toMatchObject({ profit: '1000.01', margin: '3.33' })
+    expect(projectEstimate(40000, draft.estimate)).toMatchObject({ profit: '1000.01', margin: '2.5' })
+    expect(projectInput(draft, true)?.estimatedGrossProfit).toBe(1000.01)
+    const estimate = { basis: 'margin', value: '12.5' } as const
+    expect(projectEstimate(null, estimate)).toMatchObject({ profit: '', margin: '12.5', estimatedGrossProfit: null })
+    expect(projectEstimate(10.04, estimate).profit).toBe('1.26')
+    expect(projectInput({ ...draft, estimate, opportunityAmount: '100' }, true)?.estimatedGrossProfit).toBe(12.5)
+    expect(projectEstimate(9999999999.99, { basis: 'margin', value: '100' }).estimatedGrossProfit).toBe(9999999999.99)
+    expect(projectEstimate(200, { basis: 'profit', value: '2.01' }).margin).toBe('1.01')
+  })
+  it('毛利率可带百分号，粘贴金额与手输金额按同一数值计算和提交', () => {
+    const draft = initialIdentity(meta, project)
+    for (const value of ['15', '15%', '15 ％', '１５％', '１５．００%']) {
+      const estimate = { basis: 'margin', value } as const
+      expect(projectEstimate(120000, estimate)).toMatchObject({ profit: '18000', issue: null })
+      expect(projectInput({ ...draft, opportunityAmount: '￥１２０，０００．００', estimate }, true))
+        .toMatchObject({ opportunityAmount: 120000, estimatedGrossProfit: 18000 })
+    }
+    expect(projectInput({ ...draft, opportunityAmount: '¥120,000.00', estimate: { basis: 'profit', value: '18,000 元' } }, true))
+      .toMatchObject({ opportunityAmount: 120000, estimatedGrossProfit: 18000 })
+    for (const opportunityAmount of ['12,50', '12,00,000', '5万元', '15%', '12,000.123']) {
+      expect(projectInput({ ...draft, opportunityAmount }, true)).toBeNull()
+    }
+    for (const value of ['12%%', '1%5', '12元', '1,000', '%']) {
+      expect(projectEstimate(120000, { basis: 'margin', value }).issue).toBe('margin')
+    }
+    expect(projectEstimate(120000, { basis: 'profit', value: '12%' }).issue).toBe('profit')
+  })
+  it('预估毛利必填，非法金额、毛利率和折算不足一分的结果均不提交', () => {
+    const draft = initialIdentity(meta, { ...project, opportunityAmount: 100 })
+    for (const basis of ['profit', 'margin'] as const) {
+      for (const value of ['', ' ', '0', '100.01', '-1', '1.000', '0.001', '1e1', '1.']) {
+        expect(projectInput({ ...draft, estimate: { basis, value } }, true)).toBeNull()
+      }
+    }
+    const estimate = { basis: 'margin', value: '49.99' } as const
+    expect(projectInput({ ...draft, opportunityAmount: '0.01', estimate }, true)).toBeNull()
+    expect(projectEstimate(0.01, estimate).issue).toBe('rounding')
+    expect(projectEstimate(0.01, { basis: 'margin', value: '50' }).estimatedGrossProfit).toBe(0.01)
+  })
   it('编辑回显多位联系人和多家渠道，只按选择顺序提交编号，渠道可显式清空', () => {
     const draft = initialIdentity(meta, project)
     expect(draft).toMatchObject({ contacts: project.contacts, channels: project.channels })
     expect(projectInput(draft, true)).toEqual({
       name: project.name, customerId: 'client', contactIds: ['second', 'first'], channelIds: ['west', 'east'], ownerId: 'me',
-      opportunityAmount: 123, projectStatus: 'sprint', projectType: 'renewal', expectedSigningDate: '2027-04-01',
+      opportunityAmount: 123, estimatedGrossProfit: 24.6, projectStatus: 'sprint', projectType: 'renewal', expectedSigningDate: '2027-04-01',
       isImportant: false, isLowRisk: false,
     })
     expect(projectInput({ ...draft, channels: [] }, true)?.channelIds).toEqual([])
@@ -163,15 +209,16 @@ describe('项目建档与阶段边界', () => {
   })
   it('需求识别同时统计原有两项和问因方值碍，保留部分填写并按阶段字段提交', () => {
     const empty = stageDraft(project, first)
-    expect(stageGaps(first, empty)).toEqual({ fields: 7, tasks: 1 })
+    expect(stageGaps(first, empty)).toEqual({ fields: 7, tasks: 1,
+      missingFields: ['客户需求', '预算或资金情况', ...first.fields], missingTasks: first.tasks })
     const saved = { fields: { 问题: '机房空间不足', 动因: '  ' }, completedTasks: first.tasks }
     const current = { ...standard, content: { ...standard.content, requirement: '新建机房', budget: '待评估', stages: { 1: saved } } }
     const draft = stageDraft(current, first)
     expect(draft.fields).toEqual({ 问题: '机房空间不足', 动因: '  ', 方法: '', 价值: '', 阻碍: '' })
-    expect(stageGaps(first, draft)).toEqual({ fields: 4, tasks: 0 })
+    expect(stageGaps(first, draft)).toEqual({ fields: 4, tasks: 0, missingFields: ['动因', '方法', '价值', '阻碍'], missingTasks: [] })
     const fields = { ...draft.fields, 动因: '新设备即将到货', 方法: '扩建', 价值: '满足扩容', 阻碍: '选址' }
     const ready = { ...draft, fields }
-    expect(stageGaps(first, ready)).toEqual({ fields: 0, tasks: 0 })
+    expect(stageGaps(first, ready)).toEqual({ fields: 0, tasks: 0, missingFields: [], missingTasks: [] })
     expect(stageCommand(current, ready)).toEqual({
       version: 3, stage: 1, fields, completedTasks: first.tasks, requirement: '新建机房', budget: '待评估',
     })
@@ -211,12 +258,12 @@ describe('项目建档与阶段边界', () => {
     const draft = stageDraft(current, closing)
     const won = changeOutcome(draft, 'won', '2026-12-10', 120.5)
     expect(won.fields.实际签约金额).toBe('120.5')
-    expect(stageGaps(closing, won)).toEqual({ fields: 1, tasks: 3 })
+    expect(stageGaps(closing, won)).toEqual({ fields: 1, tasks: 3, missingFields: ['项目总结'], missingTasks: closing.tasks })
     const ready = { ...won, completedTasks: closing.tasks, fields: { ...won.fields, 项目总结: '达成预期，分批供货' } }
-    expect(stageGaps(closing, ready)).toEqual({ fields: 0, tasks: 0 })
+    expect(stageGaps(closing, ready)).toEqual({ fields: 0, tasks: 0, missingFields: [], missingTasks: [] })
     for (const result of ['lost', 'invalid']) {
       const changed = changeOutcome(ready, result, '2026-12-11')
-      expect(stageGaps(closing, changed)).toEqual({ fields: 0, tasks: 0 })
+      expect(stageGaps(closing, changed)).toEqual({ fields: 0, tasks: 0, missingFields: [], missingTasks: [] })
       expect(stageCommand(current, changed)).toEqual({ version: current.version, stage: 6, completedTasks: [],
         fields: { 项目结果: result, 实际签约金额: '', 完结日期: '2026-12-10', 项目总结: '达成预期，分批供货' } })
     }
@@ -224,7 +271,7 @@ describe('项目建档与阶段边界', () => {
     for (const value of ['0', '1e3', '0.005', '-1', '1000000000000.01']) expect(validSignedAmount(value)).toBe(false)
   })
   it.each(['initialContact', 'other'] as const)('%s 按标准路径展示，不因金额较低而跳过阶段', projectType => {
-    const current = { ...standard, projectType, stage: 4, opportunityAmount: 0.01 }
+    const current = { ...standard, projectType, stage: 4, opportunityAmount: 0.01, estimatedGrossProfit: 0.01 }
     expect(projectInput(initialIdentity(meta, current), true)?.projectType).toBe(projectType)
     expect(projectSteps(current, meta)).toEqual(meta.stages)
     expect(stageRollback(current, meta)?.targets).toEqual(meta.stages.slice(0, 3))

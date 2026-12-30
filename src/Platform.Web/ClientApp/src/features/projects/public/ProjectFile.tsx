@@ -2,7 +2,7 @@ import { Alert, Badge, Button, Group, Stack, Text, Title } from '@mantine/core'
 import {
   mdiAccountNetworkOutline, mdiAccountTieOutline, mdiCalendarClockOutline, mdiCardAccountDetailsOutline, mdiCashMultiple,
   mdiFileChartOutline, mdiFileDocumentOutline, mdiHistory, mdiNoteTextOutline, mdiOfficeBuildingOutline, mdiPencilOutline, mdiPlus, mdiPound,
-  mdiFlagOutline, mdiTagOutline, mdiTransitConnectionVariant,
+  mdiCashPlus, mdiFlagOutline, mdiPercentOutline, mdiTagOutline, mdiTransitConnectionVariant,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useEffect, useState } from 'react'
@@ -12,6 +12,7 @@ import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { Empty } from '@Shared/ui/Empty'
 import { IconTabs } from '@App/layout/IconTabs'
 import { closingStage } from '../model/workflow'
+import { estimatedMargin } from '../model/quoteMath'
 import { customerReturn } from '@Features/customers/public/customerLinks'
 import { planReturn } from '@Features/marketing/public/planLinks'
 import { FormActions } from '@Shared/ui/FormActions'
@@ -69,6 +70,8 @@ function ProjectFacts({ project, canReadChannels }: { project: ProjectDetail; ca
   const separator = text('、', ', ')
   const channels = canReadChannels && project.channels?.map(({ fullName }) => fullName).join(separator)
   const { statusLabel, types } = useProjectLabels()
+  const margin = project.estimatedGrossProfit != null && project.opportunityAmount != null
+    ? estimatedMargin(project.opportunityAmount, project.estimatedGrossProfit) : ''
   function fact(icon: string, label: string, value: string, className?: string) {
     return <div className={className}>
       <dt><Icon path={icon} size={0.72} aria-hidden />{label}</dt>
@@ -84,6 +87,8 @@ function ProjectFacts({ project, canReadChannels }: { project: ProjectDetail; ca
       {fact(mdiFlagOutline, text('项目状态', 'Project status'), statusLabel(project))}
       {fact(mdiTagOutline, text('项目类型', 'Project type'), types[project.projectType])}
       {fact(mdiCashMultiple, text('商机金额（元）', 'Opportunity amount (CNY)'), formatOpportunityAmount(project.opportunityAmount), css.amount)}
+      {fact(mdiCashPlus, text('预估毛利（元）', 'Estimated gross profit (CNY)'), formatOpportunityAmount(project.estimatedGrossProfit), css.amount)}
+      {fact(mdiPercentOutline, text('预估毛利率', 'Estimated gross margin'), margin ? `${margin}%` : '—')}
       {fact(mdiCalendarClockOutline, text('预签时间', 'Expected signing date'), project.expectedSigningDate)}
       {channels && fact(mdiAccountNetworkOutline, text('关联渠道', 'Linked channels'), channels, css.channels)}
     </dl>

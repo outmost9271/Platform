@@ -1,5 +1,6 @@
-import { contractChain, type ChainDraft } from './contractChain'
-import { calculatePricing, categories, price, type PricingDraft } from './quotePricing'
+import { maxLevels, minLevels } from './approvalRoutes'
+import { contractChain, dealError, type ChainDraft } from './contractChain'
+import { calculatePricing, categories, categoryLabel, price, type PricingDraft } from './quotePricing'
 import type { ApprovalStepConfig, ContractRow, ProjectDetail, ProjectMetadata, ProjectQuote, QuoteCategory, QuoteLine } from '../api/projectApi'
 export { categories, categoryLabel } from './quotePricing'
 
@@ -7,7 +8,7 @@ export const quoteStage = 4
 
 type BidText = (zh: string, en: string) => string
 
-type BidProject = Pick<ProjectDetail, 'stage' | 'result' | 'ownerId'> & {
+type BidProject = Pick<ProjectDetail, 'stage' | 'result' | 'ownerId' | 'progressBlockReason'> & {
   content: Pick<ProjectDetail['content'], 'quotes'>
 }
 
@@ -30,6 +31,7 @@ export function selectBid(
   const author = open && (meta.isAdmin || project.ownerId === meta.userId)
   const canEdit = author && quote?.status === 'draft'
   const active = activeBid(quotes)
+  const showSubmit = canEdit && procurement && !active
   const submitter = quote?.submittedBy === meta.userId
   const pending = quote?.steps.findIndex((step) => step.status === 'pending') ?? -1
   const assigned = procurement && quote?.status === 'pending' && meta.canApprove && !submitter &&
@@ -40,7 +42,8 @@ export function selectBid(
     canCreate: author && !missing,
     canCopy: author && !!quote,
     canEdit,
-    canSubmit: canEdit && procurement && !active,
+    showSubmit,
+    canSubmit: showSubmit && !project.progressBlockReason,
     canWithdraw: procurement && ((quote?.status === 'pending' && (author || submitter)) ||
       (quote?.status === 'approved' && submitter)),
     decisionStep: assigned ? pending : null,
@@ -50,16 +53,23 @@ export function selectBid(
 export function submissionIssue(
   steps: readonly ApprovalStepConfig[], meta: Pick<ProjectMetadata, 'users' | 'userId'>, text: BidText
 ) {
-  const people = new Set(steps.map((step) => step.userId))
-  if (steps.length < 2 || steps.length > 10 || people.size !== steps.length ||
-    steps.some((step) => !step.label?.trim() || step.label.trim().length > 100 || !step.userId)) {
-    return text('审批链无效，请联系管理员检查审批设置。', 'Ask an administrator to correct the approval chain.')
+  if (steps.length < minLevels || steps.length > maxLevels) return text(
+    `请联系管理员将审批路线设为 ${minLevels} 至 ${maxLevels} 级。`, `Ask an administrator to configure ${minLevels}–${maxLevels} approval levels.`)
+  const invalid = steps.findIndex(step => !step.label?.trim() || step.label.trim().length > 100 || !step.userId)
+  if (invalid >= 0) return text(`请联系管理员核对第 ${invalid + 1} 级审批名称和审批人。`,
+    `Ask an administrator to check the name and reviewer at level ${invalid + 1}.`)
+  const duplicate = steps.findIndex((step, i) => steps.findIndex(other => other.userId === step.userId) !== i)
+  if (duplicate >= 0) return text(`第 ${duplicate + 1} 级审批人重复，请联系管理员更换。`,
+    `Ask an administrator to replace the duplicate reviewer at level ${duplicate + 1}.`)
+  const ownStep = steps.findIndex(step => step.userId === meta.userId)
+  if (ownStep >= 0) {
+    return text(`你是第 ${ownStep + 1} 级审批人，不能提交自己的报价。请联系管理员调整审批路线。`,
+      `You are the level ${ownStep + 1} reviewer. Ask an administrator to change the route before submitting your quote.`)
   }
-  if (people.has(meta.userId)) {
-    return text('你在审批链中，不能提交该报价单。', 'You cannot submit a quote you are assigned to review.')
-  }
-  if (steps.some((step) => !meta.users.some((user) => user.id === step.userId))) {
-    return text('审批人不可用，请联系管理员核对账号。', 'Ask an administrator to check unavailable reviewers.')
+  const unavailable = steps.findIndex(step => !meta.users.some(user => user.id === step.userId))
+  if (unavailable >= 0) {
+    return text(`第 ${unavailable + 1} 级审批人不可用，请联系管理员核对账号。`,
+      `Ask an administrator to check the unavailable reviewer at level ${unavailable + 1}.`)
   }
   return null
 }
@@ -157,7 +167,7 @@ export function validateSheet(draft: BidDraft, text: BidText, availableChannels?
   const totalError = total !== null && (total <= 0 || total > 1_000_000_000_000)
     ? text('报价总额须大于零且不超过一万亿元', 'The total must be above zero and at most CNY 1 trillion.')
     : costTotal !== null && costTotal > 1_000_000_000_000 ? text('采购成本不能超过一万亿元', 'Cost cannot exceed CNY 1 trillion.') : undefined
-  const noteError = draft.note.length > 4000 ? text('产品配置说明不能超过 4000 字', 'Use at most 4,000 characters.') : undefined
+  const noteError = draft.note.length > 4000 ? text('产品配置说明不能超过 4000 字', 'Use at most 4,000 characters for configuration notes.') : undefined
   const valid = !countError && !totalError && !noteError && chainValid && lines.length === rows.length &&
     !Object.keys(pricingErrors).length && !Object.keys(rateErrors).length && rows.every(row => !Object.keys(row.errors).length)
   return { rows, ...summary, chain, countError, totalError, noteError, pricingErrors, rateErrors,
@@ -165,3 +175,37 @@ export function validateSheet(draft: BidDraft, text: BidText, availableChannels?
 }
 
 export type BidReport = ReturnType<typeof validateSheet>
+
+/** Keep the action bar short. Saving or submitting still reveals all errors and focuses the first field. */
+export function firstBidIssue(draft: BidDraft, report: BidReport, text: BidText) {
+  if (report.input) return null
+  if (report.countError) return text('产品明细：', 'Product items: ') + report.countError
+  for (const [index, row] of report.rows.entries()) {
+    const issue = Object.entries(row.errors)[0]
+    if (!issue) continue
+    const [key, message] = issue
+    const labels: Record<string, string> = {
+      quantity: text('数量', ' quantity'), costPrice: text('采购单价', ' purchase price'), unitPrice: text('销售单价', ' sale price'),
+      specification: text('规格说明', ' specification'), taxRate: text('税率', ' tax rate'), remark: text('备注', ' notes'),
+    }
+    const field = labels[key] ?? ''
+    return text(`产品明细第 ${index + 1} 行${field}：${message}`, `Item ${index + 1}${field}: ${message}`)
+  }
+  if (report.totalError) return report.totalError
+  if (report.pricingErrors.total) return text('整单含税总价：', 'Quote total incl. tax: ') + report.pricingErrors.total
+  for (const category of categories) {
+    const label = categoryLabel(category, text)
+    if (report.pricingErrors[category]) return label + text('分类报价：', ' subtotal: ') + report.pricingErrors[category]
+    if (report.rateErrors[category]) return label + text('原厂折扣率：', ' vendor discount: ') + report.rateErrors[category]
+  }
+  if (report.noteError) return report.noteError
+  const dealFields = { amount: text('成交金额', 'Sale'), profit: text('毛利金额', 'Gross profit'), margin: text('毛利率', 'Gross margin') }
+  const dealIssue = (issue: NonNullable<ChainDraft['companyIssue']>) => dealFields[issue.field] + text('：', ': ') + dealError(issue, text)
+  if (draft.companyIssue) return text('合同链「我司出货」', 'Contract chain, our company: ') + dealIssue(draft.companyIssue)
+  for (const [index, row] of report.chain.entries()) {
+    const issue = draft.partners[index].issue
+    const error = row.errors.channelId ?? row.errors.roles ?? (issue ? dealIssue(issue) : row.errors.amount)
+    if (error) return text(`合同链第 ${index + 1} 家渠道：${error}`, `Reseller ${index + 1} in the contract chain: ${error}`)
+  }
+  return text('请核对合同链的渠道数量、角色分工和中标方。', 'Check the number of resellers, roles and winning tier in the contract chain.')
+}
