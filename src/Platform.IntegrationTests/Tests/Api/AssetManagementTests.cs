@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.IntegrationTests.Base;
+using Platform.Web.Features.Account.Models;
 using Platform.Web.Infrastructure.Database;
 using Platform.Web.Infrastructure.Storage;
 using Platform.Web.Shared;
@@ -89,6 +90,45 @@ public class AssetManagementTests(WebApplicationTestFactory factory)
         var userResponse = await userClient.PostAsync("/api/Assets", userUpload,
             TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, userResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task FileReads_RequireAnActiveUserEvenAfterAnAuthenticatedDownload()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var admin = (await IntegrationTestClient.CreateAdminClientAsync(factory)).Client;
+        using var upload = TestFiles.CreateUpload("private"u8.ToArray(), "private.txt", "text/plain");
+        using var uploaded = await admin.PostAsync("/api/Assets", upload, token);
+        uploaded.EnsureSuccessStatusCode();
+        var file = Assert.Single((await uploaded.Content.ReadJsonAsync<List<LocalFile>>())!);
+
+        var session = await IntegrationTestClient.CreateUserClientAsync(factory, Role.User);
+        using var client = session.Client;
+        using var avatar = TestFiles.CreatePngUpload(formName: "file");
+        using var updated = await client.PutAsync("/api/Account/Avatar", avatar, token);
+        updated.EnsureSuccessStatusCode();
+        var profile = await client.GetFromJsonAsync<ProfileUserInfoModel>("/api/Account/Profile",
+            IntegrationTestClient.JsonOptions, token);
+        Assert.NotNull(profile);
+        Assert.NotNull(profile.Avatar);
+
+        using var anonymous = factory.CreateClient();
+        foreach (var url in new[] { file.Url(), file.Url("logo"), profile.Avatar, UserInfo.BuiltInAdministratorAvatarUrl })
+        {
+            using var download = await client.GetAsync(url, token);
+            Assert.Equal(HttpStatusCode.OK, download.StatusCode);
+            Assert.True(download.Headers.CacheControl?.NoStore);
+            using var denied = await anonymous.GetAsync(url, token);
+            Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+        }
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var account = await db.Users.SingleAsync(u => u.Id == session.User.Id, token);
+        account.IsDisabled = true;
+        await db.SaveChangesAsync(token);
+        using var disabled = await client.GetAsync(file.Url(), token);
+        Assert.Equal(HttpStatusCode.Forbidden, disabled.StatusCode);
     }
 
     [Fact]

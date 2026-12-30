@@ -178,7 +178,7 @@ public class OrganizationTests(WebApplicationTestFactory factory)
         Assert.Equal("小沙鳄Crocodile", profile.RealName);
         Assert.Equal("/assets/builtin-admin-avatar.png", profile.Avatar);
         Assert.True(profile.IsBuiltInAdministrator);
-        using var avatar = await factory.CreateClient().GetAsync(profile.Avatar, token);
+        using var avatar = await self.GetAsync(profile.Avatar, token);
         avatar.EnsureSuccessStatusCode();
         Assert.Equal("image/png", avatar.Content.Headers.ContentType?.MediaType);
 

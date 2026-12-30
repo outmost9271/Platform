@@ -1,14 +1,36 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using System.Net.Mime;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
+using Platform.Web.Features.Account.Models;
+using Platform.Web.Infrastructure.Configuration;
 using Platform.Web.Infrastructure.Logging;
 using Platform.Web.Infrastructure.Storage;
 using Platform.Web.Security;
 
 namespace Platform.Web.Features.Site;
+
+[AttributeUsage(AttributeTargets.Method)]
+internal sealed class RequireUserOrCurrentLogoAttribute : Attribute, IAsyncAuthorizationFilter
+{
+    public Task OnAuthorizationAsync(AuthorizationFilterContext context)
+    {
+        // The download name is caller-controlled; only the configured logo is public.
+        var route = context.RouteData.Values;
+        if (route["filename"] is "logo" && route["hash"] is string hash)
+        {
+            var config = context.HttpContext.RequestServices.GetRequiredService<IOptionsSnapshot<GlobalConfig>>();
+            if (hash == config.Value.LogoHash)
+                return Task.CompletedTask;
+        }
+
+        return new RequireUserAttribute().OnAuthorizationAsync(context);
+    }
+}
 
 /// <summary>
 /// File APIs
@@ -36,8 +58,9 @@ public class AssetsController(
     /// <response code="200">File retrieved successfully</response>
     /// <response code="404">File not found</response>
     /// <response code="400">Failed to retrieve file</response>
+    [RequireUserOrCurrentLogo]
     [HttpGet("[controller]/{hash:length(64)}/{filename:minlength(1)}")]
-    [ResponseCache(Duration = 60 * 60 * 24 * 7)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status400BadRequest)]
@@ -66,6 +89,14 @@ public class AssetsController(
 
         return File(stream, contentType, filename, blob.LastModificationTime, etag);
     }
+
+    [RequireUser]
+    [HttpGet(UserInfo.BuiltInAdministratorAvatarUrl)]
+    [ApiExplorerSettings(IgnoreApi = true)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public IActionResult GetBuiltInAdministratorAvatar() => File(
+        typeof(Program).Assembly.GetManifestResourceStream("Platform.Web.Resources.builtin-admin-avatar.png")!,
+        MediaTypeNames.Image.Png);
 
     /// <summary>
     /// File upload interface

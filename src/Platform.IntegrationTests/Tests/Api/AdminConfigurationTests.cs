@@ -100,8 +100,13 @@ public class AdminConfigurationTests(WebApplicationTestFactory factory, ITestOut
         Assert.False(string.IsNullOrWhiteSpace(hash));
         Assert.False(string.IsNullOrWhiteSpace(configs.GlobalConfig.FaviconHash));
 
-        var asset = await client.GetAsync($"/assets/{hash}/logo", TestContext.Current.CancellationToken);
+        using var anonymous = factory.CreateClient();
+        var logoUrl = $"/assets/{hash}/logo";
+        using var asset = await anonymous.GetAsync(logoUrl, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, asset.StatusCode);
+        Assert.True(asset.Headers.CacheControl?.NoStore);
+        using var alias = await anonymous.GetAsync($"/assets/{hash}/avatar", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, alias.StatusCode);
 
         var files = await client.GetFromJsonAsync<TestArrayResponse<LocalFile>>("/api/Admin/Files?count=500",
             IntegrationTestClient.JsonOptions, TestContext.Current.CancellationToken);
@@ -109,6 +114,8 @@ public class AdminConfigurationTests(WebApplicationTestFactory factory, ITestOut
 
         var reset = await client.DeleteAsync("/api/Admin/Config/Logo", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
+        using var previous = await anonymous.GetAsync(logoUrl, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, previous.StatusCode);
         configs = await client.GetFromJsonAsync<ConfigEditModel>("/api/Admin/Config",
             IntegrationTestClient.JsonOptions, TestContext.Current.CancellationToken);
         Assert.True(string.IsNullOrEmpty(configs!.GlobalConfig!.LogoHash));
