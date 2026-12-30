@@ -3,6 +3,7 @@
   gap: var(--mantine-spacing-md);
   padding-block: 24px var(--mantine-spacing-md);
   background-color: var(--app-nav-surface);
+  @mixin light { border-inline-end: 1px solid var(--app-hairline); }
   overflow-y: auto;
   overscroll-behavior: contain;
 
@@ -44,7 +45,7 @@
   color: var(--mantine-color-dimmed);
   cursor: pointer;
 
-  &:where(a) { color: var(--mantine-color-text); }
+  &:where(a) { color: light-dark(var(--mantine-color-dimmed), var(--mantine-color-text)); }
   &:disabled { cursor: default; opacity: 0.5; }
   &:not(:disabled, [data-active]):is(:hover, [aria-expanded='true']) {
     background-color: var(--app-control-hover);

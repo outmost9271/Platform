@@ -92,15 +92,24 @@ test('button-contrast', { tag: '@主按钮普通、悬停、焦点和按下的�
   }
 })
 
-test('action-surfaces', { tag: '@次操作、分类导航和弹窗按钮不用文字或描边代替底色' }, async ({ page }, info) => {
+function controlSurface(dark: boolean) {
+  return dark
+    ? { background: 'rgb(59, 64, 69)', border: 'rgba(0, 0, 0, 0)' }
+    : { background: 'rgb(255, 255, 255)', border: 'rgb(218, 221, 225)' }
+}
+
+test('action-surfaces', { tag: '@分类导航保留浅底，日间中性按钮与表单共用白底细边' }, async ({ page }, info) => {
   await open(page, info, 'controls')
   const reset = page.getByRole('button', { name: '重置', exact: true })
   const section = page.getByRole('link', { name: '表单与弹窗' })
   await page.getByRole('button', { name: '确认安排' }).click()
   const dialog = page.getByRole('dialog', { name: '确认安排' })
-  for (const control of [section, reset, dialog.getByRole('button', { name: '取消' })]) {
-    await expect(control).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-    await expect(control).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)')
+  const { background, border } = controlSurface(info.project.metadata.scheme === 'dark')
+  await expect(section).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(section).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)')
+  for (const control of [reset, dialog.getByRole('button', { name: '取消' })]) {
+    await expect(control).toHaveCSS('background-color', background)
+    await expect(control).toHaveCSS('border-top-color', border)
   }
   await dialog.getByRole('button', { name: '确认', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('已在示例中确认')
@@ -132,8 +141,7 @@ test('field-focus', { tag: '@页面和弹窗字段使用共享底色与焦点' }
     expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(3)
   }
   const pageField = page.getByRole('form', { name: '示例表单' }).getByLabel('示例名称')
-  const field = dark ? 'rgb(59, 64, 69)' : 'rgb(255, 255, 255)'
-  const border = dark ? 'rgba(0, 0, 0, 0)' : 'rgb(195, 213, 225)'
+  const { background: field, border } = controlSurface(dark)
   const surface = dark ? 'rgb(43, 46, 50)' : 'rgb(255, 255, 255)'
   await expect(page.getByTestId('specimen')).toHaveCSS('background-color', surface)
   await expect(pageField).toHaveCSS('background-color', field)
@@ -219,6 +227,13 @@ test('business-tables', { tag: '@普通展示、整行点击弹窗与指标表�
   const row = page.getByRole('list', { name: '虚拟业务列表' }).getByRole('listitem').first()
   const trigger = row.getByRole('button')
   await expect(trigger).toHaveCount(1)
+  if (info.project.metadata.scheme === 'dark') {
+    await expect(trigger).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect(row).toHaveCSS('box-shadow', 'none')
+  } else {
+    await expect(trigger).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect(row).toHaveCSS('box-shadow', /inset/)
+  }
   await trigger.press('Space')
   const record = page.getByRole('dialog', { name: '示例客户 Alpha' })
   await expect(record.getByText('正常', { exact: true })).toBeVisible()

@@ -56,15 +56,15 @@ it('默认主题以浅色选中项区分导航和实心主操作，自定义品�
     const day = scheme === 'light'
     const tokens = defaults[scheme]
     expect(tokens['--app-page-surface']).toBe(day ? '#FFFFFF' : '#2B2E32')
-    expect(tokens['--app-nav-surface']).toBe(day ? '#EFF8FB' : '#24272B')
-    expect(tokens['--app-page-field']).toBe(day ? '#F2F8FC' : '#3B4045')
+    expect(tokens['--app-nav-surface']).toBe(day ? '#FFFFFF' : '#24272B')
+    expect(tokens['--app-page-field']).toBe(day ? '#F8F9FA' : '#3B4045')
     expect(tokens['--app-input-surface']).toBe(day ? tokens['--app-page-surface'] : tokens['--app-page-field'])
-    expect(tokens['--app-input-border']).toBe(day ? '#C3D5E1' : 'transparent')
-    expect(tokens['--app-list-header-bg']).toBe(day ? '#EAF4FA' : '#363B40')
+    expect(tokens['--app-input-border']).toBe(day ? '#DADDE1' : 'transparent')
+    expect(tokens['--app-list-header-bg']).toBe(day ? '#FFFFFF' : '#363B40')
     expect(tokens['--app-nav-active-bg']).toBe(day ? '#D9F3ED' : 'rgb(47, 76, 75)')
     expect(tokens['--app-nav-active-color']).toBe(day ? '#006456' : '#7BD8C7')
-    expect(tokens['--mantine-color-default']).not.toBe(tokens['--app-page-surface'])
-    expect(tokens['--mantine-color-default-border']).toBe('transparent')
+    expect(tokens['--mantine-color-default']).toBe(tokens['--app-input-surface'])
+    expect(tokens['--mantine-color-default-border']).toBe(tokens['--app-input-border'])
     expect(custom[scheme]['--app-nav-active-bg']).not.toBe(tokens['--app-nav-active-bg'])
     for (const key of [
       '--app-page-surface', '--app-nav-surface', '--app-page-field', '--app-list-header-bg',
@@ -103,7 +103,7 @@ it('正常状态使用比选中项更轻的青绿底，不跟随个人品牌变�
     const page = luminance(css['--app-page-surface'])
     const strength = (bg: string) => Math.abs(luminance(bg) - page)
     expect(strength(css['--mantine-color-teal-light'])).toBeGreaterThan(0)
-    expect(strength(css['--mantine-color-teal-light'])).toBeLessThan(strength(css['--app-tab-active-bg']))
+    expect(strength(css['--mantine-color-teal-light'])).toBeLessThan(strength(css['--app-nav-active-bg']))
     for (const key of ['--mantine-color-teal-light', '--mantine-color-teal-light-hover', '--mantine-color-teal-light-color'] as const) {
       expect(custom[scheme][key]).toBe(css[key])
     }
@@ -185,7 +185,8 @@ it.each(brands)('品牌 %s：按实际日夜表面检查链接、辅助按钮、
     check('--app-tab-active-color', css['--app-tab-active-bg'])
     check('--app-tree-active-color', css['--app-tree-active-bg'])
     check('--app-nav-active-color', css['--app-nav-active-bg'])
-    expect(css['--app-nav-active-bg']).toBe(css['--app-tab-active-bg'])
+    expect(css['--app-tab-active-bg']).toBe(day ? page : css['--app-nav-active-bg'])
+    expect(css['--app-tree-active-bg']).toBe(css['--app-nav-active-bg'])
     expect(css['--app-nav-active-bg']).not.toBe(css['--app-nav-surface'])
     expect(css['--app-nav-active-bg']).not.toBe(css['--app-page-surface'])
     check('--app-list-header-color', css['--app-list-header-bg'])

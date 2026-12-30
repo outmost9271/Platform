@@ -15,10 +15,8 @@ html {
 
 body {
   --app-list-header-radius: 6px;
-  --app-list-stripe: light-dark(
-    color-mix(in srgb, var(--app-list-header-bg) 35%, transparent),
-    color-mix(in srgb, var(--mantine-color-text) 4%, transparent)
-  );
+  --app-list-stripe: light-dark(transparent, color-mix(in srgb, var(--mantine-color-text) 4%, transparent));
+  --app-list-divider: color-mix(in srgb, var(--mantine-color-text) 7%, transparent);
   --app-list-hover: light-dark(var(--app-control-hover), color-mix(in srgb, var(--mantine-color-text) 7%, transparent));
   --app-hairline: color-mix(in srgb, var(--mantine-color-text) 11%, transparent);
   --app-list-pressed: var(--app-hairline);
@@ -49,6 +47,22 @@ body {
 .mantine-ActionIcon-root {
   font-weight: 600;
   transition: background-color var(--app-hover-transition);
+}
+
+.mantine-Button-root[data-variant='default'] {
+  @mixin light { font-weight: 500; }
+}
+
+.mantine-Badge-root[data-variant='light'] {
+  @mixin light {
+    background-color: color-mix(in srgb, var(--badge-bg) 45%, var(--app-page-surface));
+    font-weight: 500;
+  }
+}
+
+/* Use the same separator for native rows and grid records, including stacked tables. */
+:is(ul[data-business-table], table[data-business-table] > tbody) > :not(:last-child) {
+  @mixin light { box-shadow: inset 0 -1px var(--app-list-divider); }
 }
 
 .mantine-InputWrapper-label {
@@ -182,8 +196,10 @@ body .mantine-Input-wrapper:not([data-variant='unstyled'])
 }
 
 ::-webkit-scrollbar-thumb {
-  background: light-dark(var(--app-control-mark), var(--mantine-color-dark-3));
+  background: light-dark(color-mix(in srgb, var(--app-control-mark) 45%, transparent), var(--mantine-color-dark-3));
   border-radius: 3px;
+
+  &:hover { background: light-dark(var(--app-control-mark), var(--mantine-color-dark-3)); }
 }
 
 ::-webkit-scrollbar-track {

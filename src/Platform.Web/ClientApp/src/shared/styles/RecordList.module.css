@@ -54,6 +54,7 @@
 :is(.row, .link) > * { min-inline-size: 0; }
 .link [data-record-title] {
   font-weight: 600;
+  @mixin light { font-weight: 500; }
   transition: color var(--app-hover-transition);
 }
 .link:disabled { cursor: default; }

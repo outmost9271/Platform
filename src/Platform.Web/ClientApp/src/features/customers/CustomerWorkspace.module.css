@@ -36,7 +36,6 @@
   align-items: start;
 }
 .directory > *, .contacts > * { min-inline-size: 0; }
-.directory [data-record-title] { font-weight: 600; }
 
 button.contacts {
   padding-block: var(--mantine-spacing-md);

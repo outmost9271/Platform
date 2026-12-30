@@ -1,5 +1,6 @@
 .timeline {
   --app-list-stripe: transparent;
+  --app-list-divider: transparent;
   --marker-center: 16px;
   --marker-color: color-mix(in srgb, var(--mantine-color-dimmed) 55%, var(--app-page-surface));
   --icon-column: 32px;

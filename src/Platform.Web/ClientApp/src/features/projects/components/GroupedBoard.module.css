@@ -3,16 +3,31 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+  @mixin light { gap: var(--mantine-spacing-md); }
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
-/* Upper Portfolio Pulse: 4-panel unified horizontal intelligence band */
+/* Grid gaps draw the same dividers when the summary wraps to two columns. */
 .pulse {
   display: grid;
   grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.48fr) minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
   align-items: stretch;
+
+  @mixin light {
+    gap: 1px;
+    border: 1px solid var(--app-hairline);
+    background: var(--app-hairline) padding-box;
+    border-radius: 10px;
+    overflow: clip;
+    & .pulsePanel {
+      background: var(--app-page-surface);
+      border-radius: 0;
+      padding: var(--mantine-spacing-md) 18px;
+    }
+    & .attentionTile { padding-inline: 0; }
+  }
 }
 
 .pulsePanel {
@@ -91,13 +106,13 @@
   flex-direction: column;
   gap: 2px;
   min-inline-size: 0;
+  font-size: var(--mantine-font-size-xs);
 }
 
 .outcomeRow {
   composes: figureRow from '../../../shared/ui/MetricDisplay.module.css';
   grid-template-columns: minmax(0, 1fr) auto auto;
   padding-block: 4px;
-  font-size: var(--mantine-font-size-xs);
   & strong {
     font-weight: 650;
   }
@@ -234,6 +249,7 @@
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
+  @mixin light { gap: var(--mantine-spacing-md); }
   align-items: start;
 }
 
@@ -249,25 +265,31 @@
 }
 
 .lane {
+  composes: panel from '../../../shared/ui/MetricDisplay.module.css';
+  --lane-color: var(--app-measure);
   display: flex;
   flex-direction: column;
   min-inline-size: 0;
-  border-radius: var(--mantine-radius-lg);
-  background: var(--app-page-field);
   overflow: hidden;
-  border-top: 3px solid var(--app-measure);
-}
 
-.lane[data-status='highRisk'] {
-  border-top-color: light-dark(var(--mantine-color-red-6), var(--mantine-color-red-5));
-}
-
-.lane[data-status='committed'] {
-  border-top-color: light-dark(var(--mantine-color-teal-7), var(--mantine-color-teal-4));
-}
-
-.lane[data-status='unknown'] {
-  border-top-color: var(--mantine-color-dimmed);
+  &[data-status='highRisk'] { --lane-color: light-dark(var(--mantine-color-red-6), var(--mantine-color-red-5)); }
+  &[data-status='committed'] { --lane-color: light-dark(var(--mantine-color-teal-6), var(--mantine-color-teal-4)); }
+  &[data-status='unknown'] { --lane-color: var(--mantine-color-dimmed); }
+  @mixin dark { border-top: 3px solid var(--lane-color); }
+  @mixin light {
+    & .laneHeader { border-block-end: 1px solid var(--app-hairline); }
+    & .laneIdentity::before {
+      content: '';
+      flex: none;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--lane-color);
+    }
+    & .laneCount { background: var(--app-page-field); color: var(--mantine-color-dimmed); }
+    & .expandedHeader { border-top: 0; }
+    & .laneFooter { background: var(--app-page-surface); }
+  }
 }
 
 .laneHeader {

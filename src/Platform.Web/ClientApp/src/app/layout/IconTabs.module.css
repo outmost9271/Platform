@@ -15,7 +15,7 @@
     justify-content: flex-start;
     margin-inline-start: 0;
     gap: 6px;
-    --tab-surface: var(--app-page-field);
+    --tab-surface: light-dark(transparent, var(--app-page-field));
     --tab-hover: var(--app-control-hover);
   }
 
@@ -26,6 +26,16 @@
   }
 
   &:not(:first-child) .label { font-weight: 700; }
+
+  @mixin light {
+    gap: var(--mantine-spacing-sm);
+    &:not(:first-child) .tab { padding-inline: var(--mantine-spacing-sm); }
+    & .tab:not([data-active]) .label { font-weight: 500; }
+    & .tab[data-active] {
+      border-radius: 0;
+      box-shadow: inset 0 -2px currentColor;
+    }
+  }
 }
 
 .tab {

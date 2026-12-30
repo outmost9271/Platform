@@ -64,9 +64,9 @@ function tintSurface(surface: string, accent: string, tint: number) {
 /** Resolve foregrounds against the same opaque surfaces the workspace actually renders. */
 const surfaces = {
   light: {
-    page: '#FFFFFF', nav: '#EFF8FB', field: '#F2F8FC', hover: '#E3EFF6', picker: '#FFFFFF',
-    header: '#EAF4FA', heading: '#35536A', text: '#192C3D', muted: '#52687A', border: '#70879A',
-    inputBorder: '#C3D5E1', placeholder: '#596E80',
+    page: '#FFFFFF', nav: '#FFFFFF', field: '#F8F9FA', hover: '#F1F3F4', picker: '#FFFFFF',
+    header: '#FFFFFF', heading: '#5B626C', text: '#1C2025', muted: '#626A74', border: '#7B848F',
+    inputBorder: '#DADDE1', placeholder: '#69707A',
   },
   dark: {
     page: '#2B2E32', nav: '#24272B', field: '#3B4045', hover: '#454B51', picker: '#34383D',
@@ -78,6 +78,7 @@ const surfaces = {
 function schemeVariables(theme: MantineTheme, scheme: 'light' | 'dark') {
   const day = scheme === 'light'
   const colors = surfaces[scheme]
+  const controlSurface = day ? colors.page : colors.field
   const palette = theme.colors[theme.primaryColor]
   const shade = getPrimaryShade(theme, scheme)
   const accent = palette[shade]
@@ -108,16 +109,16 @@ function schemeVariables(theme: MantineTheme, scheme: 'light' | 'dark') {
     '--mantine-color-text': colors.text,
     '--mantine-color-dimmed': colors.muted,
     '--mantine-color-placeholder': colors.placeholder,
-    '--mantine-color-default': colors.field,
+    '--mantine-color-default': controlSurface,
     '--mantine-color-default-hover': colors.hover,
     '--mantine-color-disabled': tintSurface(colors.page, colors.text, 0.08),
     '--mantine-color-disabled-color': tintSurface(colors.page, colors.text, 0.56),
     '--mantine-color-default-color': colors.text,
-    '--mantine-color-default-border': 'transparent',
+    '--mantine-color-default-border': colors.inputBorder,
     '--app-control-mark': colors.border,
     '--app-page-surface': colors.page,
     '--app-page-field': colors.field,
-    '--app-input-surface': day ? colors.page : colors.field,
+    '--app-input-surface': controlSurface,
     '--app-input-border': colors.inputBorder,
     '--app-nav-surface': colors.nav,
     '--app-control-hover': colors.hover,
@@ -141,8 +142,8 @@ function schemeVariables(theme: MantineTheme, scheme: 'light' | 'dark') {
     [`${prefix}-light-color`]: tintInk,
     '--app-light-hover-color': selectedText,
     '--app-tinted-text': tintInk,
-    '--app-tab-active-bg': selected,
-    '--app-tab-active-color': selectedText,
+    '--app-tab-active-bg': day ? colors.page : selected,
+    '--app-tab-active-color': day ? link : selectedText,
     '--app-tree-active-bg': selected,
     '--app-tree-active-color': selectedText,
     '--app-nav-active-bg': selected,

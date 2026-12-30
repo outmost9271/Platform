@@ -30,6 +30,11 @@ table.records > thead > tr > th {
   font-size: var(--mantine-font-size-sm);
   line-height: var(--mantine-line-height-sm);
   font-weight: 650;
+
+  @mixin light {
+    font-weight: 600;
+    border-block-end: 1px solid var(--app-hairline);
+  }
 }
 
 /* Mantine UI · TableSort: the header control fills its cell, not just the text. */
@@ -63,6 +68,7 @@ table.records[data-business-table='metrics'] > thead > tr > th:has(> button:only
   overflow-wrap: anywhere;
   cursor: pointer;
 
+  @mixin light { font-weight: 500; }
   &:disabled { cursor: default; }
   &:not(:disabled)::after {
     content: '';

@@ -1,8 +1,20 @@
+/* Frame the whole group once; its individual figures share the page surface. */
+.panel {
+  @mixin light {
+    background: var(--app-page-surface);
+    border: 1px solid var(--app-hairline);
+    border-radius: 10px;
+  }
+  @mixin dark {
+    background: var(--app-page-field);
+    border-radius: var(--mantine-radius-lg);
+  }
+}
+
 .strip {
+  composes: panel;
   display: grid;
   align-items: stretch;
-  background: var(--app-page-field);
-  border-radius: var(--mantine-radius-lg);
   font-size: var(--mantine-font-size-sm);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;

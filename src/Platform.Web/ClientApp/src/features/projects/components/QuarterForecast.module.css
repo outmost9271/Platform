@@ -1,7 +1,6 @@
 .slab {
+  composes: panel from '../../../shared/ui/MetricDisplay.module.css';
   container-type: inline-size;
-  background: var(--app-page-field);
-  border-radius: var(--mantine-radius-lg);
   padding: 16px 20px 14px;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -209,6 +208,17 @@
   background: var(--app-page-surface);
   padding: 4px 8px;
   overflow-x: auto;
+}
+
+/* The figures align with their heading instead of looking like nested cards. */
+.slab {
+  @mixin light {
+    & :is(.primaryPair, .secondaryPair) { column-gap: 28px; }
+    & :is(.kpiWell, .subWell, .matrixCard) { padding: 4px 0; }
+    & :is(.kpiLabel, .subLabel) { font-weight: 500; color: var(--mantine-color-dimmed); }
+    & .matrixCard { border-radius: 0; }
+    & .totalRow > * { border-top: 0; }
+  }
 }
 
 table.pipelineTable[data-business-table] {
