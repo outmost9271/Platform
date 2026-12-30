@@ -1,6 +1,7 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 const syncedAt = '2026-08-02T02:30:00Z'
+const contract = { id: 'ab'.repeat(32), name: '采购合同（签章版）100%.pdf', size: 1536 }
 const compactLabels = [
   '订单编号', '订单名称', '客户', '关联项目', '负责人', '订单日期', '订单状态', '订单金额', '币种', '备注',
   'CRM 记录 ID', 'CRM 修改时间', '订单同步时间',
@@ -57,7 +58,8 @@ test('read-only', { tag: '@订单按服务端分页与筛选，整行打开只�
     const current = Number(searchParams.get('page'))
     const filtered = searchParams.get('search') === '采购&A' && searchParams.get('ownerId') === order.ownerId &&
       searchParams.get('status') === other.status && current === 1
-    const response = pathname === '/api/sales-orders/local-1' ? { ...order, remark: '仅在详情中返回' }
+    // A non-admin must not gain a download action even if metadata is present.
+    const response = pathname === '/api/sales-orders/local-1' ? { ...order, remark: '仅在详情中返回', contractFiles: [contract] }
       : { ...meta, page: current, total: filtered ? 0 : 2, items: filtered ? [] : [current === 2 ? other : order] }
     // A JSON number that would lose its fractional part if decoded as a JS Number first.
     const body = JSON.stringify(response).replace('"amount":null', '"amount":1234567890123456.123456')
@@ -77,7 +79,8 @@ test('read-only', { tag: '@订单按服务端分页与筛选，整行打开只�
   for (const label of ['订单状态', '币种']) {
     await expect(dialog.locator('dl > div').filter({ hasText: label }).locator('dd')).toHaveText('—')
   }
-  await expect(dialog.getByRole('button', { name: /新增|编辑|删除|上传|同步|保存/ })).toHaveCount(0)
+  await expect(dialog).not.toContainText(contract.name)
+  await expect(dialog.getByRole('button', { name: /新增|编辑|删除|上传|下载|同步|保存/ })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(table.getByRole('button', { name: /设备采购/ })).toBeFocused()
   await page.getByRole('button', { name: '2', exact: true }).click()
@@ -102,13 +105,15 @@ test('read-only', { tag: '@订单按服务端分页与筛选，整行打开只�
   expect([...new Set(requests)]).toEqual(['GET'])
 })
 
-test('web-fields', { tag: '@只读详情按顺序分区，保留网页文本与精度，关闭归焦，未授权时恢复简版' }, async ({ page }) => {
+const sampleOrder = {
+  id: 'sample', sourceId: 'crm-sample', number: 'SO-SAMPLE', name: '演示订单', ownerId: 'test', ownerName: '演示负责人',
+  customerName: '示例客户', projectName: '示例项目', amount: null, currency: 'CNY', orderDate: '2026-07-31',
+  status: '已审核', sourceModifiedAt: null, syncedAt,
+}
+
+test('web-fields', { tag: '@只读详情按顺序分区，保留网页文本与精度，旧合同仅显示清单，关闭归焦，未授权时恢复简版' }, async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 560 })
-  const order = {
-    id: 'sample', sourceId: 'crm-sample', number: 'SO-SAMPLE', name: '演示订单', ownerId: 'test', ownerName: '演示负责人',
-    customerName: '示例客户', projectName: '示例项目', amount: null, currency: 'CNY', orderDate: '2026-07-31',
-    status: '已审核', sourceModifiedAt: null, syncedAt,
-  }
+  const order = sampleOrder
   const remark = `第一行\n${'ABC123'.repeat(80)}\n最后一行`
   const contracts = '示例合同.pdf (1.25 MB)\n示例补充协议.pdf (12 KB)'
   const webFields = {
@@ -124,7 +129,7 @@ test('web-fields', { tag: '@只读详情按顺序分区，保留网页文本与�
   const restricted = Promise.withResolvers<void>()
   let authorized = true
   await page.route('**/api/account/profile', (route) => route.fulfill({ json: {
-    userId: 'reader', role: 'User', permissions: ['salesOrders.access'],
+    userId: 'reader', role: authorized ? 'Admin' : 'User', permissions: ['salesOrders.access'],
   } }))
   await page.route('**/api/sales-orders**', async (route) => {
     const detail = new URL(route.request().url()).pathname === '/api/sales-orders/sample'
@@ -151,7 +156,7 @@ test('web-fields', { tag: '@只读详情按顺序分区，保留网页文本与�
   await expect(basic.locator('dd')).toHaveText([
     order.number, order.projectName, order.customerName, '演示销售', '—', '直销', '演示公司', '12,345,678,901,234,567.123400',
     '9,007,199,254,740,993.0100', order.ownerName, '演示部门', '20.00', '0', '20.00', '-123.40', '-12.3400%',
-    '演示来源', '演示业务', '演示商务', '是', '电子发票', 'invoice@example.invalid', contracts, '示例合同类型', '否', '—',
+    '演示来源', '演示业务', '演示商务', '是', '电子发票', 'invoice@example.invalid', /示例合同\.pdf.*原件尚未同步/s, '示例合同类型', '否', '—',
     remark, '—', '365', '演示场景',
   ])
   const warranty = dialog.getByRole('region', { name: '质保情况' })
@@ -166,7 +171,8 @@ test('web-fields', { tag: '@只读详情按顺序分区，保留网页文本与�
   await expect(dialog.locator('dt')).toHaveCount(42)
   await expect(dialog.locator('a, input, textarea')).toHaveCount(0)
   const attachments = basic.locator('dd').filter({ hasText: '示例合同.pdf' })
-  expect(await attachments.innerText()).toBe(contracts)
+  expect(await attachments.getByText(contracts, { exact: true }).innerText()).toBe(contracts)
+  await expect(dialog.getByRole('button', { name: /下载/ })).toHaveCount(0)
   expect(await basic.locator('dd').filter({ hasText: '第一行' }).innerText()).toBe(remark)
   const last = other.locator('dd').last()
   await expect(last).not.toBeInViewport()
@@ -187,4 +193,89 @@ test('web-fields', { tag: '@只读详情按顺序分区，保留网页文本与�
   await expect(dialog.locator('dt')).toHaveText(compactLabels)
   await expect(dialog).not.toContainText(contracts)
   await expect(dialog).toContainText('12,345,678,901,234,567.123400')
+})
+
+const supplement = { id: 'cd'.repeat(32), name: `补充协议-${'ABC123'.repeat(30)}.pdf`, size: 1310720 }
+
+async function openContracts(page: Page, contractFiles: unknown[]) {
+  await page.route('**/api/account/profile', (route) => route.fulfill({ json: { userId: 'reader', role: 'Admin' } }))
+  await page.route('**/api/sales-orders?*', (route) => route.fulfill({ json: {
+    items: [sampleOrder], total: 1, page: 1, pageSize: 20, owners: [], statuses: [], lastSyncedAt: syncedAt,
+  } }))
+  await page.route('**/api/sales-orders/sample', (route) => route.fulfill({ json: {
+    ...sampleOrder, remark: null, webFields: { contracts: '旧清单.pdf（123 B）' }, contractFiles,
+  } }))
+  await page.goto('/sales-orders')
+  await page.getByRole('button', { name: /演示订单/ }).click()
+  const dialog = page.getByRole('dialog', { name: '销售订单详情' })
+  const field = dialog.locator('dl > div').filter({ hasText: '合同上传' })
+  return { dialog, field }
+}
+
+test('contract-download', { tag: '@合同原位逐个下载，校验标识和元数据，保留中文名与二进制，等待时阻止重复请求' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 560 })
+  const bytes = Buffer.alloc(contract.size, Buffer.from([0, 255, 128, 10, 13, 37]))
+  const release = Promise.withResolvers<void>()
+  const requests: string[] = []
+  await page.route('**/api/sales-orders/*/contracts/*', async (route) => {
+    requests.push(`${route.request().method()} ${route.request().url()}`)
+    await release.promise
+    await route.fulfill({ contentType: 'application/octet-stream', body: bytes, headers: {
+      'Content-Disposition': `attachment; filename="contract.pdf"; filename*=UTF-8''${encodeURIComponent(contract.name)}`,
+    } })
+  })
+  const { dialog, field } = await openContracts(page, [
+    contract, supplement, contract, null, { ...contract, id: 'A'.repeat(64) }, { ...contract, id: '../other' },
+    { ...contract, id: '1'.repeat(64), size: -1 }, { ...contract, id: '2'.repeat(64), name: '../bad.pdf' },
+  ])
+  await expect(field.getByRole('button')).toHaveCount(2)
+  await expect(field.getByText(contract.name)).toBeVisible()
+  await expect(field.getByText('1.5 KB')).toBeVisible()
+  await expect(field.getByText(supplement.name)).toBeVisible()
+  await expect(field.getByText('1.25 MB')).toBeVisible()
+  await expect(dialog).not.toContainText('旧清单')
+  await expect(dialog.locator('a')).toHaveCount(0)
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  expect(requests).toHaveLength(0)
+  const button = field.getByRole('button', { name: `下载 ${contract.name}`, exact: true })
+  const pending = page.waitForEvent('download')
+  try {
+    await button.press('Enter')
+    await expect(button).toBeDisabled()
+    await button.evaluate((el) => (el as HTMLButtonElement).click())
+  } finally {
+    release.resolve()
+  }
+  const download = await pending
+  expect(download.suggestedFilename()).toBe(contract.name)
+  const chunks: Buffer[] = []
+  for await (const chunk of await download.createReadStream()) chunks.push(chunk)
+  expect(Buffer.concat(chunks)).toEqual(bytes)
+  await expect(button).toBeEnabled()
+  await expect(page).toHaveURL('/sales-orders')
+  expect(requests).toEqual([`GET ${new URL(page.url()).origin}/api/sales-orders/sample/contracts/${contract.id}`])
+})
+
+test('contract-failures', { tag: '@原件失效撤下对应入口，非附件响应不保存，重试遇失权撤下订单' }, async ({ page }) => {
+  const downloads: string[] = []
+  page.on('download', (download) => downloads.push(download.suggestedFilename()))
+  let denied = false
+  await page.route('**/api/sales-orders/*/contracts/*', (route) => {
+    if (route.request().url().endsWith(`/${supplement.id}`)) return route.fulfill({ status: 404 })
+    return route.fulfill(denied ? { status: 403 } : { contentType: 'text/html', body: 'x'.repeat(contract.size) })
+  })
+  const { dialog, field } = await openContracts(page, [contract, supplement])
+  const missing = field.getByRole('button', { name: /下载 补充协议/ })
+  await missing.click()
+  await expect(field.getByText(/合同原件已不可用/)).toBeVisible()
+  await expect(missing).toHaveCount(0)
+  const button = field.getByRole('button', { name: /下载 采购合同/ })
+  await button.click()
+  await expect(field.getByText('合同下载失败，请重试。')).toBeVisible()
+  denied = true
+  await button.click()
+  await expect(page.getByText(/当前账号没有销售订单查看权限/)).toBeVisible()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('table', { name: '销售订单' })).toHaveCount(0)
+  expect(downloads).toHaveLength(0)
 })
