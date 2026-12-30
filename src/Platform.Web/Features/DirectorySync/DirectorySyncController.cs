@@ -29,6 +29,7 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
         {
             configured = Worker.Configured, intervalHours = Worker.IntervalHours, organizationEnabled = Worker.OrganizationEnabled,
             projectsEnabled = owners.Count == Worker.Projects?.Count, projectOwnerCount = Worker.Projects?.Count ?? 0,
+            salesOrdersEnabled = Worker.SalesOrders != null, salesOrderDepartment = FxReader.SalesDepartment,
             projectOwners = owners.Values.OrderBy(x => x.Name),
             requestToken = antiforgery.GetAndStoreTokens(HttpContext).RequestToken,
             total, pageSize = PageSize,
@@ -44,7 +45,7 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
     [HttpPost]
     public async Task<IActionResult> Start(StartRequest request, CancellationToken token)
     {
-        if (request.Mode is not ("preview" or "apply") || request.Scope is not ("directory" or "organization" or "projects")) return BadRequest();
+        if (request.Mode is not ("preview" or "apply") || request.Scope is not ("directory" or "organization" or "projects" or "sales-orders")) return BadRequest();
         if (!Worker.Configured) return RequestResponse.Result("当前实例未配置纷享只读凭据。", 409);
         if (request.Scope == "organization" && !Worker.OrganizationEnabled)
             return RequestResponse.Result("未配置允许同步的组织范围。", 409);
@@ -53,9 +54,19 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
             Mode = request.Mode, Trigger = $"{User.Identity?.Name} · {User.FindFirstValue(ClaimTypes.NameIdentifier)}",
             Rules = request.Scope switch
             {
-                "organization" => SyncRun.Organization, "projects" => SyncRun.Projects, _ => SyncRun.Directory
+                "organization" => SyncRun.Organization, "projects" => SyncRun.Projects,
+                "sales-orders" => SyncRun.SalesOrders, _ => SyncRun.Directory
             }
         };
+        if (run.Rules == SyncRun.SalesOrders)
+        {
+            if (Worker.SalesOrders is not { } scope) return RequestResponse.Result("未配置销售订单的授权部门。", 409);
+            run.OwnerSet = scope.Key;
+            if (run.Mode == "apply" && !await db.Set<SyncRun>().AnyAsync(r => r.Rules == SyncRun.SalesOrders &&
+                    r.OwnerSet == run.OwnerSet && r.Tenant == scope.Tenant && r.Mode == "preview" &&
+                    (r.Status == "succeeded" || r.Status == "warning"), token))
+                return RequestResponse.Result("请先试算云信安销售部的订单，再确认执行。", 409);
+        }
         if (run.Rules == SyncRun.Projects)
         {
             if (Worker.Projects is not { } roster || (await ProjectOwners(token)).Count != roster.Count)

@@ -180,12 +180,13 @@
     "empty": "No built-in permissions",
     "no_results": "No matching permissions",
     "fetch_failed": "Could not load the permission catalog",
-    "modules": { "channels": "Channel Management", "suppliers": "Supplier Management", "projects": "Projects", "performance": "Performance Management" },
+    "modules": { "channels": "Channel Management", "suppliers": "Supplier Management", "projects": "Projects", "salesOrders": "Sales Orders", "performance": "Performance Management" },
     "names": {
       "performance_access": "Access performance management",
       "channels_access": "Access and maintain channels",
       "suppliers_access": "Access and maintain suppliers",
       "projects_access": "Access and maintain projects",
+      "salesOrders_access": "View sales orders",
       "projects_approve": "Approve quotations"
     }
   },

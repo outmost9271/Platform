@@ -12,7 +12,10 @@ const scopeByRules: Record<Run['rules'], SyncScope> = {
   'organization-v1': 'organization',
   'projects-v1': 'projects',
   'projects-v2': 'projects',
+  'sales-orders-v1': 'sales-orders',
 }
+
+export const scopeKey = (scope: SyncScope) => scope === 'sales-orders' ? 'salesOrders' : scope
 
 export function useSyncLabels() {
   const { t } = useTranslation(undefined, { keyPrefix: 'directorySync' })
@@ -23,7 +26,7 @@ export function useSyncLabels() {
     if (value === 'scheduled' || value === 'timer') return t('scheduled')
     return value
   }
-  const runScope = (rules: Run['rules']) => t(scopeByRules[rules])
+  const runScope = (rules: Run['rules']) => t(scopeKey(scopeByRules[rules]))
   return { t, time, trigger, runScope }
 }
 

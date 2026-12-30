@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
 import { getApiErrorMessage, isForbiddenError, isUnauthorizedError } from '@Shared/api/httpError'
 import { loadModule } from '@Shared/api/moduleApi'
-import { startSync, syncUrl, type RunPage, type SyncMode, type SyncScope } from '../api/directorySync'
+import { salesOrderDepartment, startSync, syncUrl, type RunPage, type SyncMode, type SyncScope } from '../api/directorySync'
 import { useAdminReadOptions } from './useAdminReadOptions'
 
 function useSyncOptions(onDenied: () => void) {
@@ -39,6 +39,9 @@ function availableScopes(data?: RunPage) {
     && owners.every(({ id, name }) => id.trim() && name.trim())
     && new Set(owners.map(({ id }) => id.trim())).size === owners.length) {
     scopes.push('projects')
+  }
+  if (data?.configured && data.salesOrdersEnabled === true && data.salesOrderDepartment === salesOrderDepartment) {
+    scopes.push('sales-orders')
   }
   return scopes
 }

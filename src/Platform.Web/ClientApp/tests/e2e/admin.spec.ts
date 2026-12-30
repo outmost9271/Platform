@@ -339,12 +339,13 @@ test('permission-search', { tag: '@管理员可以查看和搜索内置权限目
   const response = await page.context().request.get('/api/admin/roles/permissions')
   expect(response.ok()).toBeTruthy()
   const codes: string[] = await response.json()
-  expect(codes.toSorted()).toEqual(['channels.access', 'performance.access', 'projects.access', 'projects.approve', 'suppliers.access'])
-  await expect(page.getByText('共 5 项权限', { exact: true })).toBeVisible()
+  expect(codes.toSorted()).toEqual(['channels.access', 'performance.access', 'projects.access', 'projects.approve', 'salesOrders.access', 'suppliers.access'])
+  await expect(page.getByText('共 6 项权限', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: '权限目录', exact: true })).toBeHidden()
   await expect(table.getByRole('cell', { name: '渠道管理访问与维护' })).toBeVisible()
   await expect(table.getByRole('cell', { name: '供应商管理访问与维护' })).toBeVisible()
   await expect(table.getByRole('cell', { name: '绩效管理访问权限' })).toBeVisible()
+  await expect(table.getByRole('cell', { name: '查看销售订单' })).toBeVisible()
   await expect(table.locator('tbody tr')).toHaveCount(codes.length)
   await expect(table.getByRole('columnheader', { name: '操作' })).toHaveCount(0)
   await expect(table.getByRole('button')).toHaveCount(0)
@@ -1090,6 +1091,7 @@ test('directory-sync', { tag: '@管理员核对往来同步明细、跨批追溯
     }
     return route.fulfill({ json: {
       configured: true, organizationEnabled: false, projectsEnabled: false, projectOwners: [],
+      salesOrdersEnabled: false, salesOrderDepartment: '云信安销售部',
       intervalHours: 6, requestToken: 'sync-fixture', items: [run], total: 1, pageSize: 10,
     } })
   })
@@ -1160,6 +1162,7 @@ test('directory-sync-organization', { tag: '@组织试算和执行按提交范�
     }
     return route.fulfill({ json: {
       configured: true, organizationEnabled: true, projectsEnabled: false, projectOwners: [],
+      salesOrdersEnabled: false, salesOrderDepartment: '云信安销售部',
       intervalHours: 0, requestToken: 'sync-fixture', items: runs, total: runs.length, pageSize: 10,
     } })
   })
@@ -1246,6 +1249,7 @@ test('directory-sync-projects', { tag: '@项目同步只允许已核实的负责
     }] : []
     return route.fulfill({ json: {
       configured: true, organizationEnabled: true, projectsEnabled, projectOwnerCount: owners.length, projectOwners,
+      salesOrdersEnabled: false, salesOrderDepartment: '云信安销售部',
       intervalHours: 6, requestToken: 'sync-fixture', items, total: items.length, pageSize: 10,
     } })
   })
@@ -1299,6 +1303,100 @@ test('directory-sync-projects', { tag: '@项目同步只允许已核实的负责
   await expect(page.getByRole('button', { name: '执行档案同步' })).toBeEnabled()
   await expect(page.getByText('项目 · 执行同步')).toBeVisible()
   expect(writes).toHaveLength(2)
+})
+
+test('directory-sync-sales-orders', { tag: '@销售订单仅按固定直属范围试算和执行，支持明细对账与跨批追溯' }, async ({ page }) => {
+  await page.setViewportSize({ width: desktopMinWidth, height: 720 })
+  await loginAdmin(page)
+  let salesOrdersEnabled = false
+  let salesOrderDepartment = '云信安销售部'
+  const modes: string[] = []
+  const writes: unknown[] = []
+  let query = new URLSearchParams()
+  await page.route(/\/api\/admin\/directory-sync(?:[/?]|$)/, (route) => {
+    const request = route.request()
+    const { pathname, searchParams } = new URL(request.url())
+    if (request.method() === 'POST') {
+      const body = request.postDataJSON()
+      writes.push(body)
+      if (body.mode === 'apply' && !modes.includes('preview')) {
+        return route.fulfill({ status: 409, json: { message: '请先对当前销售订单范围试算。' } })
+      }
+      modes.unshift(body.mode)
+      return route.fulfill({ status: 202, json: { id: `orders-${body.mode}` } })
+    }
+    const runs = modes.map((mode) => ({
+      id: `orders-${mode}`, rules: 'sales-orders-v1', mode, trigger: 'manual', status: 'succeeded', message: '',
+      startedAt: '2026-11-10T13:42:00Z', finishedAt: '2026-11-10T13:42:10Z',
+      counts: [{ kind: 'salesOrder', read: 1, created: 0, updated: 1, merged: 0, skipped: 0, unchanged: 0, conflict: 0, missing: 0, issues: 0 }],
+    }))
+    if (pathname.endsWith('/entries')) {
+      query = searchParams
+      const items = runs.filter(({ id }) => !query.has('runId') || query.get('runId') === id)
+        .map(({ id, rules, mode, startedAt }) => ({
+          runId: id, rules, mode, startedAt, kind: 'salesOrder', sourceId: 'SO+1', sourceCode: 'SO-001', name: '订单样例',
+          action: 'updated', reason: '订单名称变更', targetId: 'order-1', sourceModifiedAt: null,
+          changes: [{ field: 'Name', before: '原订单', after: '订单样例' }],
+        }))
+      return route.fulfill({ json: { items, total: items.length, pageSize: 10 } })
+    }
+    return route.fulfill({ json: {
+      configured: true, organizationEnabled: true, projectsEnabled: true, projectOwnerCount: 1, projectOwners: [{ id: 'p', name: '项目负责人' }],
+      salesOrdersEnabled, salesOrderDepartment, intervalHours: 6, requestToken: 'sync-fixture', items: runs, total: runs.length, pageSize: 10,
+    } })
+  })
+
+  await page.goto('/admin/directory-sync')
+  const scope = page.getByRole('radiogroup', { name: '提交范围' })
+  const refresh = page.getByRole('button', { name: '刷新', exact: true })
+  await expect(page.getByText(/销售订单同步未配置.*云信安销售部/)).toBeVisible()
+  await expect(scope.getByRole('radio', { name: '销售订单' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '试算档案' })).toBeEnabled()
+  salesOrdersEnabled = true
+  await refresh.click()
+  await scope.getByText('销售订单').click()
+  await expect(page.getByText(/云信安销售部直属负责人.*不含子部门或其他人/)).toBeVisible()
+  await expect(page.getByText(/同一范围试算.*试算不写入订单/)).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  const apply = page.getByRole('main').getByRole('button', { name: '执行销售订单同步' })
+  const dialog = page.getByRole('dialog')
+  await apply.click()
+  await expect(dialog).toContainText(/云信安销售部直属负责人.*已不在范围内的订单不再展示/)
+  await expect(dialog.getByRole('combobox')).toHaveCount(0)
+  expect(writes).toHaveLength(0)
+  await dialog.getByRole('button', { name: '执行销售订单同步' }).click()
+  await expect(page.getByRole('alert')).toContainText('请先对当前销售订单范围试算。')
+  await page.getByRole('button', { name: '试算销售订单' }).click()
+  await expect(page.getByText('销售订单 · 试算')).toBeVisible()
+  await expect(page.getByRole('table', { name: '批次统计' }).getByRole('cell', { name: '销售订单' })).toBeVisible()
+  await page.getByRole('combobox', { name: '类型' }).click()
+  await page.getByRole('option', { name: '销售订单' }).click()
+  await expect.poll(() => query.get('kind')).toBe('salesOrder')
+  expect(query.get('runId')).toBe('orders-preview')
+  await page.getByRole('button', { name: '订单样例' }).click()
+  await expect(dialog).toContainText('SO-001')
+  await expect(dialog.getByText('更新', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('row', { name: '名称 原订单 订单样例' })).toBeVisible()
+  await dialog.getByRole('button', { name: '追溯此条来源记录' }).click()
+  await expect.poll(() => query.get('search')).toBe('SO+1')
+  expect(query.get('kind')).toBe('salesOrder')
+  expect(query.has('runId')).toBe(false)
+  const entries = page.getByRole('table', { name: '同步明细' })
+  await expect(entries.getByRole('cell', { name: '销售订单', exact: true })).toBeVisible()
+  await apply.click()
+  await expect(dialog).toContainText(/重新读取来源并写入销售订单.*不受当前筛选限制/)
+  await dialog.getByRole('button', { name: '执行销售订单同步' }).click()
+  await expect(page.getByText('销售订单 · 执行同步')).toBeVisible()
+  expect(writes).toEqual(['apply', 'preview', 'apply'].map((mode) => ({ mode, scope: 'sales-orders' })))
+
+  salesOrderDepartment = '其他部门'
+  await refresh.click()
+  await expect(scope.getByRole('radio', { name: '销售订单' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '执行档案同步' })).toBeEnabled()
+  await page.getByRole('radiogroup', { name: '往来同步' }).getByText('历史批次').click()
+  const history = page.getByRole('table', { name: '历史批次' })
+  await expect(history.getByRole('row').filter({ hasText: 'orders-preview' })).toContainText(/销售订单.*试算/)
+  await expect(history.getByRole('row').filter({ hasText: 'orders-apply' })).toContainText(/销售订单.*执行同步/)
 })
 
 test('system-logs', { tag: '@管理员可以打开系统日志页面且无脚本错误' }, async ({ page }) => {

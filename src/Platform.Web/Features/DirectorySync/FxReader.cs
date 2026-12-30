@@ -79,6 +79,11 @@ internal sealed partial class FxReader : IDisposable
         }, cancellationToken);
         var data = Property(response.RootElement, "data");
         var fields = Property(Property(data, "describe"), "fields");
+        return ReadOptions(apiName, projection, fields);
+    }
+
+    private static Dictionary<string, Dictionary<string, string>> ReadOptions(string apiName, string[] projection, JsonElement fields)
+    {
         var requireActive = apiName is Projects or ProjectContacts;
         var result = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         foreach (var name in projection)
@@ -117,7 +122,8 @@ internal sealed partial class FxReader : IDisposable
         // The object, not the caller, determines which IN constraint must survive every cursor page.
         var filterField = apiName switch
         {
-            Projects when ids is { Length: > 0 and <= PageSize } => "owner",
+            Projects or SalesOrders when ids is { Length: > 0 and <= PageSize } => "owner",
+            SalesOrders => throw new SyncGuardException("销售订单查询缺少销售部负责人范围。"),
             ProjectContacts when ids is { Length: > 0 and <= PageSize } => "new_opportunity_id",
             Projects or ProjectContacts => throw new SyncGuardException("纷享销客项目查询缺少有效授权范围。"),
             _ => "_id"
@@ -136,7 +142,7 @@ internal sealed partial class FxReader : IDisposable
             if (cursor != null)
                 filters.Add(new { @operator = "GT", field_name = "_id", field_values = new[] { cursor } });
 
-            using var response = await post(apiName, path, new
+            var query = new
             {
                 data = new
                 {
@@ -153,7 +159,12 @@ internal sealed partial class FxReader : IDisposable
                 },
                 returnTotalNum = 1,
                 includeNull = true
-            }, cancellationToken);
+            };
+            // Only sales orders use the directory's open IDs. Project queries keep numeric employee IDs.
+            object body = apiName == SalesOrders
+                ? new { query.data, query.returnTotalNum, query.includeNull, convertUserId = true }
+                : query;
+            using var response = await post(apiName, path, body, cancellationToken);
             var data = Property(response.RootElement, "data");
             // GT changes the count on subsequent pages. Only the first exact total covers the entire query.
             total ??= Integer(data, "total");
@@ -170,7 +181,7 @@ internal sealed partial class FxReader : IDisposable
                 if (id == null || string.CompareOrdinal(id, cursor) <= 0 ||
                     (filterField == "_id" && ids != null && !ids.Contains(id)))
                     throw new InvalidOperationException($"纷享销客 {apiName} 查询记录编号无效、重复或乱序。");
-                rows.Add(filterField == "_id" ? row.Clone() : ScopedProjectRow(row, filterField, ids!, projection));
+                rows.Add(filterField == "_id" ? row.Clone() : ScopedRow(apiName, row, filterField, ids!, projection));
                 cursor = id;
             }
         } while (rows.Count != total.Value);

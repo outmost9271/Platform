@@ -87,7 +87,9 @@ export function SyncEntries({ run, revision, initial, onTrace, onDenied }: {
         </Table.Tr></Table.Thead>
         <Table.Tbody>{rows.map(({ id, item }) => <Table.Tr key={id}>
           {!runId && <Table.Td>{time(item.startedAt)}<Text size="xs" c="dimmed" truncate>{t(item.mode)} · {item.runId}</Text></Table.Td>}
-          <Table.Td>{t(item.kind)}{!runId && <Text size="xs" c="dimmed">{runScope(item.rules)}</Text>}</Table.Td>
+          <Table.Td>{t(item.kind)}{!runId && kindsByRules[item.rules].length > 1 && (
+            <Text size="xs" c="dimmed">{runScope(item.rules)}</Text>
+          )}</Table.Td>
           <Table.Td ff="monospace"><Text inherit truncate title={item.sourceCode || item.sourceId}>{item.sourceCode || item.sourceId}</Text></Table.Td>
           <Table.Td><TableTrigger onClick={() => select(id)}>{item.name || item.sourceId}</TableTrigger></Table.Td>
           <Table.Td>{t(item.action)}</Table.Td>
@@ -116,7 +118,7 @@ function EntryDialog({ item, onClose, onTrace }: { item: Entry; onClose: () => v
   const { t, time, runScope } = useSyncLabels()
   const { t: label } = useTranslation()
   const fieldLabel = (field: string) => {
-    if (item.kind === 'project' && field === 'Name') return t('name')
+    if ((item.kind === 'project' || item.kind === 'salesOrder') && field === 'Name') return t('name')
     return fieldLabels[field] ? label(fieldLabels[field]) : field
   }
   const show = (field: string, value: string | null) => {

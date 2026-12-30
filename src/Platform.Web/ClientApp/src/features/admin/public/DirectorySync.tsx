@@ -9,16 +9,18 @@ import { Empty } from '@Shared/ui/Empty'
 import { FormActions } from '@Shared/ui/FormActions'
 import { ListFooter } from '@Shared/ui/ListFooter'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
-import { metrics, syncUrl, type Run, type RunPage, type SyncScope } from '../api/directorySync'
+import { metrics, salesOrderDepartment, syncUrl, type Run, type RunPage, type SyncScope } from '../api/directorySync'
 import { withAdminPage } from '../components/AdminPage'
 import { SyncEntries, type SourceLookup } from '../components/SyncEntries'
-import { SyncRead, useSyncLabels } from '../components/SyncRead'
+import { scopeKey, SyncRead, useSyncLabels } from '../components/SyncRead'
 import { WithAdminTab } from '../components/WithAdminTab'
 import { useDirectorySync, useSyncPage } from '../hooks/useDirectorySync'
 import adminTable from '../AdminListTable.module.css'
 
 const views = ['latest', 'history', 'across'] as const
-const confirmations = { directory: 'confirm', organization: 'confirmOrganization', projects: 'confirmProjects' } as const
+const confirmations = {
+  directory: 'confirm', organization: 'confirmOrganization', projects: 'confirmProjects', 'sales-orders': 'confirmSalesOrders',
+} as const
 const statusColors = { running: 'blue', succeeded: 'teal', warning: 'orange', failed: 'red' }
 
 function DirectorySync() {
@@ -61,10 +63,16 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
     setConfirming(false)
   }
   const multipleScopes = scopes.length > 1
-  const applyLabel = t(multipleScopes ? `${scope}Apply` : 'apply')
+  const applyLabel = t(multipleScopes ? `${scopeKey(scope)}Apply` : 'apply')
   const confirmKey = confirmations[scope]
   const projectsEnabled = scopes.includes('projects')
-  const ownerNotice = scope === 'projects' && projectsEnabled && data && (
+  const salesOrdersEnabled = scopes.includes('sales-orders')
+  const ownerNotice = scope === 'sales-orders' && salesOrdersEnabled ? (
+    <Stack gap={4}>
+      <Text size="sm">{t('salesOrderScope', { department: salesOrderDepartment })}</Text>
+      <Text size="sm" c="dimmed">{t('salesOrderModes')}</Text>
+    </Stack>
+  ) : scope === 'projects' && projectsEnabled && data && (
     <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
       {t('projectOwners', {
         ownerCount: data.projectOwners.length,
@@ -87,9 +95,9 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
     <WorkspaceToolbar actions={<>
       {multipleScopes && <SegmentedControl aria-label={t('submitScope')} h="var(--app-toolbar-field-size)"
         value={scope} disabled={!!submitting || running || confirming} onChange={(value) => setScope(value as SyncScope)}
-        data={scopes.map((value) => ({ value, label: t(value) }))} />}
+        data={scopes.map((value) => ({ value, label: t(scopeKey(value)) }))} />}
       <Button variant="light" h="var(--app-toolbar-field-size)" disabled={!canStart} loading={submitting === 'preview'}
-        onClick={() => void start('preview', scope)}>{t(multipleScopes ? `${scope}Preview` : 'preview')}</Button>
+        onClick={() => void start('preview', scope)}>{t(multipleScopes ? `${scopeKey(scope)}Preview` : 'preview')}</Button>
       <Button h="var(--app-toolbar-field-size)" disabled={!canStart} loading={submitting === 'apply'}
         onClick={() => setConfirming(true)}>{applyLabel}</Button>
     </>}>
@@ -103,8 +111,11 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
         {waiting ? t('accepted') : t('running')}
       </Badge>}
     </WorkspaceToolbar>
-    {data && !projectsEnabled && <Text size="sm" c="dimmed">{t('projectsNotConfigured')}</Text>}
     {ownerNotice}
+    {data && (!projectsEnabled || !salesOrdersEnabled) && <Group gap="sm">
+      {!projectsEnabled && <Text size="sm" c="dimmed">{t('projectsNotConfigured')}</Text>}
+      {!salesOrdersEnabled && <Text size="sm" c="dimmed">{t('salesOrdersNotConfigured', { department: salesOrderDepartment })}</Text>}
+    </Group>}
     {failure && <Alert color="red" role="alert">{failure}</Alert>}
     <SyncRead query={latest} />
     {historyUrl && <SyncRead query={older} />}

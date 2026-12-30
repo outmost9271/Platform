@@ -34,6 +34,7 @@ test('report-tabs', { tag: '@从桌面侧栏进入汇报，标签键盘切换并
   for (const [name, href] of [
     ['市场计划', '/marketing'],
     ['项目管理', '/projects'],
+    ['销售订单', '/sales-orders'],
     ['汇报', '/reports'],
     ['绩效管理', '/performance'],
     ['往来单位', '/customers'],

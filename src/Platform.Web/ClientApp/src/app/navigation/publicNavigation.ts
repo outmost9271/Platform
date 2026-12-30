@@ -1,6 +1,6 @@
 import {
   mdiAccountNetworkOutline, mdiBullhornOutline, mdiClipboardCheckOutline, mdiFileChartOutline, mdiFolderOutline, mdiHandshakeOutline, mdiOfficeBuildingOutline,
-  mdiTruckOutline,
+  mdiReceiptTextOutline, mdiTruckOutline,
 } from '@mdi/js'
 import { useLocation } from 'react-router'
 import { isUuid } from '@Shared/utils/uuid'
@@ -31,6 +31,7 @@ export function getPartnerPage(pathname: string) {
 const publicItems: NavbarItem[] = [
   { icon: mdiBullhornOutline, label: 'common.tab.marketing', link: '/marketing' },
   { icon: mdiFolderOutline, label: 'common.tab.projects', link: '/projects', permission: 'projects.access' },
+  { icon: mdiReceiptTextOutline, label: 'common.tab.sales_orders', link: '/sales-orders', permission: 'salesOrders.access' },
   defaultDestination,
   { icon: mdiClipboardCheckOutline, label: 'common.tab.performance', link: '/performance', permission: 'performance.access' },
   partnerDestination,

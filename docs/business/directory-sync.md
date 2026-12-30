@@ -31,6 +31,15 @@
 - 每次正式执行在同一个事务中更新本地项目、来源基准、客户渠道关系和审计明细。用上次写入基准、本地值和新来源值做三方核对，保留本地补录；同一字段双方修改、客户归属变化、本地已正式完结，或阶段与已有报价和本地流程有冲突时，整条项目保留并提示核对。同步不删除跟进或改写报价、审批。缺少有效客户、名称、建档时间或预签日期的项目不强行建档。源端作废、缺失时标记来源异常，保留本地历史。
 - 已有库先备份并核对旧金额精度。尚未接入项目同步的目录库先执行[市场商机金额升级](../../scripts/deployment/marketing-opportunity.sql)及[来源基准与金额升级](../../scripts/deployment/project-import.sql)。已有来源基准的库只需执行[原项目接入升级](../../scripts/deployment/native-projects.sql)，部署后重新试算并正式执行。新库由模型初始化，不重复执行。配置文件不进入仓库，变更后重新部署应用。
 
+## 销售订单
+
+- 在「销售订单」`/sales-orders` 查看纷享 `SalesOrderObj` 的只读快照。`GET /api/sales-orders` 按单号、名称、客户、项目、来源编号或负责人搜索，支持负责人、状态和分页筛选；`GET /api/sales-orders/{id}` 显示单笔详情。仅展示最近有效范围内的订单，备注仅在详情返回。未同步与同步后无结果分开提示。查看权限见[账号与业务权限](permissions.md)。前端刷新只重读本地数据，不调用纷享。
+- 新库自动建表；已有库备份后先执行[销售订单建表脚本](../../scripts/deployment/sales-orders.sql)。订单不是报价、工单或业绩，不从这些对象生成订单，也不随工作台样例导入。无同步数据时保留空表。
+- 授权独立测试站的 `fxiaoke.json` 可指定数字 `salesOrderDepartmentId`。只允许核实后的「云信安-销售部」（或「云信安销售部」），不能是全公司。独立应用只需客户端凭证授权、指定调用人、出口白名单、部门和成员读取、销售订单对象描述和条件列表读取，不申请写权限。`intervalHours: 0` 关闭定时。后台「管理 → 往来同步 → 销售订单」使用 `scope: "sales-orders"`，先试算，再确认执行。按企业、应用、调用人和授权部门隔离试算与首次正式执行；没有相同范围的手动执行不会启动定时。名单随主属部门变化，每批重新核对，不使用项目负责人名单。
+- 以负责人**主属部门**为准，不含附属、子部门或仅业绩归属该部门的订单。不限定下单日期，保留主属关系仍在本部的停用成员的历史订单。通讯录取直属成员，名单分组作为每一页 `owner IN` 的条件；用 `convertUserId` 对应开放编号，不拼接编号、不按人员姓名匹配。回包须有唯一在名单内的负责人和相符的 `owner_department`；再查名单发现变化，或部门、总数、分页、来源编号有异常时拒绝整批。详见[订单读取器](../../src/Platform.Web/Features/DirectorySync/FxReader.SalesOrders.cs)。
+- 销售订单编号取 `name`，下单日期取 `order_time`，项目名称取 `project_name__c`，空值可按 `new_opportunity_id` 匹配已同步商机。优先取业务列「订单金额」`field_s6ne4__c`，没有该列时才用系统订单金额；不补零、不推测币种。客户按 `account_id` 与往来来源映射核对，未匹配的写入待核对信息。来源单号不是去重依据。
+- [对账](../../src/Platform.Web/Features/DirectorySync/SalesOrderPlan.cs)按企业和来源 `_id` 更新 `SalesOrders`。试算不改订单，正式执行原子提交订单及逐条记录；未再返回的订单退出业务列表和详情，重新进入范围时沿用原本地主键。读取失败保留上次提交，不以失败结果清空订单。历史受控列表快照可保留来源数字员工编号，不能替代接口试算或授权接口调度。接口日额度用尽时待额度恢复后再试算。
+
 ## 如何对账
 
 `GET /api/admin/directory-sync` 返回批次、操作者、时间、状态和分项统计；同路径 `POST` 的 `mode` 仅接受 `preview` 和 `apply`，校验管理员和防伪令牌。`GET /api/admin/directory-sync/entries` 按批次、类型、动作或异常筛选；省略批次可按名称、源 ID、业务编号、目标 ID 跨批查。具体处理见 [DirectoryPlan](../../src/Platform.Web/Features/DirectorySync/DirectoryPlan.cs)。
