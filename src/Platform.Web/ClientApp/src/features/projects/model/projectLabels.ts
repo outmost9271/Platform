@@ -7,6 +7,12 @@ import { closedStage } from './workflow'
 
 export const formatOpportunityAmount = (value: number) => Number.isFinite(value) ? formatMoney(value) : '—'
 
+export function projectContactsLabel(
+  { contacts, contactsUnknown }: Pick<ProjectSummary, 'contacts' | 'contactsUnknown'>, text: (zh: string, en: string) => string,
+) {
+  return contactsUnknown ? text('未知', 'Unknown') : contacts.map(({ name }) => name).join(text('、', ', ')) || '—'
+}
+
 export function useProjectResults(): Record<string, string> {
   const { language, locale } = useLanguage()
   if (language === 'zh-TW') return { open: '進行中', won: '贏單', lost: '輸單', invalid: '無效' }

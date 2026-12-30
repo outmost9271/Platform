@@ -45,7 +45,7 @@ function projectFixture(): ProjectDetail {
     projectStatus: 'sprint', isImportant: false, isLowRisk: false, projectType: 'initialContact', expectedSigningDate: date,
     stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: ['initialContact', 'other'],
     createdAt: timestamp, updatedAt: timestamp, ownerId: 'owner', ownerName: users[0].name,
-    customerId: 'customer', customerName: '报价测试客户', contacts: [{ id: 'contact', name: '客户代表' }], channels: null,
+    customerId: 'customer', customerName: '报价测试客户', contacts: [{ id: 'contact', name: '客户代表' }], contactsUnknown: false, channels: null,
     completedDate: null, version: 1, stageReady: false, canComplete: false,
     content: { requirement: '', budget: '', stages: {}, quotes: [draftQuote(1)],
       followUps: [], events: [], completedBy: null },

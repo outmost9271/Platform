@@ -79,7 +79,7 @@ async function setup(page: Page, stage = 1) {
     projectStatus: 'sprint', isImportant: false, isLowRisk: false, projectType: 'initialContact', expectedSigningDate: date,
     stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: stage === 1 ? ['initialContact', 'other', 'under100k', 'renewal'] : ['initialContact', 'other'],
     createdAt: Date.parse(`${date}T02:00:00Z`), updatedAt: Date.parse(`${date}T02:00:00Z`), ownerId, ownerName: '王晓', customerId,
-    customerName: '回归验证客户', contacts: [{ id: 'contact', name: '客户代表' }], channels: [], completedDate: null,
+    customerName: '回归验证客户', contacts: [{ id: 'contact', name: '客户代表' }], contactsUnknown: false, channels: [], completedDate: null,
     version: 4, stageReady: false, canComplete: false,
     content: { requirement: '', budget: '', stages: {}, quotes: stage === 1 ? [] : [stage > 4 ? approvedQuote() : savedQuote()],
       followUps: [], events: [], completedBy: null },
@@ -495,8 +495,14 @@ test('create-project', { tag: '@建档搜索并多选联系人和客户渠道，
   await expect(form.getByText(/客户代表|西岭科技/)).toHaveCount(0)
   await expect(form.getByText('去客户资料添加联系人')).toBeVisible()
   await expect(form.getByPlaceholder('客户暂无关联渠道')).toBeDisabled()
-  await expect(form.getByRole('button', { name: '创建项目' })).toBeDisabled()
+  await expect(contact).toBeEnabled()
+  const unknown = form.getByRole('button', { name: '移除「未知」' })
+  await expect(unknown).toHaveCount(0)
+  await select('联系人', '未知')
+  await contact.press('Escape')
+  await expect(unknown).toBeVisible()
   await select('客户', project.customerName)
+  await expect(unknown).toHaveCount(0)
   await contact.fill('技术')
   await expect(page.getByRole('option', { name: '客户代表' })).toHaveCount(0)
   await page.getByRole('option', { name: /陈工/ }).click()
@@ -562,7 +568,8 @@ test('create-project', { tag: '@建档搜索并多选联系人和客户渠道，
   await submit.click()
   await expect(page.getByRole('heading', { name: '需求识别' })).toBeVisible()
   expect(writes).toEqual([{ action: '', input: {
-    name: project.name, customerId, contactIds: ['engineer', 'contact'], channelIds: ['east', 'west'], ownerId: 'other', opportunityAmount: 128.09, estimatedGrossProfit: 25.62,
+    name: project.name, customerId, contactIds: ['engineer', 'contact'], contactsUnknown: false, channelIds: ['east', 'west'], ownerId: 'other',
+    opportunityAmount: 128.09, estimatedGrossProfit: 25.62,
     projectStatus: 'committed', isImportant: true, isLowRisk: false, projectType: 'under100k', expectedSigningDate: date,
   } }])
   await expect(page.getByRole('heading', { level: 1 }).getByRole('img', { name: '重要项目' })).toBeVisible()
@@ -580,6 +587,57 @@ test('create-project', { tag: '@建档搜索并多选联系人和客户渠道，
   await refreshWithSavedQuote(page, project)
   await expect(timeline.getByRole('checkbox', { name: '客户需求明确' })).toBeEnabled()
   await expect(page.getByLabel('预算或资金情况')).toHaveValue('')
+})
+
+test('create-unknown-contacts', { tag: '@无联系人时须主动选择未知，列表与编辑回显，候选读取失败不能保存，重试后可改选真人' }, async ({ page }) => {
+  const { project, writes } = await setup(page)
+  await page.clock.setFixedTime(new Date(`${date}T06:00:00Z`))
+  await page.route(`**${api}/contacts?*`, route => route.fulfill({ json: [] }), { times: 1 })
+  await page.goto('/projects/new')
+  const form = page.getByRole('dialog', { name: '新建项目' })
+  await form.getByLabel('项目名称').fill(project.name)
+  for (const [label, name] of [['客户', project.customerName], ['项目状态', '冲刺'], ['项目类型', '接触类']]) {
+    await form.getByRole('combobox', { name: new RegExp(`^${label}`) }).click()
+    await page.getByRole('option', { name, exact: true }).click()
+  }
+  await form.getByRole('button', { name: /预签时间/ }).click()
+  await page.getByRole('button', { name: date, exact: true }).click()
+  await form.getByLabel('商机金额（元）').fill('100')
+  await form.getByLabel('预估毛利（元）').fill('25')
+  const create = form.getByRole('button', { name: '创建项目' })
+  await create.click()
+  const people = form.getByRole('combobox', { name: /联系人/ })
+  await expect(people).toBeFocused()
+  await expect(form.getByText('请至少选择一位联系人，或选择「未知」。')).toBeVisible()
+  expect(writes).toHaveLength(0)
+  await selectAllOptions(people, '未知')
+  await expect(form.getByRole('link', { name: '去客户资料添加联系人' })).toHaveAttribute('href', `/customers?customer=${customerId}`)
+  await create.click()
+  const facts = page.getByLabel('项目基本信息')
+  await expect(facts.getByText('未知', { exact: true })).toBeVisible()
+  expect(writes).toMatchObject([{ action: '', input: { customerId, contactIds: [], contactsUnknown: true } }])
+  await page.goto('/projects?view=list')
+  const row = page.getByRole('link', { name: /回归验证项目/ })
+  await expect(row).toContainText('未知')
+  await row.click()
+  await page.route(`**${api}/contacts?*`, route => route.fulfill({ status: 503 }), { times: 1 })
+  await page.getByRole('button', { name: '编辑项目资料' }).click()
+  const edit = page.getByRole('dialog', { name: '编辑项目资料' })
+  const save = edit.getByRole('button', { name: '保存修改' })
+  const field = edit.getByRole('combobox', { name: /联系人/ })
+  await expect(edit.getByText(/联系人加载失败/)).toBeVisible()
+  await expect(field).toBeDisabled()
+  await expect(save).toBeDisabled()
+  await edit.getByRole('button', { name: '重试', exact: true }).click()
+  const unknown = edit.getByRole('button', { name: '移除「未知」' })
+  await expect(unknown).toBeVisible()
+  await field.click()
+  await page.getByRole('option', { name: '客户代表' }).click()
+  await field.press('Escape')
+  await expect(unknown).toHaveCount(0)
+  await save.click()
+  await expect(facts).toContainText('客户代表')
+  expect(writes[1]).toMatchObject({ action: `/${projectId}/basic`, input: { input: { contactIds: ['contact'], contactsUnknown: false } } })
 })
 
 test('project-flags', { tag: '@编辑冲刺项目回显低风险和重要星标，取消后保存并移除星标' }, async ({ page }) => {
@@ -603,7 +661,7 @@ test('project-flags', { tag: '@编辑冲刺项目回显低风险和重要星标�
   await expect(facts).not.toContainText('低风险')
 })
 
-test('edit-links', { tag: '@编辑回显并可逐个移除、全部清空，联系人至少一位，渠道可提交空数组' }, async ({ page }) => {
+test('edit-links', { tag: '@编辑回显并可逐个移除、全部清空，联系人不可留空，渠道可提交空数组' }, async ({ page }) => {
   const { project, writes } = await setup(page)
   project.contacts = contacts.map(({ id, name }) => ({ id, name }))
   project.channels = channels
@@ -619,7 +677,7 @@ test('edit-links', { tag: '@编辑回显并可逐个移除、全部清空，联�
   await form.getByRole('button', { name: '清除选择：关联渠道' }).click()
   await save.click()
   expect(writes).toHaveLength(0)
-  await expect(form.getByText('请至少选择一位联系人。')).toBeVisible()
+  await expect(form.getByText('请至少选择一位联系人，或选择「未知」。')).toBeVisible()
   const people = form.getByRole('combobox', { name: /联系人/ })
   await expect(people).toBeFocused()
   await people.click()
@@ -627,7 +685,7 @@ test('edit-links', { tag: '@编辑回显并可逐个移除、全部清空，联�
   await people.press('Escape')
   await save.click()
   await expect(form).toHaveCount(0)
-  expect(writes).toMatchObject([{ action: `/${projectId}/basic`, input: { version: 4, input: { contactIds: ['engineer'], channelIds: [] } } }])
+  expect(writes).toMatchObject([{ action: `/${projectId}/basic`, input: { version: 4, input: { contactIds: ['engineer'], contactsUnknown: false, channelIds: [] } } }])
   await expect(page.getByLabel('项目基本信息')).toContainText('陈工')
   await expect(page.getByLabel('项目基本信息')).not.toContainText('关联渠道')
 })
@@ -1126,6 +1184,49 @@ test('followup', { tag: '@无渠道权限只选客户联系人，下一步计划
   await expect(list.getByRole('listitem').last()).toContainText('已确认需求')
   await page.getByRole('tab', { name: '项目进展' }).click()
   await expect(page.getByRole('heading', { name: '需求识别' })).toBeVisible()
+})
+
+test('unknown-contact-followup', { tag: '@编辑选择未知替换全部联系人，清空不能保存，跟进仍须选择真实渠道及其联系人' }, async ({ page }) => {
+  const { project, writes } = await setup(page)
+  project.contacts = contacts.map(({ id, name }) => ({ id, name }))
+  project.channels = [channels[1]]
+  await page.clock.setFixedTime(new Date(`${date}T06:00:00Z`))
+  await page.goto(`/projects/${projectId}`)
+  await page.getByRole('button', { name: '编辑项目资料' }).click()
+  const edit = page.getByRole('dialog', { name: '编辑项目资料' })
+  const people = edit.getByRole('combobox', { name: /联系人/ })
+  const save = edit.getByRole('button', { name: '保存修改' })
+  await people.click()
+  await page.getByRole('option', { name: '未知', exact: true }).click()
+  await people.press('Escape')
+  await expect(edit.getByRole('button', { name: /移除「(客户代表|陈工)/ })).toHaveCount(0)
+  await edit.getByRole('button', { name: '清除选择：联系人' }).click()
+  await save.click()
+  await expect(people).toBeFocused()
+  expect(writes).toHaveLength(0)
+  await people.click()
+  await page.getByRole('option', { name: '未知', exact: true }).click()
+  await people.press('Escape')
+  await save.click()
+  await expect(page.getByLabel('项目基本信息')).toContainText('未知')
+  expect(writes).toMatchObject([{ action: `/${projectId}/basic`, input: { input: { contactIds: [], contactsUnknown: true, channelIds: ['west'] } } }])
+
+  await page.getByRole('tab', { name: '跟进记录' }).click()
+  await page.getByRole('button', { name: '新增跟进' }).click()
+  const dialog = page.getByRole('dialog', { name: '新增跟进' })
+  await expect(dialog.getByRole('combobox', { name: '客户联系人' })).toBeDisabled()
+  await dialog.getByLabel('跟进内容').fill('渠道沟通')
+  const submit = dialog.getByRole('button', { name: '保存', exact: true })
+  await submit.click()
+  await expect(dialog.getByText('客户联系人和渠道至少选择一项。')).toBeVisible()
+  expect(writes).toHaveLength(1)
+  await selectAllOptions(dialog.getByRole('combobox', { name: /^渠道(?!联系人)/ }), '西岭科技')
+  await selectAllOptions(dialog.getByRole('combobox', { name: /渠道联系人.*西岭科技/ }), '周总')
+  await submit.click()
+  await expect(dialog).toHaveCount(0)
+  expect(writes[1]).toEqual({ action: `/${projectId}/follow-ups`, input: {
+    version: 5, date, content: '渠道沟通', nextPlan: '', contactIds: [], channels: [{ channelId: 'west', contactIds: ['zhou'] }],
+  } })
 })
 
 test('followup-links', { tag: '@跟进仅选项目有效关联，客户和渠道可同时多选，取消渠道清空该行且重选时须重新选人' }, async ({ page }) => {

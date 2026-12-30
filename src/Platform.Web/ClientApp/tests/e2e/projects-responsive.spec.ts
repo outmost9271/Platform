@@ -28,7 +28,7 @@ async function setup(page: Page, reviewer = false) {
     opportunityAmount: 9999999999.99, estimatedGrossProfit: 1888888888.99, projectStatus: 'highRisk', isImportant: false, isLowRisk: false,
     projectType: 'initialContact', expectedSigningDate: date,
     stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: ['initialContact', 'other'],
-    contacts: [{ id: 'contact', name: '联系人' }], channels: [],
+    contacts: [{ id: 'contact', name: '联系人' }], contactsUnknown: false, channels: [],
     completedDate: null, version: 1, stageReady: false, canComplete: false,
     content: {
       requirement: '安装需求', budget: '预算', stages: {}, completedBy: null,

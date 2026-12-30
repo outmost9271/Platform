@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { changeOutcome, chooseCustomer, chooseProjectStatus, initialIdentity, projectChoices, projectEstimate, projectInput, projectQuotes, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback, validSignedAmount } from './workflow'
+import {
+  changeOutcome, chooseCustomer, chooseProjectStatus, identityFields, initialIdentity, projectChoices, projectContactChoices,
+  projectEstimate, projectInput, projectQuotes, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback, validSignedAmount,
+} from './workflow'
 import { convertFilterAmounts, emptyFilters, filterErrors, projectPeriods, projectQuery, selectStage } from './projectFilters'
 import type { ProjectDetail, ProjectMetadata, ProjectQuote } from '../api/projectApi'
 
@@ -16,7 +19,7 @@ const meta: ProjectMetadata = {
 }
 const project: ProjectDetail = {
   id: 'p', version: 3, name: '项目', code: 'P', stage: 1, result: 'open', customerId: 'client', customerName: '客户',
-  contacts: [{ id: 'second', name: '李工' }, { id: 'first', name: '周工' }],
+  contacts: [{ id: 'second', name: '李工' }, { id: 'first', name: '周工' }], contactsUnknown: false,
   channels: [{ id: 'west', fullName: '西岭科技' }, { id: 'east', fullName: '东海信息' }],
   ownerId: 'me', ownerName: '我', opportunityAmount: 123, estimatedGrossProfit: 24.6, isImportant: false, isLowRisk: false,
   projectStatus: 'sprint', projectType: 'renewal', expectedSigningDate: '2027-04-01',
@@ -46,20 +49,58 @@ describe('项目建档与阶段边界', () => {
   it('新建项目只预填当前负责销售，状态、类型、预签时间和金额留空', () => {
     const blank = initialIdentity(meta)
     expect(blank).toEqual({
-      name: '', customerId: '', contacts: [], channels: [], ownerId: 'me',
+      name: '', customerId: '', contacts: [], contactsUnknown: false, channels: [], ownerId: 'me',
       projectStatus: null, projectType: null, expectedSigningDate: null, opportunityAmount: '', estimate: { basis: 'profit', value: '' },
       isImportant: false, isLowRisk: false,
     })
     expect(projectInput(blank, true)).toBeNull()
   })
-  it('新建项目至少选择一位联系人，渠道可留空', () => {
+  it('新建项目须选择真实联系人或明确选择未知，客户没有联系人时不自动代选', () => {
     const selection = { projectStatus: 'committed', projectType: 'under100k', expectedSigningDate: '2027-02-01' } as const
     const draft = { ...initialIdentity(meta), name: '新项目', customerId: 'client', opportunityAmount: '1',
       estimate: { basis: 'margin', value: '15' } as const, ...selection }
+    const choices = projectContactChoices([], draft, '已失效', '未知')
+    expect(choices.value).toEqual([])
+    expect(choices.data.map(item => item.label)).toEqual(['未知'])
     expect(projectInput(draft, true)).toBeNull()
+    const unknown = { ...draft, ...choices.select([choices.data[0].value]) }
+    expect(identityFields(unknown, true)).not.toEqual(identityFields(draft, true))
+    expect(projectInput(unknown, true)).toMatchObject({ contactIds: [], contactsUnknown: true, channelIds: [] })
     expect(projectInput({ ...draft, contacts: [project.contacts[0]] }, true))
-      .toEqual({ name: '新项目', ownerId: 'me', customerId: 'client', contactIds: ['second'], channelIds: [],
+      .toEqual({ name: '新项目', ownerId: 'me', customerId: 'client', contactIds: ['second'], contactsUnknown: false, channelIds: [],
         opportunityAmount: 1, estimatedGrossProfit: 0.15, isImportant: false, isLowRisk: false, ...selection })
+  })
+  it('联系人与未知互相替换，按编号识别同名真人，不提交混选或控件占位值', () => {
+    const draft = initialIdentity(meta, project)
+    const namesake = { id: 'real', name: '未知' }
+    const people = [...project.contacts, namesake]
+    const choices = projectContactChoices(people, draft, '已失效', '未知')
+    const unknownValue = choices.data.find(item => item.label === '未知')!.value
+    expect(choices.data.find(item => item.value === namesake.id)?.label).toBe('未知 (2)')
+    const unknown = choices.select([...choices.value, unknownValue])
+    expect(unknown).toEqual({ contacts: [], contactsUnknown: true })
+    expect(projectInput({ ...draft, contactsUnknown: true }, true)).toBeNull()
+    expect(projectInput({ ...draft, contacts: [{ id: unknownValue, name: '未知' }] }, true)).toBeNull()
+    const edit = initialIdentity(meta, { ...project, ...unknown })
+    expect(projectInput(edit, false)).toMatchObject({ contactIds: [], contactsUnknown: true })
+    const pending = projectContactChoices(undefined, edit, 'Unavailable', 'Unknown')
+    expect(pending.data).toEqual([{ value: unknownValue, label: 'Unknown' }])
+    const loaded = projectContactChoices(people, edit, '已失效', '未知')
+    expect(loaded.value).toEqual([unknownValue])
+    expect(loaded.invalid).toBe(false)
+    expect(loaded.select(loaded.value)).toEqual(unknown)
+    const selected = loaded.select([...loaded.value, namesake.id])
+    expect(projectInput({ ...edit, ...selected }, true)).toMatchObject({ contactIds: ['real'], contactsUnknown: false })
+    expect(projectInput({ ...edit, ...loaded.select([]) }, true)).toBeNull()
+    expect(projectChoices(people, [], '').data.map(item => item.value)).toEqual(['second', 'first', 'real'])
+  })
+  it('联系人全部失效时仍保留快照，显式选择未知后才移除', () => {
+    const choices = projectContactChoices([], project, '已失效', '未知')
+    expect(choices.invalid).toBe(true)
+    expect(choices.data.map(item => item.label)).toEqual(['李工 (已失效)', '周工 (已失效)', '未知'])
+    const selected = choices.select([...choices.value, choices.data[2].value])
+    expect(selected).toEqual({ contacts: [], contactsUnknown: true })
+    expect(projectContactChoices([], selected, '已失效', '未知').invalid).toBe(false)
   })
   it('冲刺项目回显两个标记，切换状态只清除低风险，切回冲刺不恢复', () => {
     const draft = initialIdentity(meta, { ...project, isImportant: true, isLowRisk: true })
@@ -159,7 +200,7 @@ describe('项目建档与阶段边界', () => {
     const draft = initialIdentity(meta, project)
     expect(draft).toMatchObject({ contacts: project.contacts, channels: project.channels })
     expect(projectInput(draft, true)).toEqual({
-      name: project.name, customerId: 'client', contactIds: ['second', 'first'], channelIds: ['west', 'east'], ownerId: 'me',
+      name: project.name, customerId: 'client', contactIds: ['second', 'first'], contactsUnknown: false, channelIds: ['west', 'east'], ownerId: 'me',
       opportunityAmount: 123, estimatedGrossProfit: 24.6, projectStatus: 'sprint', projectType: 'renewal', expectedSigningDate: '2027-04-01',
       isImportant: false, isLowRisk: false,
     })
@@ -174,10 +215,11 @@ describe('项目建档与阶段边界', () => {
     expect(projectInput(initialIdentity(meta, project), false)).not.toHaveProperty('channelIds')
   })
   it('只有切换或清空客户才清空已选联系人和渠道', () => {
-    const input = initialIdentity(meta, project)
-    expect(chooseCustomer(input, 'client')).toBe(input)
-    for (const id of ['other', '']) {
-      expect(chooseCustomer(input, id)).toMatchObject({ customerId: id, contacts: [], channels: [], opportunityAmount: '123' })
+    for (const input of [initialIdentity(meta, project), initialIdentity(meta, { ...project, contacts: [], contactsUnknown: true })]) {
+      expect(chooseCustomer(input, 'client')).toBe(input)
+      for (const id of ['other', '']) {
+        expect(chooseCustomer(input, id)).toMatchObject({ customerId: id, contacts: [], contactsUnknown: false, channels: [], opportunityAmount: '123' })
+      }
     }
   })
   it('只在候选加载成功后标明失效项，保留快照名供移除，当前姓名和职务优先并区分同名', () => {

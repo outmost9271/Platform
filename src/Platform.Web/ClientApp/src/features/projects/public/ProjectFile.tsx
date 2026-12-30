@@ -25,7 +25,7 @@ import ProjectEntry from '../components/ProjectEntry'
 import { ProjectName } from '../components/ProjectName'
 import { AddFollowUp, FollowUpList } from '../components/ProjectFollowUps'
 import ProjectJourney from '../components/ProjectJourney'
-import { formatOpportunityAmount, useProjectLabels, useProjectResults } from '../model/projectLabels'
+import { formatOpportunityAmount, projectContactsLabel, useProjectLabels, useProjectResults } from '../model/projectLabels'
 import { useProjectMutation } from '../hooks/useProjectMutation'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
@@ -80,7 +80,7 @@ function ProjectFacts({ project, canReadChannels }: { project: ProjectDetail; ca
     <dl className={css.data}>
       {fact(mdiPound, text('项目编号', 'Project code'), project.code, css.code)}
       {fact(mdiOfficeBuildingOutline, text('客户', 'Customer'), project.customerName)}
-      {fact(mdiCardAccountDetailsOutline, text('联系人', 'Contacts'), project.contacts.map(({ name }) => name).join(separator) || '—')}
+      {fact(mdiCardAccountDetailsOutline, text('联系人', 'Contacts'), projectContactsLabel(project, text))}
       {fact(mdiAccountTieOutline, text('负责销售', 'Sales owner'), project.ownerName)}
       {fact(mdiFlagOutline, text('项目状态', 'Project status'), statusLabel(project))}
       {fact(mdiTagOutline, text('项目类型', 'Project type'), types[project.projectType])}
