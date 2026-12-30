@@ -33,6 +33,8 @@ export interface ProjectMetadata {
   canReadChannels: boolean
   stages: StageDefinition[]
   users: Choice[]
+  /** Includes inactive owners for filtering, not for new assignments. */
+  filterUsers?: Choice[]
 }
 
 export const projectStatuses = ['committed', 'sprint', 'highRisk'] as const
