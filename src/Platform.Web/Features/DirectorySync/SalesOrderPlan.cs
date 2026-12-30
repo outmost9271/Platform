@@ -8,21 +8,43 @@ namespace Platform.Web.Features.DirectorySync;
 // A read-only projection, not a local order workflow. Preview never mutates tracked entities.
 internal sealed class SalesOrderPlan(AppDbContext db, SyncHistory history, SalesOrderSnapshot source, SyncRun run)
 {
+    private static readonly KeyValuePair<string, string>[] WebColumns =
+        [.. SalesOrderWebFields.Labels.OrderBy(field => field.Key, StringComparer.Ordinal)];
+
     internal async Task<List<SyncEntry>> BuildAsync(CancellationToken ct)
     {
         var apply = run.Mode == "apply";
+        if (source.WebDetails is { } details && details.Count != source.Rows.Count)
+            throw new SyncGuardException("销售订单网页详情与订单数量不一致。");
         if (await db.Set<SalesOrder>().AnyAsync(x => x.Tenant != source.Tenant, ct))
             throw new SyncGuardException("已有其他企业的销售订单，拒绝跨企业同步。");
         var existing = await db.Set<SalesOrder>().ToDictionaryAsync(x => x.SourceId, ct);
-        var customers = await (from l in db.Set<SyncLink>()
-                               join c in db.Customers on l.TargetId equals c.Id
-                               where l.Tenant == source.Tenant && l.Kind == "customer"
-                               select new { l.SourceId, c.FullName }).ToDictionaryAsync(x => x.SourceId, x => x.FullName, ct);
-        var projects = await db.Set<ImportedProject>().Where(p => p.Tenant == source.Tenant && p.Active)
-            .ToDictionaryAsync(p => p.SourceId, p => p.Name, ct);
+        var customers = source.WebDetails != null ? [] : await (from l in db.Set<SyncLink>()
+            join c in db.Customers on l.TargetId equals c.Id
+            where l.Tenant == source.Tenant && l.Kind == "customer"
+            select new { l.SourceId, c.FullName }).ToDictionaryAsync(x => x.SourceId, x => x.FullName, ct);
+        var projects = source.WebDetails != null ? [] : await db.Set<ImportedProject>()
+            .Where(p => p.Tenant == source.Tenant && p.Active).ToDictionaryAsync(p => p.SourceId, p => p.Name, ct);
         var entries = new List<SyncEntry>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var now = DateTimeOffset.UtcNow;
+        if (source.Selection is { } selection)
+        {
+            // Keep unchanged orders in the per-run ledger and out of the missing-record pass.
+            foreach (var (id, baseline) in selection.Reused)
+            {
+                var item = selection.Index[id];
+                if (!seen.Add(id) || !existing.Remove(id, out var local) || !local.Active || local.Id != baseline.Id ||
+                    local.RunId != baseline.RunId || local.OwnerId != item.OwnerId || local.SourceModifiedAt?.ToUnixTimeMilliseconds() != item.Modified)
+                    throw new SyncGuardException("核对期间本地销售订单已变动，请重新试算。");
+                entries.Add(new SyncEntry
+                {
+                    RunId = run.Id, Kind = "salesOrder", SourceId = id, SourceCode = local.Number, TargetId = local.Id,
+                    Name = local.Name ?? local.Number ?? id, SourceModifiedAt = local.SourceModifiedAt, SourceDigest = item.Digest,
+                    Action = "unchanged", Issue = baseline.Issue, Reason = baseline.Reason
+                });
+            }
+        }
         foreach (var row in source.Rows)
         {
             ct.ThrowIfCancellationRequested();
@@ -34,10 +56,19 @@ internal sealed class SalesOrderPlan(AppDbContext db, SyncHistory history, Sales
             if (prior != null) order.Id = prior.Id;
             var before = prior == null ? [] : Fields(prior);
             var changes = Fields(order).Where(p => p.Value != before.GetValueOrDefault(p.Key))
-                .Select(p => new FieldChange(p.Key, before.GetValueOrDefault(p.Key), p.Value)).ToArray();
-            var action = prior == null ? "created" : changes.Length > 0 ? "updated" : "unchanged";
+                .Select(p => new FieldChange(p.Key, before.GetValueOrDefault(p.Key), p.Value)).ToList();
+            var web = source.WebDetails?[id];
+            var webFields = web?.Fields;
+            var webChanged = webFields != null && CompareWebFields(prior?.WebFields, webFields, changes);
+            var files = web?.ContractFiles;
+            var filesChanged = files != null && CompareContracts(prior?.ContractFiles, files, changes);
+            var action = prior == null ? "created" : changes.Count > 0 || webChanged ? "updated" : "unchanged";
             if (apply && action != "unchanged")
             {
+                if (files != null && files.Any(f => !f.IsValid))
+                    throw new SyncGuardException("合同原件尚未完成校验。");
+                order.ContractFiles = filesChanged ? (files!.Length == 0 ? null : history.Protect(files)) : prior?.ContractFiles;
+                order.WebFields = webChanged ? history.Protect(webFields) : prior?.WebFields;
                 if (prior == null) db.Add(order);
                 else db.Entry(prior).CurrentValues.SetValues(order);
             }
@@ -46,9 +77,12 @@ internal sealed class SalesOrderPlan(AppDbContext db, SyncHistory history, Sales
                 RunId = run.Id, Kind = "salesOrder", SourceId = id, SourceCode = order.Number,
                 Name = order.Name ?? order.Number ?? id, TargetId = apply ? order.Id : prior?.Id,
                 Action = action, Issue = issues.Count > 0, Reason = string.Join('；', issues),
-                SourceModifiedAt = order.SourceModifiedAt, Changes = changes.Length == 0 ? null : history.Protect(changes)
+                SourceModifiedAt = order.SourceModifiedAt, SourceDigest = source.Selection?.Index[id].Digest,
+                Changes = changes.Count == 0 ? null : history.Protect(changes)
             });
         }
+        if (source.Selection != null && !seen.SetEquals(source.Selection.Index.Keys))
+            throw new SyncGuardException("订单详情与复用记录未覆盖完整清单，拒绝处理缺失订单。");
         foreach (var old in existing.Values.Where(x => x.Active))
         {
             entries.Add(new SyncEntry
@@ -66,9 +100,40 @@ internal sealed class SalesOrderPlan(AppDbContext db, SyncHistory history, Sales
         return entries;
     }
 
+    private bool CompareContracts(string? saved, SalesOrderContract[] files, List<FieldChange> changes)
+    {
+        var previous = saved == null ? [] : history.Read<SalesOrderContract[]>(saved);
+        if (previous.Length == files.Length && previous.Zip(files).All(pair =>
+            pair.First.Id == pair.Second.Id && pair.First.Name == pair.Second.Name &&
+            (pair.Second.Sha256.Length == 0 ? pair.Second.AcceptsLength(pair.First.Size) : pair.First == pair.Second))) return false;
+        changes.Add(new FieldChange("合同原件", $"{previous.Length} 个", $"{files.Length} 个"));
+        return true;
+    }
+
+    private bool CompareWebFields(string? snapshot, Dictionary<string, string?> fields, List<FieldChange> changes)
+    {
+        if (fields.Count != WebColumns.Length) throw new SyncGuardException("销售订单网页详情字段数量不符。");
+        var before = SalesOrder.ReadWebFields(history, snapshot);
+        // The first complete snapshot is meaningful even if all its values are null.
+        var changed = before == null;
+        foreach (var (key, label) in WebColumns)
+        {
+            if (!fields.TryGetValue(key, out var value)) throw new SyncGuardException("销售订单网页详情字段不完整。");
+            var old = before?.GetValueOrDefault(key);
+            if (old == value) continue;
+            changes.Add(new FieldChange(label, old, value));
+            changed = true;
+        }
+        return changed;
+    }
+
     internal static SalesOrder Project(SalesOrderSnapshot data, JsonElement row, string id,
         Dictionary<string, string> customers, Dictionary<string, string> projects, List<string> issues, Guid runId, DateTimeOffset now)
     {
+        var web = data.WebDetails == null ? null : data.WebDetails.GetValueOrDefault(id)
+            ?? throw new SyncGuardException("缺少销售订单对应的网页详情。");
+        if (web?.UnresolvedProjectId is { } reference)
+            issues.Add($"网页未返回关联项目名称，请核对来源项目编号 {reference}");
         var owner = FxReader.OrderOwner(row);
         if (!data.Owners.TryGetValue(owner, out var ownerName)) throw new SyncGuardException("订单负责人不属于销售部。");
         string? Get(string field) => data.Columns.TryGetValue(field, out var key) ? Value(row, key) : null;
@@ -104,8 +169,9 @@ internal sealed class SalesOrderPlan(AppDbContext db, SyncHistory history, Sales
         return new SalesOrder
         {
             Id = Guid.NewGuid(), Tenant = data.Tenant, SourceId = id, OwnerId = owner, OwnerName = ownerName,
-            Name = name, Number = code, CustomerName = Resolve("customer", customers, "客户"),
-            ProjectName = Get("projectName") ?? Resolve("project", projects, "项目"), Amount = amount, Currency = Label("currency"),
+            Name = name, Number = code, CustomerName = web != null ? web.CustomerName : Resolve("customer", customers, "客户"),
+            ProjectName = web != null ? web.ProjectName : Get("projectName") ?? Resolve("project", projects, "项目"),
+            Amount = amount, Currency = Label("currency"),
             Status = status, OrderDate = date, Remark = Get("remark"), Active = true, RunId = runId,
             SyncedAt = now, SourceModifiedAt = ProjectValues.Timestamp(Value(row, "last_modified_time"))
         };

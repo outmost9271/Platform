@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
 import { getApiErrorMessage, isForbiddenError, isUnauthorizedError } from '@Shared/api/httpError'
@@ -40,13 +40,25 @@ function availableScopes(data?: RunPage) {
     && new Set(owners.map(({ id }) => id.trim())).size === owners.length) {
     scopes.push('projects')
   }
-  if (data?.configured && data.salesOrdersEnabled === true && data.salesOrderDepartment === salesOrderDepartment) {
+  if (data?.salesOrdersEnabled === true && data.salesOrderDepartment === salesOrderDepartment) {
+    if (!data.configured) return ['sales-orders'] as SyncScope[]
     scopes.push('sales-orders')
   }
   return scopes
 }
 
-export function useDirectorySync(onDenied: () => void, onAccepted: () => void) {
+const latestUrl = `${syncUrl}?page=1`
+
+function syncState(data: RunPage | undefined, scope: SyncScope) {
+  const scopes = availableScopes(data)
+  const disconnected = scope === 'sales-orders' && data?.salesOrderConnected === false
+  const active = !!data?.items.some((item) => item.status === 'running')
+  const ready = !!data?.requestToken && (data.configured || scope === 'sales-orders') && scopes.includes(scope)
+    && !disconnected && !active
+  return { scopes, disconnected, active, ready }
+}
+
+export function useDirectorySync(scope: SyncScope, onDenied: () => void, onAccepted: () => void) {
   const { t } = useTranslation(undefined, { keyPrefix: 'directorySync' })
   const [revision, setRevision] = useState(0)
   const [historyRevision, setHistoryRevision] = useState(0)
@@ -54,7 +66,9 @@ export function useDirectorySync(onDenied: () => void, onAccepted: () => void) {
   const [acceptedId, setAcceptedId] = useState<string>()
   const [failure, setFailure] = useState<{ message: string; uncertain: boolean }>()
   const locked = useRef(false)
-  const latest = useSWR<RunPage>(`${syncUrl}?page=1`, loadModule<RunPage>, {
+  // A pending connector check must not trigger a write after leaving this scope or losing access.
+  useLayoutEffect(() => () => { locked.current = false }, [scope])
+  const latest = useSWR<RunPage>(latestUrl, loadModule<RunPage>, {
     ...useSyncOptions(onDenied),
     // Refresh the current entries after the batch read, including the final running → finished transition.
     onSuccess: () => setRevision((value) => value + 1),
@@ -62,7 +76,8 @@ export function useDirectorySync(onDenied: () => void, onAccepted: () => void) {
   const { data, isValidating, mutate } = latest
   const accepted = data?.items.find((item) => item.id === acceptedId)
   const waiting = !!acceptedId && !accepted
-  const running = waiting || !!data?.items.some((item) => item.status === 'running')
+  const { scopes, disconnected, active, ready } = syncState(data, scope)
+  const running = waiting || active
   if (accepted) setAcceptedId(undefined)
 
   useEffect(() => {
@@ -78,20 +93,34 @@ export function useDirectorySync(onDenied: () => void, onAccepted: () => void) {
     setHistoryRevision((value) => value + 1)
     void mutate()
   }
-  const scopes = availableScopes(data)
-  const canStart = !!data?.configured && !!data.requestToken && !latest.error && !failure?.uncertain
-    && !running && !isValidating && !submitting
-  async function start(mode: SyncMode, scope: SyncScope) {
-    if (!canStart || locked.current || !data || !scopes.includes(scope)) return
+  const canStart = ready && !latest.error && !failure?.uncertain && !waiting && !isValidating && !submitting
+  async function start(mode: SyncMode, fullScan = false) {
+    if (!canStart || locked.current || !data) return
     locked.current = true
     setSubmitting(mode)
     setFailure(undefined)
+    let checking = scope === 'sales-orders' && data.salesOrderConnected === true
     try {
-      const id = await startSync(mode, data.requestToken, scope)
+      let current = data
+      if (checking) {
+        // The connector may have gone offline since the last refresh or while confirming.
+        current = await loadModule<RunPage>(latestUrl)
+        if (!locked.current) return
+        if (!syncState(current, scope).ready) {
+          await mutate(current, { revalidate: false })
+          return
+        }
+        checking = false
+      }
+      const id = await startSync(mode, current.requestToken, scope, fullScan)
       setAcceptedId(id)
       onAccepted()
     } catch (error) {
       if (isUnauthorizedError(error) || isForbiddenError(error)) return onDenied()
+      if (checking) {
+        setFailure({ uncertain: false, message: getApiErrorMessage(error, t('readFailed')) })
+        return
+      }
       const response = axios.isAxiosError<string | { error?: string }>(error) ? error.response : undefined
       const body = response?.data
       const detail = typeof body === 'string' ? body : body?.error
@@ -106,5 +135,5 @@ export function useDirectorySync(onDenied: () => void, onAccepted: () => void) {
     void mutate()
   }
 
-  return { latest, revision, historyRevision, submitting, waiting, running, failure: failure?.message, scopes, canStart, start, refresh }
+  return { latest, revision, historyRevision, submitting, waiting, running, failure: failure?.message, scopes, disconnected, canStart, start, refresh }
 }

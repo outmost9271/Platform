@@ -38,6 +38,10 @@ compose=(docker compose --env-file "$root/.env" -f "$root/compose.yml")
 if [[ -f $root/branch && ( -e $root/fxiaoke.json || -L $root/fxiaoke.json ) ]]; then
   [[ -f $root/fxiaoke.json && ! -L $root/fxiaoke.json && $(stat -c %a "$root/fxiaoke.json") == 600 ]] || { echo '纷享配置必须为权限 0600 的普通文件。' >&2; exit 1; }
   compose+=(-f "$repo_dir/scripts/test-deploy/directory-sync.yml")
+  if [[ -e $root/sales-orders-web || -L $root/sales-orders-web ]]; then
+    [[ -d $root/sales-orders-web && ! -L $root/sales-orders-web && $(stat -c %a "$root/sales-orders-web") == 700 ]] || { echo '销售订单通信目录须为权限 0700 的独立目录。' >&2; exit 1; }
+    compose+=(-f "$repo_dir/scripts/test-deploy/sales-orders-web.yml")
+  fi
 fi
 export CONFIGURATION=Debug
 export PLAYWRIGHT_BROWSERS_PATH=/user/nodejs-usage/tool/cache/ms-playwright

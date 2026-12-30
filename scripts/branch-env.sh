@@ -119,6 +119,10 @@ entry=app
 if [[ $kind == test && ( -e $dir/fxiaoke.json || -L $dir/fxiaoke.json ) ]]; then
   [[ -f $dir/fxiaoke.json && ! -L $dir/fxiaoke.json && $(stat -c %a "$dir/fxiaoke.json") == 600 ]] || fail '纷享配置必须为权限 0600 的普通文件。'
   compose+=(-f "$repo/scripts/test-deploy/directory-sync.yml")
+  if [[ -e $dir/sales-orders-web || -L $dir/sales-orders-web ]]; then
+    [[ -d $dir/sales-orders-web && ! -L $dir/sales-orders-web && $(stat -c %a "$dir/sales-orders-web") == 700 ]] || fail '销售订单通信目录须为权限 0700 的独立目录。'
+    compose+=(-f "$repo/scripts/test-deploy/sales-orders-web.yml")
+  fi
 fi
 if [[ $kind == preview ]]; then
   export PLATFORM_WORKTREE=$repo NODE_VERSION SDK_VERSION
@@ -146,7 +150,11 @@ case $action in
   destroy)
     [[ $3 == "$name" ]] || fail '销毁前须提供 status 显示的完整实例名。'
     exec 9>"$dir/.deploy.lock"; flock -n 9 || fail '该实例正在部署。'
+    if [[ $kind == test && -d $dir/sales-orders-web ]]; then
+      [[ ! -L $dir/sales-orders-web && -z $(ls -A -- "$dir/sales-orders-web") ]] || fail '请先停止销售订单网页连接器并核对通信目录。'
+    fi
     "${compose[@]}" down --volumes
+    if [[ $kind == test && -d $dir/sales-orders-web ]]; then rmdir -- "$dir/sales-orders-web"; fi
     for service in app vite seed; do
       tags=$(docker image ls "$project-$service" --format '{{.Repository}}:{{.Tag}}')
       if [[ $tags ]]; then printf '%s\n' "$tags" | xargs -r docker image rm; fi
