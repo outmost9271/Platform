@@ -48,10 +48,22 @@ export function projectAmountError(text: (zh: string, en: string) => string, uni
     : text('请输入 0.01 至 9,999,999,999.99 元，最多两位小数', 'Enter CNY 0.01–9,999,999,999.99, up to two decimals.')
 }
 
+// Accept pasted display values in the entry form only, without relaxing the amount filters.
+function entryNumber(value: string) {
+  return value.trim().replace(/[０-９．，％￥]/g, char => char.normalize('NFKC'))
+}
+
+export function projectEntryAmount(value: string) {
+  const raw = entryNumber(value).replace(/^¥\s*/, '').replace(/\s*元$/, '')
+  // Only remove separators after validating every group: 12,50 must not become 1250.
+  const grouped = /^\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/.test(raw)
+  return projectAmount(grouped ? raw.replaceAll(',', '') : raw)
+}
+
 export function projectEstimate(opportunity: number | null, { basis, value }: IdentityDraft['estimate']) {
   const draft = { profit: basis === 'profit' ? value : '', margin: basis === 'margin' ? value : '', estimatedGrossProfit: null }
   if (!value.trim()) return { ...draft, issue: 'missing' }
-  const raw = projectAmount(value)
+  const raw = basis === 'margin' ? projectAmount(entryNumber(value).replace(/%$/, '')) : projectEntryAmount(value)
   if (raw === null || (basis === 'margin' && raw > 100)) return { ...draft, issue: basis }
   if (opportunity === null) return { ...draft, issue: 'opportunity' }
   if (basis === 'profit') {
@@ -74,7 +86,7 @@ export function identityFields({ contacts, channels, ...fields }: IdentityDraft,
 
 export function projectInput(draft: IdentityDraft, canReadChannels: boolean): ProjectIdentity | null {
   const { projectStatus, projectType, expectedSigningDate } = draft
-  const opportunityAmount = projectAmount(draft.opportunityAmount)
+  const opportunityAmount = projectEntryAmount(draft.opportunityAmount)
   const { estimate, ...fields } = identityFields(draft, canReadChannels)
   const { estimatedGrossProfit } = projectEstimate(opportunityAmount, estimate)
   if (!draft.name.trim() || !draft.customerId || !fields.contactIds.length || !draft.ownerId ||

@@ -13,7 +13,7 @@ import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { useProjectMutation } from '../hooks/useProjectMutation'
 import { useProjectLabels } from '../model/projectLabels'
 import {
-  chooseCustomer, chooseProjectStatus, identityFields, initialIdentity, projectAmount, projectAmountError, projectChoices, projectEstimate, projectInput,
+  chooseCustomer, chooseProjectStatus, identityFields, initialIdentity, projectAmountError, projectChoices, projectEntryAmount, projectEstimate, projectInput,
 } from '../model/workflow'
 import { isForbiddenError, isHttpStatus, isResourceUnavailable } from '@Shared/api/httpError'
 import {
@@ -138,8 +138,11 @@ export default function ProjectEntry(props: EntryProps) {
         : contacts.empty ? text('该客户暂无联系人，请先到客户资料添加联系人。', 'Add a contact to this customer first.') : null
   const blocked = busy || conflict || !!linkHint || contacts.invalid || channels.invalid
   const clear = (key: string) => setErrors((prev) => ({ ...prev, [key]: '' }))
-  const opportunity = projectAmount(input.opportunityAmount)
+  const opportunity = projectEntryAmount(input.opportunityAmount)
   const estimate = projectEstimate(opportunity, input.estimate)
+  const opportunityError = estimate.issue !== 'opportunity' ? errors.opportunityAmount : input.opportunityAmount.trim()
+    ? text('请核对商机金额，如 120000 或 120,000.00，最多两位小数', 'Check the amount, e.g. 120000 or 120,000.00, up to two decimals.')
+    : text('请先填写商机金额，才能换算预估毛利和毛利率', 'Enter the opportunity amount to calculate profit and margin.')
   const profitError = estimate.issue === 'excess' ? text('预估毛利不能超过商机金额', 'Estimated profit cannot exceed the opportunity amount.')
     : estimate.issue === 'profit' ? text('预估毛利须为 0.01 至 9,999,999,999.99 元，最多两位小数', 'Enter CNY 0.01–9,999,999,999.99, up to two decimals.') : errors.profit
   const marginError = estimate.issue === 'margin' ? text('预估毛利率须在 0.01% 至 100% 之间，最多两位小数', 'Enter 0.01–100%, up to two decimals.')
@@ -148,7 +151,7 @@ export default function ProjectEntry(props: EntryProps) {
   const title = project ? text('编辑项目资料', 'Edit project') : text('新建项目', 'New project')
 
   function changeEstimate(basis: 'profit' | 'margin', value: string) {
-    setInput({ ...input, estimate: { basis: value ? basis : 'profit', value } })
+    setInput(current => ({ ...current, estimate: { basis: value ? basis : 'profit', value } }))
     clear('profit')
   }
 
@@ -235,25 +238,27 @@ export default function ProjectEntry(props: EntryProps) {
             data={typeOptions} disabled={typeOptions.length === 1} value={input.projectType} error={errors.projectType}
             onChange={(value) => { setInput({ ...input, projectType: value as typeof input.projectType }); clear('projectType') }} />
           <TextInput label={text('商机金额（元）', 'Opportunity amount (CNY)')} required inputMode="decimal"
-            placeholder={text('请输入正数，最多两位小数', 'Positive amount, up to two decimals')} value={input.opportunityAmount} error={errors.opportunityAmount}
-            onChange={(event) => { setInput({ ...input, opportunityAmount: event.currentTarget.value }); clear('opportunityAmount') }} />
+            placeholder={text('请输入正数，最多两位小数', 'Positive amount, up to two decimals')} value={input.opportunityAmount} error={opportunityError}
+            onChange={(event) => {
+              const opportunityAmount = event.currentTarget.value
+              setInput(current => ({ ...current, opportunityAmount }))
+              clear('opportunityAmount')
+            }} />
           <WorkDatePickerInput ref={signingDate} inDialog label={text('预签时间', 'Expected signing date')} required
             value={input.expectedSigningDate} error={errors.expectedSigningDate}
             onChange={(expectedSigningDate) => { setInput({ ...input, expectedSigningDate }); clear('expectedSigningDate') }} />
           <TextInput label={text('预估毛利（元）', 'Estimated gross profit (CNY)')} required inputMode="decimal"
             placeholder={text('输入金额或由毛利率计算', 'Enter profit or use the margin')} value={estimate.profit} error={profitError}
             onChange={(event) => changeEstimate('profit', event.currentTarget.value)} />
-          <TextInput label={text('预估毛利率', 'Estimated gross margin')} inputMode="decimal" rightSection="%" rightSectionPointerEvents="none"
-            placeholder={text('输入百分比或由毛利计算', 'Enter margin or use the profit')} value={estimate.margin} error={marginError}
+          <TextInput label={text('预估毛利率', 'Estimated gross margin')} inputMode="decimal"
+            rightSection={/[%％]\s*$/.test(estimate.margin) ? null : '%'} rightSectionPointerEvents="none"
+            placeholder={text('例如 15 或 15%', 'e.g. 15 or 15%')} value={estimate.margin} error={marginError}
             onChange={(event) => changeEstimate('margin', event.currentTarget.value)} />
           <Switch label={text('重要项目', 'Important project')} checked={input.isImportant}
             onChange={(event) => setInput({ ...input, isImportant: event.currentTarget.checked })} />
           {input.projectStatus === 'sprint' && <Switch label={lowRisk} checked={input.isLowRisk}
             onChange={(event) => setInput({ ...input, isLowRisk: event.currentTarget.checked })} />}
         </SimpleGrid>
-        {estimate.issue === 'opportunity' && !errors.opportunityAmount && <Text size="sm" role="status" c="dimmed">
-          {text('请先填写有效的商机金额，再换算预估毛利和毛利率。', 'Enter a valid opportunity amount to convert between profit and margin.')}
-        </Text>}
         {linkHint && !busy && !conflict && <Text size="sm" role="status">{linkHint}</Text>}
         {feedback}
         <FormActions onCancel={close} saving={busy} submitDisabled={blocked}

@@ -137,10 +137,28 @@ describe('项目建档与阶段边界', () => {
     expect(projectEstimate(9999999999.99, { basis: 'margin', value: '100' }).estimatedGrossProfit).toBe(9999999999.99)
     expect(projectEstimate(200, { basis: 'profit', value: '2.01' }).margin).toBe('1.01')
   })
+  it('毛利率可带百分号，粘贴金额与手输金额按同一数值计算和提交', () => {
+    const draft = initialIdentity(meta, project)
+    for (const value of ['15', '15%', '15 ％', '１５％', '１５．００%']) {
+      const estimate = { basis: 'margin', value } as const
+      expect(projectEstimate(120000, estimate)).toMatchObject({ profit: '18000', issue: null })
+      expect(projectInput({ ...draft, opportunityAmount: '￥１２０，０００．００', estimate }, true))
+        .toMatchObject({ opportunityAmount: 120000, estimatedGrossProfit: 18000 })
+    }
+    expect(projectInput({ ...draft, opportunityAmount: '¥120,000.00', estimate: { basis: 'profit', value: '18,000 元' } }, true))
+      .toMatchObject({ opportunityAmount: 120000, estimatedGrossProfit: 18000 })
+    for (const opportunityAmount of ['12,50', '12,00,000', '5万元', '15%', '12,000.123']) {
+      expect(projectInput({ ...draft, opportunityAmount }, true)).toBeNull()
+    }
+    for (const value of ['12%%', '1%5', '12元', '1,000', '%']) {
+      expect(projectEstimate(120000, { basis: 'margin', value }).issue).toBe('margin')
+    }
+    expect(projectEstimate(120000, { basis: 'profit', value: '12%' }).issue).toBe('profit')
+  })
   it('预估毛利必填，非法金额、毛利率和折算不足一分的结果均不提交', () => {
     const draft = initialIdentity(meta, { ...project, opportunityAmount: 100 })
     for (const basis of ['profit', 'margin'] as const) {
-      for (const value of ['', ' ', '0', '100.01', '-1', '1.000', '0.001', '1e1', '12%', '1.']) {
+      for (const value of ['', ' ', '0', '100.01', '-1', '1.000', '0.001', '1e1', '1.']) {
         expect(projectInput({ ...draft, estimate: { basis, value } }, true)).toBeNull()
       }
     }
