@@ -296,6 +296,7 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         if (source is { } original) {
             Assert.NotEqual(original.GetProperty("id").GetGuid(), id);
             Assert.NotEqual(original.GetProperty("code").GetString(), code);
+            expected.Kind = original.GetProperty("kind").GetString()!;
             expected.Lines = original.GetProperty("lines").Deserialize<List<ProjectQuoteLine>>(ProjectJson.Options)!;
             if (original.TryGetProperty("contractRows", out var rows))
                 expected.ContractRows = rows.Deserialize<List<ProjectQuoteContractRow>>(ProjectJson.Options);
@@ -332,6 +333,7 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         Assert.Equal(submitter.UserId, quote.GetProperty("submittedBy").GetGuid());
         Assert.Equal(route.Id, quote.GetProperty("approvalRouteId").GetGuid());
         Assert.Equal(route.Name, quote.GetProperty("approvalRouteName").GetString());
+        Assert.Equal(route.AllowSelfApproval, quote.GetProperty("allowSelfApproval").GetBoolean());
         Assert.Equal(route.Steps, quote.GetProperty("steps").EnumerateArray().Select(s =>
             new ProjectApprover(s.GetProperty("label").GetString()!, s.GetProperty("userId").GetGuid())));
     }
@@ -1969,6 +1971,137 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         var p = await Send(client, path, submit);
         AssertRoute(Quotes(p)[0], sales, assigned);
         Assert.Equal("pending", Quotes(p)[0].GetProperty("steps")[0].GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task SimpleQuotesPrefillFromProjectAndOnlyAcceptTwoAmountsOnTheirOwnEndpoint()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        var reviewer = await Login(); using var r = reviewer.Client;
+        var input = (await Input(sales)) with { OpportunityAmount = 100.05m, EstimatedGrossProfit = 20.07m };
+        var project = ProjectRow(input, 4);
+        await SaveBoardRows(project);
+        var root = $"/api/sales-projects/{project.Id}/quotes";
+        var version = project.Version;
+        await BadRequest(client, root, new { version, kind = "unknown" });
+        await BadRequest(client, root, new { version, kind = "simple", historicalReview = true });
+        var p = await Send(client, root, new { version });
+        AssertDraft(Quotes(p)[0]);
+        var standard = QuotePath(p);
+        var approvalVersion = await Configure(sales, reviewer);
+        await BadRequest(client, standard + "/submit", new SalesQuoteSubmitInput(Version(p), approvalVersion));
+        p = await Send(client, root, new { version = Version(p), kind = "simple" });
+        var draft = Quotes(p)[1];
+        Assert.Equal("simple", draft.GetProperty("kind").GetString());
+        Assert.Equal(100.05m, draft.GetProperty("total").GetDecimal());
+        Assert.Equal(79.98m, draft.GetProperty("costTotal").GetDecimal());
+        Assert.Empty(draft.GetProperty("lines").EnumerateArray());
+        Assert.Empty(draft.GetProperty("partners").EnumerateArray());
+        var simple = QuotePath(p, 1);
+        version = Version(p);
+        var edit = new SalesSimpleQuoteInput(version, 20.01m, 30.03m);
+        await BadRequest(client, standard + "/simple", edit, true);
+        await BadRequest(client, simple, QuoteEdit(p), true);
+        await BadRequest(client, simple + "/copy", new { version, kind = "standard" });
+        foreach (var invalid in new object[] { new { version, total = 1 }, new { version, costTotal = 0 },
+            new { total = 1, costTotal = 0 }, new { version, total = "1", costTotal = 0 }, new { version, total = 1, costTotal = "0" },
+            new { version, total = 1, costTotal = 0, lines = Array.Empty<object>() }, new { version, total = 1, costTotal = 0, grossProfit = 1 },
+            edit with { Total = 0 }, edit with { CostTotal = -0.01m }, edit with { Total = 1.001m }, edit with { CostTotal = 1.001m } })
+            await BadRequest(client, simple + "/simple", invalid, true);
+        p = await Send(client, simple + "/simple", edit, true);
+        await ExpectStatus(client, HttpMethod.Put, simple + "/simple", edit, HttpStatusCode.Conflict);
+        p = await Send(client, simple + "/submit", new SalesQuoteSubmitInput(Version(p), approvalVersion));
+        await BadRequest(client, simple + "/simple", edit with { Version = Version(p) }, true);
+        p = await Send(r, simple + "/decision", new SalesDecisionInput(Version(p), 0, true, "确认"));
+        var approved = Quotes(p)[1];
+        Assert.Equal(edit.Total, approved.GetProperty("total").GetDecimal());
+        Assert.Equal(edit.CostTotal, approved.GetProperty("costTotal").GetDecimal());
+        var board = await Read(client, $"/api/sales-projects/board?customerId={input.CustomerId}");
+        var summary = board.GetProperty("summary");
+        Assert.Equal(1, summary.GetProperty("approvedCount").GetInt32());
+        Assert.Equal(edit.Total, summary.GetProperty("approvedAmount").GetDecimal());
+        Assert.Equal(edit.CostTotal, summary.GetProperty("quoteCostAmount").GetDecimal());
+    }
+
+    [Fact]
+    public async Task SelfApprovalUsesTheFrozenRouteButStillRequiresCurrentPermissions()
+    {
+        var admin = await Login(); using var a = admin.Client;
+        var owner = await Login(Role.User); using var o = owner.Client;
+        await GrantProjectAccess(admin, owner);
+        var (id, p) = await ReadyDraft(admin, owner);
+        p = await Send(o, $"/api/sales-projects/{id}/quotes", new { version = Version(p), kind = "simple" });
+        var path = QuotePath(p, 1);
+        var route = Route("允许自审", owner) with { AllowSelfApproval = true };
+        var config = new SalesConfigurationInput(Version(await Read(a, SettingsPath)), [route], route.Id, []);
+        var saved = await Send(a, SettingsPath, config, true);
+        var submit = new SalesQuoteSubmitInput(Version(p), Version(saved));
+        await BadRequest(o, path + "/submit", submit);
+        var roleId = await GrantAccess(admin, PermissionCatalog.ProjectsApprove, owner);
+        p = await Send(o, path + "/submit", submit);
+        AssertRoute(Quotes(p)[1], owner, route);
+        await BadRequest(o, QuotePath(p) + "/submit", submit with { Version = Version(p) });
+        var changed = await Send(a, SettingsPath, config with { Version = Version(saved), Routes = [route with { AllowSelfApproval = false }] }, true);
+        var decision = new SalesDecisionInput(Version(p), 0, true, "已核对");
+        await BadRequest(a, path + "/decision", decision);
+        using var revoke = await a.DeleteAsync($"/api/admin/roles/users/{owner.UserId}/{roleId}", Token);
+        revoke.EnsureSuccessStatusCode();
+        await ExpectStatus(o, HttpMethod.Post, path + "/decision", decision, HttpStatusCode.Forbidden);
+        using var restore = await a.PutAsync($"/api/admin/roles/users/{owner.UserId}/{roleId}", null, Token);
+        restore.EnsureSuccessStatusCode();
+        p = await Send(o, path + "/decision", decision);
+        Assert.True(p.GetProperty("stageReady").GetBoolean());
+        Assert.Equal("approved", Quotes(p)[1].GetProperty("status").GetString());
+        p = await Send(o, path + "/copy", new SalesVersionInput(Version(p)));
+        AssertDraft(Quotes(p)[2], Quotes(p)[1]);
+        p = await Send(o, path + "/withdraw", new SalesVersionInput(Version(p)));
+        Assert.False(p.GetProperty("stageReady").GetBoolean());
+        await BadRequest(o, QuotePath(p, 2) + "/submit", new SalesQuoteSubmitInput(Version(p), Version(changed)));
+    }
+
+    [Fact]
+    public async Task HistoricalSimpleQuotesAppearOnlyForTheirReviewerAndCannotBeProcessedAsOrdinaryQuotes()
+    {
+        var admin = await Login(); using var client = admin.Client;
+        var other = await Login(); using var o = other.Client;
+        var input = await Input(admin);
+        SalesProject Pending(int stage, bool historical = true)
+        {
+            var row = ProjectRow(input, stage, stage == 7 ? "won" : "open");
+            var content = row.Read();
+            var quote = content.CreateQuote(kind: "simple");
+            quote.Total = 15;
+            quote.CostTotal = 8;
+            quote.Status = "pending";
+            quote.HistoricalReview = historical;
+            quote.SubmittedBy = historical ? Guid.Empty : other.UserId;
+            quote.SubmittedByName = historical ? "手动处理｜AI 助手" : "销售";
+            quote.SubmittedAt = DateTimeOffset.UtcNow;
+            quote.Steps = [new() { UserId = admin.UserId, Status = "pending" }];
+            row.Write(content);
+            return row;
+        }
+        var bidding = Pending(5);
+        var closed = Pending(7);
+        await SaveBoardRows(bidding, closed, Pending(5, false));
+        const string inbox = "/api/sales-projects/approvals";
+        var items = (await Read(client, inbox)).GetProperty("items");
+        Assert.Equal(new[] { bidding.Id, closed.Id }.Order(), OptionIds(items));
+        Assert.All(items.EnumerateArray(), item => Assert.True(item.GetProperty("quote").GetProperty("historicalReview").GetBoolean()));
+        Assert.Empty((await Read(o, inbox)).GetProperty("items").EnumerateArray());
+        foreach (var row in new[] { bidding, closed }) {
+            var p = await Detail(admin, row.Id);
+            var path = QuotePath(p);
+            var expected = row.Stage == 7 ? HttpStatusCode.Conflict : HttpStatusCode.BadRequest;
+            await ExpectStatus(client, HttpMethod.Post, path + "/decision", new SalesDecisionInput(Version(p), 0, true, "确认"), expected);
+            await ExpectStatus(client, HttpMethod.Post, path + "/withdraw", new SalesVersionInput(Version(p)), expected);
+            await ExpectStatus(client, HttpMethod.Put, path + "/simple", new SalesSimpleQuoteInput(Version(p), 1, 0), expected);
+            if (row.Stage == 5) {
+                var copy = await Send(client, path + "/copy", new SalesVersionInput(Version(p)));
+                AssertDraft(Quotes(copy)[1], Quotes(p)[0]);
+                Assert.True(JsonElement.DeepEquals(Quotes(p)[0], Quotes(copy)[0]));
+            }
+        }
     }
 
     [Fact]
