@@ -221,13 +221,10 @@
   padding-inline: var(--mantine-spacing-md);
 }
 @container facts (width >= 55rem) {
-  .data { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-@container facts (width >= 66rem) {
+  .data { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .data:lang(zh) {
-    /* Only the customer, contact and owner have unbounded names. */
-    grid-template-columns: max-content repeat(3, auto) repeat(4, max-content);
-    justify-content: space-between;
+    /* Keep the two money fields together below the customer and contacts. */
+    grid-template-columns: max-content minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 0.8fr) max-content;
   }
 }
 @container (max-width: 950px) {

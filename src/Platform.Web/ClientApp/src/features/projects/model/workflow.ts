@@ -1,5 +1,6 @@
 import type { ChannelOption } from '@Features/partners/public/channelOptions'
 import { wanToYuan } from '@Shared/utils/currency'
+import { estimatedMargin, estimatedProfitAtMargin } from './quoteMath'
 import type {
   Choice, ContactChoice, Discovery, ProjectDetail, ProjectIdentity, ProjectMetadata, ProjectQuote, ProjectStatus, ProjectType, StageData, StageDefinition,
 } from '../api/projectApi'
@@ -9,6 +10,8 @@ type IdentityDraft = Pick<ProjectDetail, 'name' | 'customerId' | 'ownerId' | 'co
   projectType: ProjectType | null
   expectedSigningDate: string | null
   opportunityAmount: string
+  /** Keep only the last edited side; the other value follows the opportunity in real time. */
+  estimate: { basis: 'profit' | 'margin'; value: string }
 }
 
 export function initialIdentity(meta: ProjectMetadata, project?: ProjectDetail): IdentityDraft {
@@ -24,6 +27,7 @@ export function initialIdentity(meta: ProjectMetadata, project?: ProjectDetail):
     projectType: project ? project.projectType : null,
     expectedSigningDate: project ? project.expectedSigningDate : null,
     opportunityAmount: project?.opportunityAmount?.toString() ?? '',
+    estimate: { basis: 'profit', value: project?.estimatedGrossProfit?.toString() ?? '' },
   }
 }
 
@@ -44,6 +48,21 @@ export function projectAmountError(text: (zh: string, en: string) => string, uni
     : text('请输入 0.01 至 9,999,999,999.99 元，最多两位小数', 'Enter CNY 0.01–9,999,999,999.99, up to two decimals.')
 }
 
+export function projectEstimate(opportunity: number | null, { basis, value }: IdentityDraft['estimate']) {
+  const draft = { profit: basis === 'profit' ? value : '', margin: basis === 'margin' ? value : '', estimatedGrossProfit: null }
+  if (!value.trim()) return { ...draft, issue: 'missing' }
+  const raw = projectAmount(value)
+  if (raw === null || (basis === 'margin' && raw > 100)) return { ...draft, issue: basis }
+  if (opportunity === null) return { ...draft, issue: 'opportunity' }
+  if (basis === 'profit') {
+    if (raw > opportunity) return { ...draft, issue: 'excess' }
+    return { profit: value, margin: estimatedMargin(opportunity, raw), estimatedGrossProfit: raw, issue: null }
+  }
+  const amount = estimatedProfitAtMargin(opportunity, raw)
+  if (amount === 0) return { ...draft, issue: 'rounding' }
+  return { profit: String(amount), margin: value, estimatedGrossProfit: amount, issue: null }
+}
+
 /** Only IDs are editable. A hidden selection is not a request to clear the links. */
 export function identityFields({ contacts, channels, ...fields }: IdentityDraft, canReadChannels: boolean) {
   return {
@@ -56,10 +75,12 @@ export function identityFields({ contacts, channels, ...fields }: IdentityDraft,
 export function projectInput(draft: IdentityDraft, canReadChannels: boolean): ProjectIdentity | null {
   const { projectStatus, projectType, expectedSigningDate } = draft
   const opportunityAmount = projectAmount(draft.opportunityAmount)
-  const fields = identityFields(draft, canReadChannels)
+  const { estimate, ...fields } = identityFields(draft, canReadChannels)
+  const { estimatedGrossProfit } = projectEstimate(opportunityAmount, estimate)
   if (!draft.name.trim() || !draft.customerId || !fields.contactIds.length || !draft.ownerId ||
-    !projectStatus || projectStatus === 'unknown' || !projectType || !expectedSigningDate || opportunityAmount === null) return null
-  return { ...fields, name: draft.name.trim(), projectStatus, projectType, expectedSigningDate, opportunityAmount }
+    !projectStatus || projectStatus === 'unknown' || !projectType || !expectedSigningDate ||
+    opportunityAmount === null || estimatedGrossProfit === null) return null
+  return { ...fields, name: draft.name.trim(), projectStatus, projectType, expectedSigningDate, opportunityAmount, estimatedGrossProfit }
 }
 
 export function chooseProjectStatus(input: IdentityDraft, projectStatus: ProjectStatus | null): IdentityDraft {

@@ -14,7 +14,7 @@ const metadata: ProjectMetadata = {
 
 function project(id: string): ProjectSummary {
   return {
-    id, code: `XM-${id}`, name: `项目-${id}`, customerName: customer.name, stage: 1, stagePath: [1, 2, 3, 4, 5, 6], result: 'open', opportunityAmount: 100,
+    id, code: `XM-${id}`, name: `项目-${id}`, customerName: customer.name, stage: 1, stagePath: [1, 2, 3, 4, 5, 6], result: 'open', opportunityAmount: 100, estimatedGrossProfit: 25,
     contacts: [{ id: 'contact', name: '客户代表' }], channels: null,
     ownerId: owner.id, ownerName: owner.name, updatedAt: Date.parse(date),
     projectStatus: 'sprint', isImportant: false, isLowRisk: false, projectType: 'initialContact', expectedSigningDate: date,

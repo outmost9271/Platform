@@ -51,7 +51,7 @@ const boardData: ProjectBoardData = {
 function summaryItem(overrides: Partial<ProjectSummary> & { id: string; name: string; projectStatus: ProjectStatus }): ProjectSummary & { analysisCount: number } {
   return {
     code: `XM-${overrides.id}`, customerName: `客户-${overrides.id}`, stage: 2, stagePath: [1, 2, 3, 4, 5, 6],
-    result: 'open', opportunityAmount: 200000, contacts: [], channels: null, updatedAt: Date.parse('2026-12-09'),
+    result: 'open', opportunityAmount: 200000, estimatedGrossProfit: 40000, contacts: [], channels: null, updatedAt: Date.parse('2026-12-09'),
     ownerId: 'u1', ownerName: '王晓', isImportant: false, isLowRisk: false, projectType: 'initialContact',
     expectedSigningDate: '2026-12-20', analysisCount: 0, ...overrides,
   }
