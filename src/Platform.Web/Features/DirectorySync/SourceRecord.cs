@@ -37,8 +37,7 @@ internal sealed class SourceRecord(FxSnapshot snapshot, string api, string kind,
         JsonSerializer.SerializeToUtf8Bytes(row.EnumerateObject().OrderBy(x => x.Name, StringComparer.Ordinal)
             .ToDictionary(x => x.Name, x => x.Value))));
 
-    private DateTimeOffset? Timestamp(string key) => long.TryParse(Text(key), out var t) && t is > 0 and <= 253402300799999
-        ? DateTimeOffset.FromUnixTimeMilliseconds(t) : null;
+    private DateTimeOffset? Timestamp(string key) => FxReader.Timestamp(Text(key));
 
     private string? Text(string key)
     {

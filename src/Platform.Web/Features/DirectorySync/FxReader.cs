@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace Platform.Web.Features.DirectorySync;
@@ -37,9 +38,6 @@ internal sealed partial class FxReader : IDisposable
         ]
     };
 
-    internal delegate Task<JsonDocument> CrmPost(string apiName, string path, object body,
-        CancellationToken cancellationToken);
-
     // A single reader owns the token and rate limit, including across consecutive snapshots.
     private readonly SemaphoreSlim _readLock = new(1, 1);
 
@@ -54,8 +52,8 @@ internal sealed partial class FxReader : IDisposable
             var snapshot = new FxSnapshot(session.Tenant, new(StringComparer.Ordinal), new(StringComparer.Ordinal));
             foreach (var (apiName, fields) in Projections)
             {
-                snapshot.Options.Add(apiName, await DescribeAsync(PostAsync, apiName, fields, cancellationToken));
-                snapshot.Rows.Add(apiName, await QueryAsync(PostAsync, apiName, fields, cancellationToken));
+                snapshot.Options.Add(apiName, await DescribeAsync(apiName, fields, cancellationToken));
+                snapshot.Rows.Add(apiName, await QueryAsync(apiName, fields, cancellationToken));
             }
 
             snapshot.Options.Add(Partners, new(StringComparer.Ordinal));
@@ -69,10 +67,10 @@ internal sealed partial class FxReader : IDisposable
         }
     }
 
-    private static async Task<Dictionary<string, Dictionary<string, string>>> DescribeAsync(CrmPost post,
+    private async Task<Dictionary<string, Dictionary<string, string>>> DescribeAsync(
         string apiName, string[] projection, CancellationToken cancellationToken)
     {
-        using var response = await post(apiName, "/cgi/crm/v2/object/describe", new
+        using var response = await PostAsync(apiName, "/cgi/crm/v2/object/describe", new
         {
             data = new { apiName },
             includeDetail = false
@@ -84,17 +82,13 @@ internal sealed partial class FxReader : IDisposable
 
     private static Dictionary<string, Dictionary<string, string>> ReadOptions(string apiName, string[] projection, JsonElement fields)
     {
-        var requireActive = apiName is Projects or ProjectContacts;
         var result = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         foreach (var name in projection)
         {
             var field = Property(fields, name);
             var active = Property(field, "is_active");
-            // The project API omits is_active on the two built-in timestamps only.
-            var systemTime = apiName == Projects && (name is "create_time" or "last_modified_time") &&
-                Text(field, "type") == "date_time";
             if (field.ValueKind != JsonValueKind.Object ||
-                ((requireActive && !systemTime || active.ValueKind != JsonValueKind.Undefined) && Scalar(active) is not ("true" or "1")))
+                (active.ValueKind != JsonValueKind.Undefined && Scalar(active) is not ("true" or "1")))
                 throw new InvalidOperationException($"纷享销客 {apiName} 描述缺少有效字段 {name}。");
 
             var options = Property(field, "options");
@@ -116,18 +110,10 @@ internal sealed partial class FxReader : IDisposable
         return result;
     }
 
-    private static async Task<List<JsonElement>> QueryAsync(CrmPost post, string apiName, string[] projection,
+    private async Task<List<JsonElement>> QueryAsync(string apiName, string[] projection,
         CancellationToken cancellationToken, string[]? ids = null)
     {
-        // The object, not the caller, determines which IN constraint must survive every cursor page.
-        var filterField = apiName switch
-        {
-            Projects when ids is { Length: > 0 and <= PageSize } => "owner",
-            SalesOrders => throw new SyncGuardException("销售订单仅从授权网页读取。"),
-            ProjectContacts when ids is { Length: > 0 and <= PageSize } => "new_opportunity_id",
-            Projects or ProjectContacts => throw new SyncGuardException("纷享销客项目查询缺少有效授权范围。"),
-            _ => "_id"
-        };
+        if (apiName == SalesOrders) throw new SyncGuardException("销售订单仅从授权网页读取。");
         var path = apiName.EndsWith("__c", StringComparison.Ordinal)
             ? "/cgi/crm/custom/v2/data/query"
             : "/cgi/crm/v2/data/query";
@@ -138,7 +124,7 @@ internal sealed partial class FxReader : IDisposable
         {
             var filters = new List<object>();
             if (ids != null)
-                filters.Add(new { @operator = "IN", field_name = filterField, field_values = ids });
+                filters.Add(new { @operator = "IN", field_name = "_id", field_values = ids });
             if (cursor != null)
                 filters.Add(new { @operator = "GT", field_name = "_id", field_values = new[] { cursor } });
 
@@ -160,7 +146,7 @@ internal sealed partial class FxReader : IDisposable
                 returnTotalNum = 1,
                 includeNull = true
             };
-            using var response = await post(apiName, path, query, cancellationToken);
+            using var response = await PostAsync(apiName, path, query, cancellationToken);
             var data = Property(response.RootElement, "data");
             // GT changes the count on subsequent pages. Only the first exact total covers the entire query.
             total ??= Integer(data, "total");
@@ -174,10 +160,9 @@ internal sealed partial class FxReader : IDisposable
             foreach (var row in page.EnumerateArray())
             {
                 var id = Text(row, "_id");
-                if (id == null || string.CompareOrdinal(id, cursor) <= 0 ||
-                    (filterField == "_id" && ids != null && !ids.Contains(id)))
+                if (id == null || string.CompareOrdinal(id, cursor) <= 0 || (ids != null && !ids.Contains(id)))
                     throw new InvalidOperationException($"纷享销客 {apiName} 查询记录编号无效、重复或乱序。");
-                rows.Add(filterField == "_id" ? row.Clone() : ScopedRow(apiName, row, filterField, ids!, projection));
+                rows.Add(row.Clone());
                 cursor = id;
             }
         } while (rows.Count != total.Value);
@@ -203,7 +188,7 @@ internal sealed partial class FxReader : IDisposable
         var partners = new List<JsonElement>();
         foreach (var batch in ids.Chunk(PageSize))
         {
-            var rows = await QueryAsync(PostAsync, Partners, ["_id", "name"], cancellationToken, batch);
+            var rows = await QueryAsync(Partners, ["_id", "name"], cancellationToken, batch);
             if (rows.Count != batch.Length)
                 throw new InvalidOperationException($"纷享销客 {Partners} 查询未覆盖所有引用。");
             partners.AddRange(rows);
@@ -219,6 +204,12 @@ internal sealed partial class FxReader : IDisposable
                 ids.Add(id);
         }
     }
+
+    internal static DateTimeOffset? Timestamp(long milliseconds) => milliseconds is > 0 and <= 253402300799999
+        ? DateTimeOffset.FromUnixTimeMilliseconds(milliseconds) : null;
+
+    internal static DateTimeOffset? Timestamp(string? value) =>
+        long.TryParse(value, CultureInfo.InvariantCulture, out var stamp) ? Timestamp(stamp) : null;
 
     private static JsonElement Property(JsonElement obj, string name) =>
         obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(name, out var value) ? value : default;

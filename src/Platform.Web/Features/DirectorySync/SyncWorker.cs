@@ -10,7 +10,6 @@ namespace Platform.Web.Features.DirectorySync;
 
 internal sealed record SyncPolicy(int IntervalHours, Dictionary<string, string> MergeCustomers)
 {
-    internal ProjectRoster? Projects { get; init; }
     internal SalesOrderScope? SalesOrders { get; init; }
     internal int? OrganizationRootId { get; init; }
     internal Dictionary<int, string?> InitialLeaders { get; init; } = [];
@@ -37,7 +36,7 @@ internal sealed record SyncPolicy(int IntervalHours, Dictionary<string, string> 
         if (hours is < 0 or > 720 || merges.Any(p => string.IsNullOrWhiteSpace(p.Key) ||
                 string.IsNullOrWhiteSpace(p.Value) || merges.ContainsKey(p.Value)))
             throw new InvalidDataException("往来同步间隔或合并配置无效。");
-        var policy = new SyncPolicy(hours, merges) { Projects = ProjectRoster.Load(root), SalesOrders = SalesOrderScope.Load(root) };
+        var policy = new SyncPolicy(hours, merges) { SalesOrders = SalesOrderScope.Load(root) };
         if (!root.TryGetProperty("organizationRootId", out var org) || org.ValueKind != JsonValueKind.Number ||
             !org.TryGetInt32(out var id) || id <= 0 || id == 999999) return policy;
         try
@@ -65,7 +64,6 @@ internal sealed class SyncWorker(IServiceScopeFactory scopes, FxReader reader, S
     internal bool Configured => _policy != null && reader.Configured;
     internal int IntervalHours => Configured || SalesOrders != null ? _policy!.IntervalHours : 0;
     internal bool OrganizationEnabled => Configured && _policy!.OrganizationRootId.HasValue;
-    internal ProjectRoster? Projects => Configured ? _policy!.Projects : null;
     internal SalesOrderScope? SalesOrders => _policy?.SalesOrders;
 
     private static SyncPolicy? ReadPolicy()
@@ -109,22 +107,17 @@ internal sealed class SyncWorker(IServiceScopeFactory scopes, FxReader reader, S
                 {
                     // Each scope starts only after its own first successful manual commit.
                     var due = now.AddHours(-IntervalHours);
-                    var ownerSet = Projects?.Fingerprint;
                     var salesScope = SalesOrderWebSource.Connected ? SalesOrders?.Key : null;
                     var directoryEnabled = Configured;
                     var eligible = await runs.Where(r => r.Mode == "apply" &&
                             ((directoryEnabled && r.Rules == SyncRun.Directory) || (OrganizationEnabled && r.Rules == SyncRun.Organization) ||
-                             (salesScope != null && r.Rules == SyncRun.SalesOrders && r.OwnerSet == salesScope) ||
-                             (ownerSet != null && r.Rules == SyncRun.Projects && r.OwnerSet == ownerSet)))
+                             (salesScope != null && r.Rules == SyncRun.SalesOrders && r.OwnerSet == salesScope)))
                         .GroupBy(r => r.Rules).Where(g => g.Any(r => r.Status == "succeeded" || r.Status == "warning") &&
                              g.Max(r => r.FinishedAt) <= due).OrderBy(g => g.Max(r => r.FinishedAt))
                         .Select(g => g.Key).FirstOrDefaultAsync(stoppingToken);
                     if (eligible != null) await EnqueueAsync(db, new SyncRun
                     {
-                        Rules = eligible, OwnerSet = eligible switch
-                        {
-                            SyncRun.Projects => ownerSet, SyncRun.SalesOrders => salesScope, _ => null
-                        }
+                        Rules = eligible, OwnerSet = eligible == SyncRun.SalesOrders ? salesScope : null
                     }, stoppingToken);
                 }
                 else if (pending is { ClaimedAt: null } && await runs.Where(r => r.Id == pending.Id && r.ClaimedAt == null && r.Status == "running")
@@ -164,11 +157,6 @@ internal sealed class SyncWorker(IServiceScopeFactory scopes, FxReader reader, S
                 orders = await SalesOrderWebSource.ReadAsync(scope, run.FullOrderScan == true, index, transfer, ct);
                 run.FullOrderScan = orders.Selection!.Full;
             }
-            else if (run.Rules == SyncRun.Projects && Projects is { } roster && roster.Fingerprint == run.OwnerSet)
-            {
-                if ((await roster.ResolveAsync(db, ct)).Count != roster.Count) throw new SyncGuardException("项目负责人映射失效");
-                directory = await reader.ReadProjectsAsync(roster.Scope, ct);
-            }
             else if (run.Rules == SyncRun.Organization && _policy!.OrganizationRootId is int root)
                 org = await reader.ReadOrganizationAsync(root, ct);
             else if (run.Rules == SyncRun.Directory && Configured) directory = await reader.ReadAsync(ct);
@@ -184,7 +172,6 @@ internal sealed class SyncWorker(IServiceScopeFactory scopes, FxReader reader, S
             {
                 SyncRun.Organization => await new OrganizationPlan(db, services.GetRequiredService<UserManager<UserInfo>>(),
                     history, org!, run, _policy!).BuildAsync(ct),
-                SyncRun.Projects => await new ProjectPlan(db, history, directory!, run, Projects!).BuildAsync(ct),
                 SyncRun.SalesOrders => await new SalesOrderPlan(db, history, orders!, run).BuildAsync(ct),
                 _ => await new DirectoryPlan(db, history, directory!, run, _policy!).BuildAsync(ct)
             };
@@ -193,7 +180,7 @@ internal sealed class SyncWorker(IServiceScopeFactory scopes, FxReader reader, S
             var problems = counts.Sum(x => x.Issues);
             run.Message = (run.Rules switch
             {
-                SyncRun.Projects => "纷享项目：", SyncRun.Organization => "组织架构：",
+                SyncRun.Organization => "组织架构：",
                 SyncRun.SalesOrders => orders!.Selection!.Summary(), _ => ""
             }) +
                 (run.Mode == "preview" ? "试算完成，未写入业务数据" : "已按来源编号完成对账") +

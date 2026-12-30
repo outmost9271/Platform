@@ -166,7 +166,7 @@ internal static class SalesOrderWebSource
                 row.Department is not (FxReader.SalesDepartment or "云信安-销售部") ||
                 !Regex.IsMatch(row.Id, "^[a-fA-F0-9]{24}\\z") || !Regex.IsMatch(row.OwnerId, "^[1-9][0-9]*\\z") ||
                 string.IsNullOrWhiteSpace(row.OwnerName) || string.IsNullOrWhiteSpace(row.Number) ||
-                row.Modified <= 0 || ProjectValues.Timestamp(row.Modified.ToString(CultureInfo.InvariantCulture)) == null ||
+                FxReader.Timestamp(row.Modified) == null ||
                 (snapshot.Owners.TryGetValue(row.OwnerId, out var prior) && prior != row.OwnerName))
                 throw new SyncGuardException("销售订单网页记录的企业、部门、负责人或来源标识不符。");
             selection?.CheckDetail(snapshot.Rows.Count, row.Id, row.OwnerId, row.Modified, row.ContractFiles.Length);

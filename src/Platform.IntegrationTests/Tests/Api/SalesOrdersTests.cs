@@ -52,6 +52,46 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
+    public async Task SyncAdminRejectsProjectRequestsAndOnlyShowsSupportedBatchesAndEntries()
+    {
+        const string sync = "/api/admin/directory-sync";
+        using var admin = (await IntegrationTestClient.CreateAdminClientAsync(factory)).Client;
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var orders = Run(1);
+        var retired = Run(2, rules: "retired");
+        var entry = new SyncEntry { RunId = orders.Id, Kind = "salesOrder", SourceId = "so1", Name = "示例订单" };
+        var hidden = new SyncEntry { RunId = retired.Id, Kind = "retired", SourceId = "other", Name = "历史记录" };
+        db.AddRange(orders, retired, entry, hidden);
+        await db.SaveChangesAsync(Token);
+        try
+        {
+            var page = await admin.GetFromJsonAsync<JsonElement>(sync, Token);
+            Assert.DoesNotContain(page.EnumerateObject(), p => p.Name.StartsWith("project", StringComparison.Ordinal));
+            var batches = page.GetProperty("items").EnumerateArray().Select(x => x.GetProperty("id").GetGuid()).ToArray();
+            Assert.Contains(orders.Id, batches);
+            Assert.DoesNotContain(retired.Id, batches);
+            var visible = await admin.GetFromJsonAsync<JsonElement>($"{sync}/entries?runId={orders.Id}", Token);
+            Assert.Equal(entry.SourceId, Assert.Single(visible.GetProperty("items").EnumerateArray()).GetProperty("sourceId").GetString());
+            var excluded = await admin.GetFromJsonAsync<JsonElement>($"{sync}/entries?runId={retired.Id}", Token);
+            Assert.Equal(0, excluded.GetProperty("total").GetInt32());
+            Assert.Empty(excluded.GetProperty("items").EnumerateArray());
+
+            admin.DefaultRequestHeaders.Add("X-CSRF-TOKEN", page.GetProperty("requestToken").GetString());
+            foreach (var mode in new[] { "preview", "apply" })
+            {
+                using var response = await admin.PostAsJsonAsync(sync, new { mode, scope = "projects" }, Token);
+                Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            }
+        }
+        finally
+        {
+            db.RemoveRange(entry, hidden, orders, retired);
+            await db.SaveChangesAsync(Token);
+        }
+    }
+
+    [Fact]
     public async Task SnapshotPreviewReconcileAndRemovalAreScopedAndTransactional()
     {
         using var scope = factory.Services.CreateScope();
@@ -496,7 +536,7 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
         Task<JsonElement> Read(string suffix) => client.GetFromJsonAsync<JsonElement>(Url + suffix, Token);
         var run = Run(1);
         var warning = Run(2, "warning");
-        SyncRun[] runs = [run, warning, Run(3, "failed"), Run(4, mode: "preview"), Run(5, rules: SyncRun.Projects)];
+        SyncRun[] runs = [run, warning, Run(3, "failed"), Run(4, mode: "preview"), Run(5, rules: SyncRun.Directory)];
         var order = Order(run, "source-101");
         order.Number = "SO%_101";
         order.Name = "设备采购";
@@ -543,6 +583,7 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
             Assert.Equal(JsonValueKind.Null, detail.GetProperty("webFields").ValueKind);
             Assert.Equal(JsonValueKind.Null, detail.GetProperty("contractFiles").ValueKind);
             foreach (var field in fields) Assert.True(JsonElement.DeepEquals(item.GetProperty(field), detail.GetProperty(field)), field);
+            Assert.Equal(order.ProjectName, item.GetProperty("projectName").GetString());
             Assert.Equal(order.Remark, detail.GetProperty("remark").GetString());
             Assert.Equal(order.Amount, item.GetProperty("amount").GetDecimal());
             Assert.Equal("2026-03-31", item.GetProperty("orderDate").GetString());

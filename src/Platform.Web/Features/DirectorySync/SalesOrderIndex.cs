@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Platform.Web.Features.SalesOrders;
 using Platform.Web.Infrastructure.Storage;
@@ -90,7 +89,7 @@ internal sealed class SalesOrderIndex(AppDbContext db, SyncHistory history, IBlo
             if (item == null || item.Id.Length != 24 || !item.Id.All(char.IsAsciiHexDigit) ||
                 string.CompareOrdinal(previous, item.Id) >= 0 || string.IsNullOrEmpty(item.OwnerId) ||
                 item.OwnerId[0] == '0' || !item.OwnerId.All(char.IsAsciiDigit) || !SalesOrderContract.IsHexId(item.Digest) ||
-                ProjectValues.Timestamp(item.Modified.ToString(CultureInfo.InvariantCulture)) == null ||
+                FxReader.Timestamp(item.Modified) == null ||
                 item.ContractCount is < 0 or > 65536)
                 throw new SyncGuardException("销售订单网页清单编号、顺序、摘要或版本不正确。");
             previous = item.Id;
