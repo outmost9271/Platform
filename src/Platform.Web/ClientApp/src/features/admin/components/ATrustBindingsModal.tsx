@@ -118,10 +118,10 @@ export function ATrustBindingsModal({ userId, name, onClose }: { userId: string;
           </Stack>
         </ScrollArea.Autosize>
       )}
-      <form noValidate onSubmit={form.onSubmit(
+      <form noValidate onSubmit={(event) => form.onSubmit(
         (values) => changeBinding({ action: 'add', ...values }),
         (errors) => form.getInputNode(Object.keys(errors)[0])?.focus()
-      )}>
+      )(event)}>
         <Stack gap="sm">
           <SimpleGrid cols={2}>
             {(['directoryName', 'loginName'] as const).map((field) => (
