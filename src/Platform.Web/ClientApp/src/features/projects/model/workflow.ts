@@ -6,7 +6,8 @@ import {
   type ProjectQuote, type ProjectStatus, type ProjectType, type StageData, type StageDefinition,
 } from '../api/projectApi'
 
-type IdentityDraft = Pick<ProjectDetail, 'name' | 'customerId' | 'ownerId' | 'contacts' | 'channels' | 'isImportant' | 'isLowRisk'> & {
+type ProjectContacts = Pick<ProjectDetail, 'contacts' | 'contactsUnknown'>
+type IdentityDraft = ProjectContacts & Pick<ProjectDetail, 'name' | 'customerId' | 'ownerId' | 'channels' | 'isImportant' | 'isLowRisk'> & {
   projectStatus: ProjectStatus | null
   projectType: ProjectType | null
   expectedSigningDate: string | null
@@ -25,6 +26,7 @@ export function initialIdentity(meta: ProjectMetadata, project?: ProjectDetail):
     name: project?.name ?? '',
     customerId: project?.customerId ?? '',
     contacts: project?.contacts ?? [],
+    contactsUnknown: project?.contactsUnknown ?? false,
     channels: meta.canReadChannels ? (project ? project.channels : []) : null,
     ownerId: meta.users.some(user => user.id === ownerId) ? ownerId : '',
     projectStatus: project && isProjectStatus(project.projectStatus) ? project.projectStatus : null,
@@ -81,7 +83,15 @@ export function projectEstimate(opportunity: number | null, { basis, value }: Id
   return { profit: String(amount), margin: value, estimatedGrossProfit: amount, issue: null }
 }
 
-/** Only IDs are editable. A hidden selection is not a request to clear the links. */
+// A select value only, never a contact snapshot or an API identifier.
+const unknownContactsValue = 'project:contacts-unknown'
+
+export function validProjectContacts({ contacts, contactsUnknown }: ProjectContacts) {
+  if (contactsUnknown) return contacts.length === 0
+  return contacts.length > 0 && contacts.every(({ id }) => !!id && id !== unknownContactsValue)
+}
+
+/** A hidden selection is not a request to clear the links. */
 export function identityFields({ contacts, channels, ...fields }: IdentityDraft, canReadChannels: boolean) {
   return {
     ...fields,
@@ -95,7 +105,7 @@ export function projectInput(draft: IdentityDraft, canReadChannels: boolean): Pr
   const opportunityAmount = projectEntryAmount(draft.opportunityAmount)
   const { estimate, ...fields } = identityFields(draft, canReadChannels)
   const { estimatedGrossProfit } = projectEstimate(opportunityAmount, estimate)
-  if (!draft.name.trim() || !draft.customerId || !fields.contactIds.length || !draft.ownerId ||
+  if (!draft.name.trim() || !draft.customerId || !validProjectContacts(draft) || !draft.ownerId ||
     !isProjectStatus(projectStatus) || !projectType || !expectedSigningDate ||
     opportunityAmount === null || estimatedGrossProfit === null) return null
   return { ...fields, name: draft.name.trim(), projectStatus, projectType, expectedSigningDate, opportunityAmount, estimatedGrossProfit }
@@ -106,7 +116,7 @@ export function chooseProjectStatus(input: IdentityDraft, projectStatus: Project
 }
 
 export function chooseCustomer(input: IdentityDraft, customerId: string): IdentityDraft {
-  return input.customerId === customerId ? input : { ...input, customerId, contacts: [], channels: input.channels ? [] : null }
+  return input.customerId === customerId ? input : { ...input, customerId, contacts: [], contactsUnknown: false, channels: input.channels ? [] : null }
 }
 
 function choiceLabel(item: Choice | ContactChoice | ChannelOption) {
@@ -116,11 +126,12 @@ function choiceLabel(item: Choice | ContactChoice | ChannelOption) {
 
 /** Keep snapshots for removable pills, never as newly selectable customer links. */
 export function projectChoices<T extends Choice | ChannelOption>(
-  available: T[] | undefined, selected: T[], unavailable: string,
+  available: T[] | undefined, selected: T[], unavailable: string, reservedLabel?: string,
 ) {
   const byId = new Map(available?.map((item) => [item.id, item]))
   const missing = selected.filter(({ id }) => !byId.has(id))
   const names = new Map<string, number>()
+  if (reservedLabel) names.set(reservedLabel, 1)
   const data = [...(available ?? []), ...missing].map((item) => {
     const name = choiceLabel(item)
     const count = (names.get(name) ?? 0) + 1
@@ -132,6 +143,26 @@ export function projectChoices<T extends Choice | ChannelOption>(
   const invalid = !!available && missing.length > 0
   for (const item of missing) byId.set(item.id, item)
   return { data, value, invalid, select: (ids: string[]) => ids.map((id) => byId.get(id)!) }
+}
+
+/** Only the project identity editor offers an alternative to selecting real contacts. */
+export function projectContactChoices(
+  available: Choice[] | undefined, { contacts, contactsUnknown }: ProjectContacts, unavailable: string, unknown: string,
+) {
+  const choices = projectChoices(available, contacts, unavailable, unknown)
+  if (available || contactsUnknown) choices.data.push({ value: unknownContactsValue, label: unknown })
+  return {
+    data: choices.data,
+    value: contactsUnknown ? [unknownContactsValue] : choices.value,
+    invalid: choices.invalid,
+    select(ids: string[]): ProjectContacts {
+      // The multiselect reports both values on a switch. The newly selected side wins.
+      if (ids.includes(unknownContactsValue) && (!contactsUnknown || ids.length === 1)) {
+        return { contacts: [], contactsUnknown: true }
+      }
+      return { contacts: choices.select(ids.filter(id => id !== unknownContactsValue)), contactsUnknown: false }
+    },
+  }
 }
 
 export const closingStage = 6

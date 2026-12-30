@@ -14,11 +14,11 @@ import { useProjectMutation } from '../hooks/useProjectMutation'
 import { useProjectLabels } from '../model/projectLabels'
 import {
   chooseCustomer, chooseProjectStatus, identityFields, initialIdentity, isProjectStatus, projectAmountError,
-  projectChoices, projectEntryAmount, projectEstimate, projectInput,
+  projectChoices, projectContactChoices, projectEntryAmount, projectEstimate, projectInput, validProjectContacts,
 } from '../model/workflow'
 import { isForbiddenError, isHttpStatus, isResourceUnavailable } from '@Shared/api/httpError'
 import {
-  loadProjectsData, projectsBaseUrl, writeProjects, type Choice, type ProjectDetail, type ProjectMetadata,
+  loadProjectsData, projectsBaseUrl, writeProjects, type Choice, type ContactChoice, type ProjectDetail, type ProjectMetadata,
 } from '../api/projectApi'
 
 type EntryProps = { meta: ProjectMetadata; onClose: () => void } & (
@@ -67,7 +67,7 @@ function CustomerField({ value, onChange, fixed, error }: {
 }
 
 function useCustomerLinks<T extends Choice | ChannelOption>(
-  kind: 'contacts' | 'channels', customerId: string, selected: T[], onForbidden?: () => void,
+  kind: 'contacts' | 'channels', customerId: string, onForbidden?: () => void,
 ) {
   const text = useBilingualText()
   const url = customerId ? `${projectsBaseUrl}/${kind}?customerId=${encodeURIComponent(customerId)}` : null
@@ -77,25 +77,24 @@ function useCustomerLinks<T extends Choice | ChannelOption>(
   })
   const hidden = !url || isResourceUnavailable(request.error)
   const available = hidden || request.error || request.isValidating ? undefined : request.data
-  const { data, value, invalid, select } = projectChoices(available, hidden ? [] : selected, text('已失效', 'Unavailable'))
   const empty = available?.length === 0
   const people = kind === 'contacts'
   const placeholder = people
-    ? empty ? text('暂无联系人', 'No contacts') : text('选择联系人', 'Choose contacts')
+    ? empty ? text('暂无联系人，可选择「未知」', 'No contacts. You can select “Unknown”.') : text('选择联系人', 'Choose contacts')
     : empty ? text('客户暂无关联渠道', 'No linked channels') : text('选择关联渠道（选填）', 'Choose channels (optional)')
   const retry = () => { if (url) void request.mutate() }
   return {
-    empty, invalid, select, retry,
+    available, empty, retry,
     waiting: !!url && !available && !request.error,
     failed: !!url && !!request.error,
-    field: {
-      data, value, searchable: true, clearable: true, openOnFocus: false, hidePickedOptions: invalid,
+    field: ({ data, value, invalid }: Pick<ReturnType<typeof projectChoices>, 'data' | 'value' | 'invalid'>) => ({
+      data: hidden ? [] : data, value: hidden ? [] : value, searchable: true, clearable: true, openOnFocus: false, hidePickedOptions: invalid,
       loading: request.isValidating, 'aria-busy': request.isValidating, disabled: !available || !data.length,
       clearButtonProps: { 'aria-label': people ? text('清除选择：联系人', 'Clear selection: contacts') : text('清除选择：关联渠道', 'Clear selection: channels') },
-      placeholder: value.length ? undefined : !url ? text('请先选择客户', 'Choose customer first')
+      placeholder: !hidden && value.length ? undefined : !url ? text('请先选择客户', 'Choose customer first')
         : request.isValidating ? text('正在加载…', 'Loading…') : request.error ? text('加载失败', 'Could not load options') : placeholder,
       nothingFoundMessage: people ? text('没有匹配的联系人', 'No matching contacts') : text('没有匹配的渠道', 'No matching channels'),
-    },
+    }),
     feedback: url && request.error && <ReadError error={request.error} loading={request.isValidating} retry={retry} />,
   }
 }
@@ -123,16 +122,18 @@ export default function ProjectEntry(props: EntryProps) {
   const { commit, confirmLeave } = useWorkspaceGuard(dirty || conflict, busy)
   const close = () => confirmLeave(onClose)
   const { mutate } = useSWRConfig()
-  const contacts = useCustomerLinks('contacts', input.customerId, input.contacts)
-  const channels = useCustomerLinks('channels', canReadChannels ? input.customerId : '', input.channels ?? [], () => {
+  const contactLinks = useCustomerLinks<ContactChoice>('contacts', input.customerId)
+  const channelLinks = useCustomerLinks<ChannelOption>('channels', canReadChannels ? input.customerId : '', () => {
     // A forbidden lookup supersedes cached metadata, including the summary behind the editor.
     void mutate<ProjectMetadata>((key) => Array.isArray(key) && key[0] === `${projectsBaseUrl}/metadata`,
       (current) => current?.userId === meta.userId ? { ...current, canReadChannels: false } : current, { revalidate: false })
   })
-  const linkHint = contacts.failed ? text('联系人加载失败，请在联系人下方重试。', 'Could not load contacts. Retry below Contacts.')
-    : channels.failed ? text('关联渠道加载失败，请在关联渠道下方重试。', 'Could not load channels. Retry below Linked channels.')
-      : contacts.waiting || channels.waiting ? text('正在核对客户关联资料…', 'Checking customer records…')
-        : contacts.empty ? text('该客户暂无联系人，请先到客户资料添加联系人。', 'Add a contact to this customer first.') : null
+  const unavailable = text('已失效', 'Unavailable')
+  const contacts = projectContactChoices(contactLinks.available, input, unavailable, text('未知', 'Unknown'))
+  const channels = projectChoices(channelLinks.available, input.channels ?? [], unavailable)
+  const linkHint = contactLinks.failed ? text('联系人加载失败，请在联系人下方重试。', 'Could not load contacts. Retry below Contacts.')
+    : channelLinks.failed ? text('关联渠道加载失败，请在关联渠道下方重试。', 'Could not load channels. Retry below Linked channels.')
+      : contactLinks.waiting || channelLinks.waiting ? text('正在核对客户关联资料…', 'Checking customer records…') : null
   const blocked = busy || conflict || !!linkHint || contacts.invalid || channels.invalid
   const clear = (key: string) => setErrors((prev) => ({ ...prev, [key]: '' }))
   const opportunity = projectEntryAmount(input.opportunityAmount)
@@ -154,8 +155,8 @@ export default function ProjectEntry(props: EntryProps) {
 
   function handleSaveError(error: unknown): never {
     if (isHttpStatus(error, 400) || isForbiddenError(error)) {
-      contacts.retry()
-      channels.retry()
+      contactLinks.retry()
+      channelLinks.retry()
     }
     throw error
   }
@@ -165,7 +166,9 @@ export default function ProjectEntry(props: EntryProps) {
     const failed: Record<string, string> = {}
     if (!input.name.trim()) failed.name = text('请输入项目名称', 'Enter a project name')
     if (!input.customerId) failed.customer = text('请选择客户', 'Choose a customer')
-    if (input.customerId && !input.contacts.length) failed.contact = text('请至少选择一位联系人。', 'Choose at least one contact.')
+    if (input.customerId && !validProjectContacts(input)) {
+      failed.contact = text('请至少选择一位联系人，或选择「未知」。', 'Choose at least one contact or select “Unknown”.')
+    }
     if (!ownerId) failed.owner = text('请选择负责销售', 'Choose a sales owner')
     const payload = projectInput(input, canReadChannels)
     if (!payload) {
@@ -205,11 +208,12 @@ export default function ProjectEntry(props: EntryProps) {
           error={errors.customer} onChange={(id) => { setInput(chooseCustomer(input, id)); clear('customer'); clear('contact') }} />
         <SimpleGrid cols={2} spacing="md">
           <Stack gap={4}>
-            <AppMultiSelect key={input.customerId} label={text('联系人', 'Contacts')} required aria-required {...contacts.field}
+            <AppMultiSelect key={input.customerId} label={text('联系人', 'Contacts')} required aria-required {...contactLinks.field(contacts)}
               aria-invalid={contacts.invalid || !!errors.contact}
-              error={contacts.invalid ? text('请移除已失效的联系人，至少保留一位有效联系人。', 'Remove unavailable contacts and keep at least one valid contact.') : errors.contact}
-              onChange={(ids) => { setInput({ ...input, contacts: contacts.select(ids) }); clear('contact') }} />
-            {contacts.empty && <Button component="a" size="compact-sm" variant="light" w="fit-content"
+              error={contacts.invalid ? text('请移除已失效的联系人，保留有效联系人或选择「未知」。',
+                'Remove unavailable contacts and keep at least one valid contact or select “Unknown”.') : errors.contact}
+              onChange={(ids) => { setInput({ ...input, ...contacts.select(ids) }); clear('contact') }} />
+            {contactLinks.empty && <Button component="a" size="compact-sm" variant="light" w="fit-content"
               href={`/customers?customer=${encodeURIComponent(input.customerId)}`} target="_blank" rel="noopener noreferrer">
               {text('去客户资料添加联系人', 'Add a contact in a new tab')}
             </Button>}
@@ -218,11 +222,11 @@ export default function ProjectEntry(props: EntryProps) {
             value={ownerId} data={owners} placeholder={text('选择负责销售', 'Choose owner')}
             onChange={(id) => { setInput({ ...input, ownerId: id ?? '' }); clear('owner') }} error={errors.owner} />
         </SimpleGrid>
-        {contacts.feedback}
-        {canReadChannels && <AppMultiSelect key={input.customerId} label={text('关联渠道', 'Linked channels')} {...channels.field}
+        {contactLinks.feedback}
+        {canReadChannels && <AppMultiSelect key={input.customerId} label={text('关联渠道', 'Linked channels')} {...channelLinks.field(channels)}
           error={channels.invalid ? text('部分渠道已不再关联此客户，请移除已失效的渠道。', 'Remove channels no longer linked to this customer.') : undefined}
           onChange={(ids) => setInput({ ...input, channels: channels.select(ids) })} />}
-        {channels.feedback}
+        {channelLinks.feedback}
         {!meta.canReadChannels && initial.channels !== null && <Text size="sm" role="status">
           {text('权限已变化，已隐藏的选项不会提交。', 'Access changed. Hidden selections will not be submitted.')}
         </Text>}

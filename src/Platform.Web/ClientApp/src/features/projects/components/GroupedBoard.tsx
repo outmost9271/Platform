@@ -26,7 +26,7 @@ import {
   type ProjectBoardData,
 } from '../model/projectBoard'
 import type { ProjectFilters } from '../model/projectFilters'
-import { formatOpportunityAmount, useProjectLabels, useProjectResults } from '../model/projectLabels'
+import { formatOpportunityAmount, projectContactsLabel, useProjectLabels, useProjectResults } from '../model/projectLabels'
 import { projectResultColors } from '../public/customerRecords'
 import { ProjectName } from './ProjectName'
 import { QuarterForecast } from './QuarterForecast'
@@ -377,7 +377,7 @@ function StatusLane({
                 {expanded && (
                   <div className={`${css.expandedGrid} ${css.expandedHeader}`} aria-hidden="true">
                     <span>{text('项目 / 编号', 'Project / Code')}</span>
-                    <span>{text('客户', 'Customer')}</span>
+                    <span>{text('客户 / 联系人', 'Customer / Contacts')}</span>
                     <span>{text('当前阶段', 'Stage')}</span>
                     <span>{typeHeading}</span>
                     <span>{text('商机金额', 'Amount')}</span>
@@ -410,11 +410,7 @@ function StatusLane({
                               </div>
                               <div className={css.dealPrimary}>
                                 <Text size="sm" lineClamp={2} title={item.customerName}>{item.customerName}</Text>
-                                {item.contacts.length > 0 && (
-                                  <span className={css.dealMeta}>
-                                    {item.contacts.map(({ name }) => name).join(text('、', ', '))}
-                                  </span>
-                                )}
+                                <span className={css.dealMeta}>{projectContactsLabel(item, text)}</span>
                               </div>
                               <div>
                                 <OutcomeOrStage item={item} steps={steps} results={results} lowRiskLabel={lowRiskLabel} />
@@ -433,6 +429,9 @@ function StatusLane({
                         )
                       }
 
+                      const unknownContacts = item.contactsUnknown && (
+                        <span className={css.dealMeta}>{text('联系人：', 'Contacts: ')}{projectContactsLabel(item, text)}</span>
+                      )
                       if (isWide) {
                         return (
                           <li key={item.id}>
@@ -447,6 +446,7 @@ function StatusLane({
                                   <span className={css.code}>{item.code}</span>
                                   {item.analysisCount > 0 && text(` · 存档 ${item.analysisCount}`, ` · ${item.analysisCount} arch`)}
                                 </span>
+                                {unknownContacts}
                               </div>
                               <div>
                                 <OutcomeOrStage item={item} steps={steps} results={results} lowRiskLabel={lowRiskLabel} />
@@ -473,6 +473,7 @@ function StatusLane({
                               <span className={css.dealAmount} title={amountTitle}>{amount}</span>
                             </div>
                             <span className={css.dealMeta} title={item.customerName}>{item.customerName}</span>
+                            {unknownContacts}
                             <div className={css.compactBottom}>
                               <div className={css.compactTags}>
                                 <OutcomeOrStage item={item} steps={steps} results={results} lowRiskLabel={lowRiskLabel} compact />

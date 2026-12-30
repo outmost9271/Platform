@@ -10,6 +10,7 @@ import type { ProjectStatus, ProjectSummary } from '../api/projectApi'
 import type { ProjectLane, useProjectLanes } from '../hooks/useProjectLanes'
 import type { ForecastQuarter, ProjectBoardData } from '../model/projectBoard'
 import { emptyFilters } from '../model/projectFilters'
+import { projectContactsLabel } from '../model/projectLabels'
 import { GroupedBoard } from './GroupedBoard'
 
 const i18n = createInstance()
@@ -51,7 +52,7 @@ const boardData: ProjectBoardData = {
 function summaryItem(overrides: Partial<ProjectSummary> & { id: string; name: string; projectStatus: ProjectStatus }): ProjectSummary & { analysisCount: number } {
   return {
     code: `XM-${overrides.id}`, customerName: `客户-${overrides.id}`, stage: 2, stagePath: [1, 2, 3, 4, 5, 6],
-    result: 'open', opportunityAmount: 200000, estimatedGrossProfit: 40000, contacts: [{ id: 'c1', name: '李工' }], channels: null, updatedAt: Date.parse('2026-12-09'),
+    result: 'open', opportunityAmount: 200000, estimatedGrossProfit: 40000, contacts: [{ id: 'c1', name: '李工' }], contactsUnknown: false, channels: null, updatedAt: Date.parse('2026-12-09'),
     ownerId: 'u1', ownerName: '王晓', isImportant: false, isLowRisk: false, projectType: 'initialContact',
     expectedSigningDate: '2026-12-20', analysisCount: 0, ...overrides,
   }
@@ -68,11 +69,11 @@ function makeLane(status: ProjectStatus, items: (ProjectSummary & { analysisCoun
 function renderBoard(expanded: ProjectStatus | null = null, disabledStatus?: ProjectStatus) {
   const lanes = [
     makeLane('sprint', [
-      summaryItem({ id: '1', name: '冲刺核心单', projectStatus: 'sprint', isImportant: true, isLowRisk: true, expectedSigningDate: '2026-12-01' }),
+      summaryItem({ id: '1', name: '冲刺核心单', projectStatus: 'sprint', contacts: [], contactsUnknown: true, isImportant: true, isLowRisk: true, expectedSigningDate: '2026-12-01' }),
       summaryItem({ id: '2', name: '已成交项目', projectStatus: 'sprint', isLowRisk: true, result: 'won', expectedSigningDate: '2026-12-15', opportunityAmount: 100000 }),
     ], disabledStatus !== 'sprint'),
     makeLane('highRisk', [
-      summaryItem({ id: '3', name: '高风险预警单', projectStatus: 'highRisk', projectType: 'other', expectedSigningDate: '2026-12-05', opportunityAmount: 150000.09 }),
+      summaryItem({ id: '3', name: '高风险预警单', projectStatus: 'highRisk', contacts: [], contactsUnknown: true, projectType: 'other', expectedSigningDate: '2026-12-05', opportunityAmount: 150000.09 }),
     ], disabledStatus !== 'highRisk'),
     makeLane('committed', [
       summaryItem({ id: '4', name: '必签大单', projectStatus: 'committed', expectedSigningDate: '2026-12-28', opportunityAmount: 300000 }),
@@ -118,6 +119,7 @@ describe('项目看板布局与字段', () => {
     ]) {
       expect(text).toContain(expected)
     }
+    expect(text.match(/联系人：未知/g)).toHaveLength(2)
     expect(text).toContain('已成交项目客户-2·XM-2赢单低风险')
     expect(text).toContain('价值认可·王晓')
     expect(html.match(/data-status="[^"]+"/g)).toEqual(['data-status="sprint"', 'data-status="highRisk"', 'data-status="committed"'])
@@ -133,8 +135,16 @@ describe('项目看板布局与字段', () => {
     expect(html).toContain('aria-label="高风险项目"')
     expect(html).toContain('项目类型')
     expect(html).toContain('>其他<')
+    expect(html).toContain('>未知<')
     expect(html).toContain(`title="${formatMoney(150000.09)}"`)
     expect(html).toContain('收起高风险项目')
+  })
+
+  it('英文展示只翻译显式未知，不把空白或同名真人当作未知', () => {
+    const en = (_zh: string, english: string) => english
+    expect(projectContactsLabel({ contacts: [], contactsUnknown: true }, en)).toBe('Unknown')
+    expect(projectContactsLabel({ contacts: [], contactsUnknown: false }, en)).toBe('—')
+    expect(projectContactsLabel({ contacts: [{ id: 'c', name: '未知' }], contactsUnknown: false }, en)).toBe('未知')
   })
 
   it('被状态筛选排除的分栏展示排除说明，不提供展开按钮', () => {

@@ -17,7 +17,7 @@ import { PortfolioToolbar } from '../components/PortfolioToolbar'
 import { GroupedBoard } from '../components/GroupedBoard'
 import { useProjectLanes, type GroupedPosition } from '../hooks/useProjectLanes'
 import { isProjectBoard, type ProjectBoardData } from '../model/projectBoard'
-import { getStageName, useProjectLabels, useProjectResults, useStageText } from '../model/projectLabels'
+import { getStageName, projectContactsLabel, useProjectLabels, useProjectResults, useStageText } from '../model/projectLabels'
 import ProjectEntry from '../components/ProjectEntry'
 import { ProjectName } from '../components/ProjectName'
 import { emptyFilters, projectQuery, selectStage, type ProjectFilters } from '../model/projectFilters'
@@ -155,7 +155,7 @@ export function Portfolio({ meta, direct = false }: { meta: ProjectMetadata; dir
             </div>
             <div>
               <Text size="sm" lineClamp={2} title={item.customerName}>{item.customerName}</Text>
-              <Text size="xs" c="dimmed">{item.contacts.map(({ name }) => name).join(text('、', ', ')) || '—'}</Text>
+              <Text size="xs" c="dimmed">{projectContactsLabel(item, text)}</Text>
             </div>
             <div>{item.result !== 'open' ? <Badge variant="light" color={item.result === 'won' ? 'teal' : 'gray'}>{results[item.result]}</Badge>
               : <><Text size="sm" fw={500}>{stageText(getStageName(meta.stages, item.stage, ''))}</Text>

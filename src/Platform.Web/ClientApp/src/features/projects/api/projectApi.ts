@@ -42,6 +42,7 @@ export type ProjectStatus = typeof projectStatuses[number]
 export type ProjectType = 'initialContact' | 'other' | 'under100k' | 'renewal'
 
 interface ProjectAttributes {
+  contactsUnknown: boolean
   opportunityAmount: number
   estimatedGrossProfit: number
   projectStatus: ProjectStatus
