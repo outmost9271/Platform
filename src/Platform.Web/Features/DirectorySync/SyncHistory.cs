@@ -24,6 +24,8 @@ internal sealed class SyncRun
     internal const string Projects = "projects-v2";
     internal const string SalesOrders = "sales-orders-v1";
     public string? OwnerSet { get; set; }
+    // Requested while queued, actual scan mode once the sales-order batch completes.
+    public bool? FullOrderScan { get; set; }
     public string Rules { get; set; } = Directory;
 }
 

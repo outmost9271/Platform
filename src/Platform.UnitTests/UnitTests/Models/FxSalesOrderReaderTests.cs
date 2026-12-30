@@ -127,6 +127,27 @@ public class FxSalesOrderReaderTests
     }
 
     [Fact]
+    public void RejectIncompleteIndexesAndUnrequestedDetailsEvenWhenCountsMatch()
+    {
+        var key = new OrderListItem("abcd01234567890123456789", "45", 1760000000000L, new string('a', 64), 1);
+        var other = key with { Id = new string('e', 24) };
+        Assert.Throws<SyncGuardException>(() => SalesOrderIndex.Validate([], 0));
+        Assert.Throws<SyncGuardException>(() => SalesOrderIndex.Validate([key], 2));
+        Assert.Throws<SyncGuardException>(() => SalesOrderIndex.Validate([key, key], 2));
+        Assert.Throws<SyncGuardException>(() => SalesOrderIndex.Validate([other, key], 2));
+        Assert.Throws<SyncGuardException>(() => SalesOrderIndex.Validate([key with { Digest = "" }], 1));
+        var keys = SalesOrderIndex.Validate([key, other], 2);
+        var index = new SalesOrderSelection(false, keys.ToDictionary(x => x.Id), [], [key.Id]);
+        byte[] Reply(object[] orders) => JsonSerializer.SerializeToUtf8Bytes(new { scope = Scope, total = orders.Length, orders }, JsonSerializerOptions.Web);
+        Assert.Single(SalesOrderWebSource.Parse(Scope, Reply([Sample()]), index).Rows);
+        Assert.Throws<SyncGuardException>(() => SalesOrderWebSource.Parse(Scope, Reply([]), index));
+        Assert.Throws<SyncGuardException>(() => SalesOrderWebSource.Parse(Scope, Reply([Sample()]), index with { Requested = [other.Id] }));
+        Assert.Throws<SyncGuardException>(() => SalesOrderWebSource.Parse(Scope, Reply([Sample(owner: "46")]), index));
+        Assert.Throws<SyncGuardException>(() => index.CheckDetail(0, key.Id, key.OwnerId, key.Modified + 1, 1));
+        Assert.Throws<SyncGuardException>(() => index.CheckDetail(0, key.Id, key.OwnerId, key.Modified, 0));
+    }
+
+    [Fact]
     public void RejectTruncatedDuplicateOutOfScopeOrPartialResponses()
     {
         Assert.Throws<SyncGuardException>(() => Parse([], 0));

@@ -82,6 +82,88 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
+    public async Task IncrementalScanUsesOnlyCommittedScopeAndPreservesUnrequestedOrdersAndWarnings()
+    {
+        using var services = factory.Services.CreateScope();
+        var db = services.ServiceProvider.GetRequiredService<AppDbContext>();
+        var history = services.ServiceProvider.GetRequiredService<SyncHistory>();
+        var index = new SalesOrderIndex(db, history, services.ServiceProvider.GetRequiredService<IBlobStorage>());
+        await using var transaction = await db.Database.BeginTransactionAsync(Token);
+        var scope = new SalesOrderScope("test", "25", "13", "31");
+        var first = new OrderListItem(new string('a', 24), "45", 1760000000000L, new string('1', 64), 0);
+        var second = first with { Id = new string('b', 24) };
+        var third = first with { Id = new string('c', 24) };
+        var start = DateTimeOffset.UtcNow.AddHours(-1);
+        async Task<List<SyncEntry>> Commit(SalesOrderSelection selection, int minute, string mode = "apply")
+        {
+            var run = Run(minute, "warning", mode);
+            run.OwnerSet = scope.Key;
+            run.Tenant = scope.Tenant;
+            run.FullOrderScan = selection.Full;
+            run.FinishedAt = start.AddMinutes(minute);
+            var orders = selection.Requested.Select(id => new
+            {
+                id, tenantId = scope.TenantId, departmentId = scope.DepartmentId, department = FxReader.SalesDepartment,
+                ownerId = selection.Index[id].OwnerId, ownerName = "测试", modified = selection.Index[id].Modified,
+                number = "SO-" + id, customer = "测试客户", project = (string?)null, amount = "12.34", remark = (string?)null,
+                date = "2026-01-01", status = "正常", currency = (string?)null, contractFiles = Array.Empty<object>(),
+                unresolvedProjectId = id == first.Id ? new string('a', 24) : null, fields = WebFields()
+            }).ToArray();
+            var source = SalesOrderWebSource.Parse(scope, JsonSerializer.SerializeToUtf8Bytes(new
+                { scope, total = orders.Length, orders }, JsonSerializerOptions.Web), selection);
+            var entries = await new SalesOrderPlan(db, history, source, run).BuildAsync(Token);
+            db.Add(run);
+            db.AddRange(entries);
+            await db.SaveChangesAsync(Token);
+            db.ChangeTracker.Clear();
+            return entries;
+        }
+
+        var initial = await index.SelectAsync(scope, false, [first, second], Token);
+        Assert.True(initial.Full);
+        await Commit(initial, 1, "preview");
+        Assert.True((await index.SelectAsync(scope, false, [first, second], Token)).Full);
+        var created = await Commit(initial, 2);
+        var before = await db.Set<SalesOrder>().AsNoTracking().SingleAsync(o => o.SourceId == first.Id, Token);
+        Assert.True((await index.SelectAsync(scope, true, [first, second], Token)).Full);
+        Assert.True((await index.SelectAsync(scope with { EmployeeId = "14" }, false, [first, second], Token)).Full);
+        var unchanged = await index.SelectAsync(scope, false, [first, second], Token);
+        Assert.False(unchanged.Full);
+        Assert.Empty(unchanged.Requested);
+        var stable = await Commit(unchanged, 3);
+        Assert.All(stable, entry => Assert.Equal("unchanged", entry.Action));
+        Assert.Equal(created.Single(x => x.Issue).Reason, stable.Single(x => x.Issue).Reason);
+        Assert.Equal(before.RunId, (await db.Set<SalesOrder>().AsNoTracking().SingleAsync(o => o.Id == before.Id, Token)).RunId);
+
+        // A similar-looking ID, changed list value at the same timestamp, or a locally missing
+        // file must cause a fresh detail request. Only absence from the full index means missing.
+        var changed = second with { Digest = new string('2', 64) };
+        var mixed = await index.SelectAsync(scope, false, [first, changed, third], Token);
+        Assert.Equal(new[] { second.Id, third.Id }, mixed.Requested);
+        await Commit(mixed, 4, "preview");
+        Assert.Equal(mixed.Requested, (await index.SelectAsync(scope, false, [first, changed, third], Token)).Requested);
+        await Commit(mixed, 5);
+        var partial = await index.SelectAsync(scope, false, [first, changed], Token);
+        Assert.Empty(partial.Requested);
+        var removed = await Commit(partial, 6);
+        Assert.Equal(third.Id, removed.Single(x => x.Action == "missing").SourceId);
+        Assert.Equal(2, await db.Set<SalesOrder>().CountAsync(x => x.Active, Token));
+        Assert.Equal(new[] { third.Id }, (await index.SelectAsync(scope, false, [first, changed, third], Token)).Requested);
+        Assert.Equal(new[] { first.Id }, (await index.SelectAsync(scope, false, [first with { Modified = first.Modified + 1 }, changed], Token)).Requested);
+        Assert.Equal(new[] { first.Id }, (await index.SelectAsync(scope, false, [first with { OwnerId = "49" }, changed], Token)).Requested);
+        Assert.Equal(new[] { first.Id }, (await index.SelectAsync(scope, false, [first with { ContractCount = 1 }, changed], Token)).Requested);
+        var local = await db.Set<SalesOrder>().SingleAsync(x => x.SourceId == first.Id, Token);
+        local.ContractFiles = history.Protect(new[] { new SalesOrderContract(new string('a', 64), "missing.pdf", 1, new string('b', 64)) });
+        await db.SaveChangesAsync(Token);
+        Assert.Equal(new[] { first.Id }, (await index.SelectAsync(scope, false, [first with { ContractCount = 1 }, changed], Token)).Requested);
+        var baseline = await db.Set<SyncRun>().SingleAsync(x => x.Id == before.RunId, Token);
+        baseline.FinishedAt = start.AddDays(-2);
+        await db.SaveChangesAsync(Token);
+        Assert.True((await index.SelectAsync(scope, false, [first, changed], Token)).Full);
+        await transaction.RollbackAsync(Token);
+    }
+
+    [Fact]
     public async Task WebSnapshotUsesSourceNamesAndAuditsIndividualChangesWithoutRewritingUnchangedOrders()
     {
         using var scope = factory.Services.CreateScope();

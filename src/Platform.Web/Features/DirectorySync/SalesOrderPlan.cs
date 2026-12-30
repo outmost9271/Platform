@@ -28,6 +28,23 @@ internal sealed class SalesOrderPlan(AppDbContext db, SyncHistory history, Sales
         var entries = new List<SyncEntry>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var now = DateTimeOffset.UtcNow;
+        if (source.Selection is { } selection)
+        {
+            // Keep unchanged orders in the per-run ledger and out of the missing-record pass.
+            foreach (var (id, baseline) in selection.Reused)
+            {
+                var item = selection.Index[id];
+                if (!seen.Add(id) || !existing.Remove(id, out var local) || !local.Active || local.Id != baseline.Id ||
+                    local.RunId != baseline.RunId || local.OwnerId != item.OwnerId || local.SourceModifiedAt?.ToUnixTimeMilliseconds() != item.Modified)
+                    throw new SyncGuardException("核对期间本地销售订单已变动，请重新试算。");
+                entries.Add(new SyncEntry
+                {
+                    RunId = run.Id, Kind = "salesOrder", SourceId = id, SourceCode = local.Number, TargetId = local.Id,
+                    Name = local.Name ?? local.Number ?? id, SourceModifiedAt = local.SourceModifiedAt, SourceDigest = item.Digest,
+                    Action = "unchanged", Issue = baseline.Issue, Reason = baseline.Reason
+                });
+            }
+        }
         foreach (var row in source.Rows)
         {
             ct.ThrowIfCancellationRequested();
@@ -60,9 +77,12 @@ internal sealed class SalesOrderPlan(AppDbContext db, SyncHistory history, Sales
                 RunId = run.Id, Kind = "salesOrder", SourceId = id, SourceCode = order.Number,
                 Name = order.Name ?? order.Number ?? id, TargetId = apply ? order.Id : prior?.Id,
                 Action = action, Issue = issues.Count > 0, Reason = string.Join('；', issues),
-                SourceModifiedAt = order.SourceModifiedAt, Changes = changes.Count == 0 ? null : history.Protect(changes)
+                SourceModifiedAt = order.SourceModifiedAt, SourceDigest = source.Selection?.Index[id].Digest,
+                Changes = changes.Count == 0 ? null : history.Protect(changes)
             });
         }
+        if (source.Selection != null && !seen.SetEquals(source.Selection.Index.Keys))
+            throw new SyncGuardException("订单详情与复用记录未覆盖完整清单，拒绝处理缺失订单。");
         foreach (var old in existing.Values.Where(x => x.Active))
         {
             entries.Add(new SyncEntry

@@ -15,7 +15,7 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
 {
     private const int PageSize = 30;
     private SyncWorker Worker => HttpContext.RequestServices.GetRequiredService<SyncWorker>();
-    public sealed record StartRequest([Required] string Mode, string Scope = "directory");
+    public sealed record StartRequest([Required] string Mode, string Scope = "directory", bool FullScan = false);
 
     [HttpGet]
     public async Task<IActionResult> Runs(CancellationToken token, [Range(1, 1000000)] int page = 1)
@@ -30,6 +30,7 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
             configured = Worker.Configured, intervalHours = Worker.IntervalHours, organizationEnabled = Worker.OrganizationEnabled,
             projectsEnabled = owners.Count == Worker.Projects?.Count, projectOwnerCount = Worker.Projects?.Count ?? 0,
             salesOrdersEnabled = Worker.SalesOrders != null, salesOrderDepartment = FxReader.SalesDepartment,
+            salesOrderConnected = Worker.SalesOrders != null && SalesOrderWebSource.Connected,
             projectOwners = owners.Values.OrderBy(x => x.Name),
             requestToken = antiforgery.GetAndStoreTokens(HttpContext).RequestToken,
             total, pageSize = PageSize,
@@ -46,6 +47,7 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
     public async Task<IActionResult> Start(StartRequest request, CancellationToken token)
     {
         if (request.Mode is not ("preview" or "apply") || request.Scope is not ("directory" or "organization" or "projects" or "sales-orders")) return BadRequest();
+        if (request.FullScan && request.Scope != "sales-orders") return BadRequest();
         if (request.Scope != "sales-orders" && !Worker.Configured) return RequestResponse.Result("当前实例未配置纷享只读凭据。", 409);
         if (request.Scope == "organization" && !Worker.OrganizationEnabled)
             return RequestResponse.Result("未配置允许同步的组织范围。", 409);
@@ -61,7 +63,9 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
         if (run.Rules == SyncRun.SalesOrders)
         {
             if (Worker.SalesOrders is not { } scope) return RequestResponse.Result("未配置销售订单网页身份与授权部门。", 409);
+            if (!SalesOrderWebSource.Connected) return RequestResponse.Result("销售订单网页未连接，请启动连接器并刷新。", 409);
             run.OwnerSet = scope.Key;
+            run.FullOrderScan = request.FullScan;
             if (run.Mode == "apply" && !await db.Set<SyncRun>().AnyAsync(r => r.Rules == SyncRun.SalesOrders &&
                     r.OwnerSet == run.OwnerSet && r.Tenant == scope.Tenant && r.Mode == "preview" &&
                     (r.Status == "succeeded" || r.Status == "warning"), token))

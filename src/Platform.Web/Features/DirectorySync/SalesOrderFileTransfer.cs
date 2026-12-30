@@ -13,8 +13,9 @@ internal sealed class SalesOrderFileTransfer(AppDbContext db, SyncHistory histor
 {
     internal async Task ReceiveAsync(SalesOrderSnapshot snapshot, Stream channel, CancellationToken ct)
     {
-        var previous = await db.Set<SalesOrder>().AsNoTracking()
-            .Where(x => x.Tenant == snapshot.Tenant && x.ContractFiles != null)
+        var selected = snapshot.WebDetails!.Keys.ToArray();
+        var previous = selected.Length == 0 ? [] : await db.Set<SalesOrder>().AsNoTracking()
+            .Where(x => x.Tenant == snapshot.Tenant && x.ContractFiles != null && selected.Contains(x.SourceId))
             .ToDictionaryAsync(x => x.SourceId, x => x.ContractFiles!, ct);
         var missing = new Dictionary<string, (SalesOrderContract[] Files, int Index)>(StringComparer.Ordinal);
         foreach (var (sourceId, detail) in snapshot.WebDetails!)
@@ -88,7 +89,7 @@ internal sealed class SalesOrderFileTransfer(AppDbContext db, SyncHistory histor
         }
     }
 
-    private static async Task<bool> VerifiedAsync(IBlobStorage storage, SalesOrderContract file, CancellationToken ct)
+    internal static async Task<bool> VerifiedAsync(IBlobStorage storage, SalesOrderContract file, CancellationToken ct)
     {
         var path = SalesOrderContract.StorageKey(file.Sha256);
         if (!await storage.ExistsAsync(path, ct)) return false;

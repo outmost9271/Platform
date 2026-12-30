@@ -110,7 +110,7 @@ internal sealed class SyncWorker(IServiceScopeFactory scopes, FxReader reader, S
                     // Each scope starts only after its own first successful manual commit.
                     var due = now.AddHours(-IntervalHours);
                     var ownerSet = Projects?.Fingerprint;
-                    var salesScope = SalesOrders?.Key;
+                    var salesScope = SalesOrderWebSource.Connected ? SalesOrders?.Key : null;
                     var directoryEnabled = Configured;
                     var eligible = await runs.Where(r => r.Mode == "apply" &&
                             ((directoryEnabled && r.Rules == SyncRun.Directory) || (OrganizationEnabled && r.Rules == SyncRun.Organization) ||
@@ -158,9 +158,11 @@ internal sealed class SyncWorker(IServiceScopeFactory scopes, FxReader reader, S
                 if (await db.Set<SyncLink>().AnyAsync(x => x.Tenant != scope.Tenant, ct) ||
                     await db.Set<SyncRun>().AnyAsync(x => x.Rules == SyncRun.SalesOrders && x.Tenant != null && x.Tenant != scope.Tenant, ct))
                     throw new SyncGuardException("销售订单企业与本地来源不符。");
-                var transfer = run.Mode == "apply"
-                    ? new SalesOrderFileTransfer(db, history, services.GetRequiredService<IBlobStorage>()) : null;
-                orders = await SalesOrderWebSource.ReadAsync(scope, transfer, ct);
+                var storage = services.GetRequiredService<IBlobStorage>();
+                var index = new SalesOrderIndex(db, history, storage);
+                var transfer = run.Mode == "apply" ? new SalesOrderFileTransfer(db, history, storage) : null;
+                orders = await SalesOrderWebSource.ReadAsync(scope, run.FullOrderScan == true, index, transfer, ct);
+                run.FullOrderScan = orders.Selection!.Full;
             }
             else if (run.Rules == SyncRun.Projects && Projects is { } roster && roster.Fingerprint == run.OwnerSet)
             {
@@ -192,7 +194,7 @@ internal sealed class SyncWorker(IServiceScopeFactory scopes, FxReader reader, S
             run.Message = (run.Rules switch
             {
                 SyncRun.Projects => "纷享项目：", SyncRun.Organization => "组织架构：",
-                SyncRun.SalesOrders => $"{FxReader.SalesDepartment}销售订单（{orders!.Owners.Count} 名负责人，{orders.WebDetails!.Values.Sum(d => d.ContractFiles!.Length)} 个合同附件）：", _ => ""
+                SyncRun.SalesOrders => orders!.Selection!.Summary(), _ => ""
             }) +
                 (run.Mode == "preview" ? "试算完成，未写入业务数据" : "已按来源编号完成对账") +
                 $"。读取 {counts.Sum(x => x.Read)} 条，冲突 {counts.Sum(x => x.Conflict)} 条。" +
