@@ -81,12 +81,18 @@ const server = createServer(socket => {
     if (request !== 'orders-v1\n') return
     socket.setTimeout(0)
     busy = true
+    // Avoid minute-long background timer throttling during a long scan. Only our own
+    // order tab stays live; release it as soon as the current request ends.
+    browser(['--tab', tab, 'tab', 'keep', 'live'])
     collect(socket).catch(error => {
       const reason = /^[a-z]+$/.test(error.message) ? error.message : 'request'
       console.error('未发送订单：', reason)
       socket.end(JSON.stringify({ error: reason }))
       if (!connected) server.close()
-    }).finally(() => { busy = false })
+    }).finally(() => {
+      busy = false
+      if (connected) browser(['--tab', tab, 'tab', 'keep', 'throttled'])
+    })
   })
 })
 try {

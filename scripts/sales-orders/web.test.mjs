@@ -64,6 +64,18 @@ test('网页订单只带出核准字段和合同清单，区分空值与零，�
   assert.doesNotMatch(JSON.stringify(row), /private|signedUrl|phone/)
 })
 
+test('网页保留项目编号但没有名称时不冒充名称，空关联不报冲突', async () => {
+  const { read, detail } = setup()
+  const keys = await read(null)
+  delete detail.data.project_name__c__r
+  detail.data.project_name__c = '0123456789abcdef12345678'
+  const [row] = await read(keys)
+  assert.equal(row.project, null)
+  assert.equal(row.unresolvedProjectId, detail.data.project_name__c)
+  delete detail.data.project_name__c
+  assert.equal((await read(keys))[0].unresolvedProjectId, null)
+})
+
 test('网页列表不完整、身份变化、越界、字段权限变化和扫描期间改动均停止', async () => {
   const { read, page, detail, UserInfo } = setup()
   const keys = await read(null)

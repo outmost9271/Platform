@@ -119,12 +119,16 @@ export async function readSalesOrders(scope, batch) {
     const depts = row.department__c__l ?? []
     check(depts.length === (row.department__c?.length ?? 0) && depts.every(d => d.deptName), 'reference')
     const margin = money('gross_margin__c')
+    // Historical orders can keep a project ID after its display name is no longer visible.
+    const project = text(row.project_name__c__r)
+    const unresolvedProjectId = project ? null : text(row.project_name__c)
+    check(!unresolvedProjectId || /^[a-f0-9]{24}$/i.test(unresolvedProjectId), 'reference')
     const status = select('order_status') ?? select('sales_order_status')
     const currency = text(row.currency_unit) ? (fields.currency_unit?.options?.length ? select('currency_unit') : text(row.currency_unit))
       : fields.currency?.options?.length ? select('currency') : text(row.currency)
     result.push({ ...record, tenantId: row.tenant_id, departmentId: row.owner_department_id,
       department: row.owner_department, ownerName: person.nickname || person.name,
-      number: text(row.name), customer: reference('account_id'), project: reference('project_name__c'),
+      number: text(row.name), customer: reference('account_id'), project, unresolvedProjectId,
       amount: money('field_s6ne4__c'), remark: text(row.remark), date: day('order_time'),
       status: row.life_status === 'normal' && status ? status : select('life_status') ?? status,
       currency,

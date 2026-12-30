@@ -14,10 +14,10 @@ public class FxSalesOrderReaderTests
         k => k switch { "purchaseCost" => "0.00", "grossMargin" => "18.230%", "contracts" => "example.pdf（32 B）", _ => null });
 
     private static object Sample(string department = "云信安-销售部", string owner = "45", string tenant = "25",
-        Dictionary<string, string?>? fields = null) => new
+        Dictionary<string, string?>? fields = null, string? unresolvedProjectId = null) => new
     {
         id = "abcd01234567890123456789", tenantId = tenant, departmentId = "31", department, ownerId = owner,
-        ownerName = "销售", modified = 1760000000000L, number = "SO-01", customer = "示例客户", project = "示例项目",
+        ownerName = "销售", modified = 1760000000000L, number = "SO-01", customer = "示例客户", project = unresolvedProjectId == null ? "示例项目" : null, unresolvedProjectId,
         amount = "12345678901234567.123456", remark = (string?)null, date = "2026-06-02", status = "正常",
         currency = (string?)null, fields = fields ?? Fields
     };
@@ -53,6 +53,19 @@ public class FxSalesOrderReaderTests
         Assert.Equal(new DateOnly(2026, 6, 2), order.OrderDate);
         Assert.Equal(29, source.WebDetails![id].Fields.Count);
         Assert.Equal(Fields, source.WebDetails[id].Fields);
+    }
+
+    [Fact]
+    public void UnresolvedHistoricalProjectIsReportedWithoutInventingAName()
+    {
+        const string reference = "0123456789abcdef12345678";
+        var source = Parse([Sample(unresolvedProjectId: reference)]);
+        var row = Assert.Single(source.Rows);
+        var issues = new List<string>();
+        var order = SalesOrderPlan.Project(source, row, row.GetProperty("_id").GetString()!, [], [], issues, Guid.NewGuid(), DateTimeOffset.UtcNow);
+        Assert.Null(order.ProjectName);
+        Assert.Contains(reference, Assert.Single(issues));
+        Assert.Throws<SyncGuardException>(() => Parse([Sample(unresolvedProjectId: "invalid")]));
     }
 
     [Fact]

@@ -96,6 +96,8 @@ internal sealed class SalesOrderPlan(AppDbContext db, SyncHistory history, Sales
     {
         var web = data.WebDetails == null ? null : data.WebDetails.GetValueOrDefault(id)
             ?? throw new SyncGuardException("缺少销售订单对应的网页详情。");
+        if (web?.UnresolvedProjectId is { } reference)
+            issues.Add($"网页未返回关联项目名称，请核对来源项目编号 {reference}");
         var owner = FxReader.OrderOwner(row);
         if (!data.Owners.TryGetValue(owner, out var ownerName)) throw new SyncGuardException("订单负责人不属于销售部。");
         string? Get(string field) => data.Columns.TryGetValue(field, out var key) ? Value(row, key) : null;

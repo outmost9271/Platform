@@ -27,7 +27,8 @@ internal sealed record SalesOrderScope(string Tenant, string TenantId, string Em
     }
 }
 
-internal sealed record SalesOrderWebDetail(string? CustomerName, string? ProjectName, Dictionary<string, string?> Fields);
+internal sealed record SalesOrderWebDetail(string? CustomerName, string? ProjectName, Dictionary<string, string?> Fields,
+    string? UnresolvedProjectId = null);
 internal sealed record SalesOrderSnapshot(string Tenant, Dictionary<string, string> Owners, List<JsonElement> Rows,
     Dictionary<string, string> Columns, Dictionary<string, Dictionary<string, string>> Options)
 {
@@ -81,7 +82,8 @@ internal static class SalesOrderWebSource
 
     private sealed record WebRow(string Id, string TenantId, string DepartmentId, string Department, string OwnerId,
         string OwnerName, long Modified, string? Number, string? Customer, string? Project, string? Amount,
-        string? Remark, string? Date, string? Status, string? Currency, Dictionary<string, string?> Fields);
+        string? Remark, string? Date, string? Status, string? Currency, Dictionary<string, string?> Fields,
+        string? UnresolvedProjectId = null);
     private sealed record Reply(SalesOrderScope? Scope = null, int Total = 0, WebRow[]? Orders = null, string? Error = null);
 
     internal static async Task<SalesOrderSnapshot> ReadAsync(SalesOrderScope scope, CancellationToken ct)
@@ -141,7 +143,8 @@ internal static class SalesOrderWebSource
                 throw new SyncGuardException("销售订单网页记录的企业、部门、负责人或来源标识不符。");
             if (row.Fields.Count != SalesOrderWebFields.Labels.Count || !row.Fields.Keys.All(SalesOrderWebFields.Labels.ContainsKey) ||
                 row.Fields.Values.Any(value => value is { Length: > 65536 } || value?.Contains('\0') == true) ||
-                !details.TryAdd(row.Id, new(row.Customer, row.Project, row.Fields)))
+                (row.UnresolvedProjectId is { } reference && (row.Project != null || !Regex.IsMatch(reference, "^[a-fA-F0-9]{24}\\z"))) ||
+                !details.TryAdd(row.Id, new(row.Customer, row.Project, row.Fields, row.UnresolvedProjectId)))
                 throw new SyncGuardException("销售订单网页字段不完整或来源编号重复。");
             snapshot.Owners[row.OwnerId] = row.OwnerName;
             snapshot.Rows.Add(JsonSerializer.SerializeToElement(new
