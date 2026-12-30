@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
-import { customerOverview, expectMounted, loginAdmin } from './helpers'
+import { customerOverview, expectMounted, loginAdmin, mockMember } from './helpers'
 
 test('admin-resize', { tag: '@后台跨过最低桌面宽度后保留表单、焦点和树形下拉，宽度不足时无可操作入口' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 560 })
@@ -60,6 +60,7 @@ async function expectFocusHit(field: Locator) {
 
 test('contact-focus', { tag: '@矮屏联系人表单正反向 Tab 时焦点不被吸顶标题或吸底操作遮挡' }, async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 560 })
+  await mockMember({ page })
   const customer = { id: '11111111-1111-1111-1111-111111111111', fullName: '滚动验证客户', registrationStatus: 'normal' }
   await page.route('**/api/customers**', (route) => {
     const { pathname } = new URL(route.request().url())

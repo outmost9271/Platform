@@ -98,7 +98,8 @@ const Register: FC = () => {
 
         if (res.data.data === RegisterStatus.LoggedIn) {
           clearNavigationHistory()
-          navigate(defaultDestination.link)
+          // Registration established a new cookie. Start with a fresh profile, not the old login cache.
+          window.location.replace(defaultDestination.link)
         } else if (res.data.data === RegisterStatus.EmailConfirmationRequired)
           navigate('/account/pending', { state: { email } })
         else navigate('/account/login')

@@ -8,7 +8,7 @@ import { DatesProvider } from '@mantine/dates'
 import { emotionTransform, MantineEmotionProvider } from '@mantine/emotion'
 import { ModalsProvider } from '@mantine/modals'
 import { Notifications } from '@mantine/notifications'
-import { FC, lazy, Suspense } from 'react'
+import { FC, lazy, type PropsWithChildren, Suspense } from 'react'
 import { ErrorBoundary } from 'react-error-boundary'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useMatch, useRoutes } from 'react-router'
@@ -17,6 +17,9 @@ import { useModalDrag } from '@Shared/ui/DraggableModal'
 import { ErrorFallback } from '@App/layout/ErrorFallback'
 import { PageShell } from '@App/layout/PageShell'
 import { defaultDestination } from '@App/navigation/publicNavigation'
+import { loginUrl } from '@App/navigation/loginRedirect'
+import { useUser } from '@App/session/useUser'
+import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { aTrustView } from '@App/session/atrust'
 import { useDelayedFlag } from '@Shared/ui/PendingRegion'
 import { useLanguage } from '@Shared/i18n/I18n'
@@ -44,6 +47,29 @@ function RoutePending({ standalone }: { standalone: boolean }) {
   )
 }
 
+// Gate the shell itself, including navigation, lazy pages, portals and their data requests.
+function Workspace({ children }: PropsWithChildren) {
+  const location = useLocation()
+  const { t } = useTranslation()
+  const { status, user, exiting, mutate, isValidating } = useUser({ watchSession: true })
+
+  if (status === 'anonymous') {
+    // Explicit logout owns its redirect and must not restore the previous workspace on login.
+    return exiting ? null : <Navigate replace to={loginUrl(location)} />
+  }
+  if (status === 'unavailable') {
+    return (
+      <Center component="main" mih="100dvh">
+        <RetryNotice loading={isValidating} retryLabel={t('common.button.retry')} onRetry={() => void mutate()}>
+          {t('account.notification.login.session_failed')}
+        </RetryNotice>
+      </Center>
+    )
+  }
+  if (status !== 'authenticated' || !user?.userId) return <RoutePending standalone />
+  return <PageShell user={user}>{children}</PageShell>
+}
+
 const AppRoutes: FC = () => {
   const { pathname, search } = useLocation()
   const route = useRoutes(appRoutes)
@@ -69,7 +95,7 @@ const AppRoutes: FC = () => {
     </ModalsProvider>
   )
 
-  return standalone ? content : <PageShell>{content}</PageShell>
+  return standalone ? content : <Workspace>{content}</Workspace>
 }
 
 export const App: FC = () => {

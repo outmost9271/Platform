@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { Customer } from '../../src/features/customers/public/contracts'
-import { customerOverview } from './helpers'
+import { customerOverview, mockMember } from './helpers'
+
+test.beforeEach(mockMember)
 
 const emptyCompany = { creditCode: null, industry: null, address: null, notes: null }
 

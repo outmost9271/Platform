@@ -4,8 +4,8 @@ import { expectReportPanel, loginAdmin } from './helpers'
 
 const ticketList = '/reports?section=service-tickets'
 
-for (const [scheme, signedIn] of [['light', false], ['dark', true]] as const) {
-  test(`ticket-entry-${scheme}`, { tag: `@${signedIn ? '登录' : '匿名'}进入日报，周报留空，工单切换与后退正常：${scheme}` }, async ({ page }) => {
+for (const scheme of ['light', 'dark'] as const) {
+  test(`ticket-entry-${scheme}`, { tag: `@登录进入日报，周报留空，工单切换与后退正常：${scheme}` }, async ({ page }) => {
     const requests: string[] = []
     // 登录成功会先进入 /reports，须在登录前开始监听。
     page.on('request', (request) => {
@@ -13,10 +13,8 @@ for (const [scheme, signedIn] of [['light', false], ['dark', true]] as const) {
       if (path === '/api/daily-reports') requests.push(path)
     })
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
-    if (signedIn) {
-      await loginAdmin(page)
-      await expectReportPanel(page)
-    }
+    await loginAdmin(page)
+    await expectReportPanel(page)
     await page.goto('/customers')
     await page.getByRole('link', { name: '汇报', exact: true }).click()
     const tabs = page.getByRole('tablist', { name: '汇报' })
@@ -25,9 +23,9 @@ for (const [scheme, signedIn] of [['light', false], ['dark', true]] as const) {
     const tickets = tabs.getByRole('tab', { name: '服务工单', exact: true })
     await expect(page).toHaveURL('/reports')
     await expect(page).toHaveTitle(/^日报 - /)
-    await expectReportPanel(page, '日报', signedIn)
+    await expectReportPanel(page)
     const reads = requests.length
-    expect(reads > 0).toBe(signedIn)
+    expect(reads).toBeGreaterThan(0)
     await expect(tabs.getByRole('tab')).toHaveText(['日报', '周报', '服务工单'])
     const header = (await page.getByRole('main').locator('header').filter({ has: tabs }).boundingBox())!
     const last = (await tickets.boundingBox())!
@@ -69,7 +67,7 @@ for (const [scheme, signedIn] of [['light', false], ['dark', true]] as const) {
     expect(result.samples).toBeGreaterThan(0)
     expect(result.failures).toEqual([])
     const panel = page.getByRole('tabpanel', { name: '服务工单' })
-    const content = signedIn ? panel.getByRole('region', { name: '筛选工单' }) : panel.getByRole('link', { name: '重新登录' })
+    const content = panel.getByRole('region', { name: '筛选工单' })
     await expect(content).toBeVisible()
     await page.reload()
     await expect(tickets).toHaveAttribute('aria-selected', 'true')
@@ -77,7 +75,7 @@ for (const [scheme, signedIn] of [['light', false], ['dark', true]] as const) {
     await daily.click()
     await expect(page).toHaveURL('/reports')
     await expect(page).toHaveTitle(/^日报 - /)
-    await expectReportPanel(page, '日报', signedIn)
+    await expectReportPanel(page)
     await expect(panel).toBeHidden()
     await page.goBack()
     await expect(page).toHaveURL(ticketList)
@@ -86,7 +84,6 @@ for (const [scheme, signedIn] of [['light', false], ['dark', true]] as const) {
     await page.goBack()
     await expect(page).toHaveURL('/reports?section=weekly')
     await expectReportPanel(page, '周报')
-    if (!signedIn) expect(requests).toEqual([])
   })
 }
 

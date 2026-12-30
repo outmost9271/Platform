@@ -220,7 +220,7 @@ export function LiveShowcase() {
               <Title order={1}>YIIXCRM 组件设计展示</Title>
               <Group gap="sm">
                 <Text size="sm" c="dimmed">部分示例读取实时数据，操作不会修改业务记录。</Text>
-                <Button component="a" href="/account/login" variant="light" size="compact-sm">登录业务账号</Button>
+                <Button component="a" href="/" variant="light" size="compact-sm">返回工作台</Button>
               </Group>
               <Group align="end">
                 <AppSelect label="日夜主题" value={scheme ?? 'business'} onChange={(value) => updateOption('theme', value)} data={[

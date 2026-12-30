@@ -40,7 +40,7 @@ pnpm preview:ui
 | 反馈 | 普通空态、紧凑说明、加载和区域错误；不把它们合成一个模板 |
 | 工单 | `?view=fixture&case=tickets&state=list`（列表及筛选空态）、`state=detail`（详情、跟进和当前完结说明）、`state=recovery`（表单、占用日期、冲突及结果未知）；均仅使用虚拟数据 |
 
-以下独立演示用于核对[共享入口](components.md#按用途选型)及交互，无需登录。
+以下演示用于核对[共享入口](components.md#按用途选型)及交互。只有不接入站点的独立静态工具无需登录。
 
 | 独立演示 | 展示入口 |
 | --- | --- |
@@ -60,7 +60,7 @@ pnpm preview:ui
 
 ## 随业务发布与独立静态预览
 
-默认应用构建将展示页发布到同站点的 `/ui-showcase.html`。展示页保留独立入口和资源目录 `showcase-assets/`，不加入业务导航。实时预览不绕过业务页面原有的登录或权限要求；固定场景不需要登录。展示页 HTML 每次访问重新验证缓存，带哈希的资源可以缓存。
+默认应用构建将展示页发布到同站点的 `/ui-showcase.html`。展示页保留独立入口和资源目录 `showcase-assets/`，不加入业务导航。站内实时预览和固定场景均须先验证登录，`view=fixture` 只切换示例数据，不跳过身份检查。独立构建和视觉回归使用 `standalone-showcase` 模式，不接入业务后端。展示页 HTML 每次访问重新验证缓存，带哈希的资源可以缓存。
 
 `pnpm check:ui:production` 验证正常应用构建包含可独立打开的展示页、其专用资源和字体许可，并确认业务首页不引用展示资源。工作台、独立静态预览和打包页面共用[展示页入口](../../src/Platform.Web/ClientApp/ui-showcase.html)中的内联图标，不依赖站点的 `/favicon.ico`。
 

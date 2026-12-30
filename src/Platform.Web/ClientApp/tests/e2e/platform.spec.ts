@@ -1,13 +1,12 @@
 import { expect, test } from '@playwright/test'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
-import { expectMounted, loginAdmin } from './helpers'
+import { expectMounted, loginAdmin, mockMember } from './helpers'
 
 test('default-brand', { tag: '@汇报页使用默认平台名称、标志和站点图标' }, async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
 
-  await expectMounted(page, '/reports')
-  await expect(page).toHaveTitle('日报 - YIIXCRM')
+  await loginAdmin(page)
   await expect(page.locator('body')).not.toContainText('::CTF')
   await expect(page.locator('[data-modal-workspace-sidebar]').getByRole('img', { name: 'YIIXCRM' })).toBeVisible()
   await expect(page.getByRole('main').getByRole('img', { name: 'YIIXCRM' })).toHaveCount(0)
@@ -53,6 +52,7 @@ test('compact-toolbar', { tag: '@最小桌面宽度下项目的刷新与搜索�
 })
 
 test('brand-fallback', { tag: '@配置接口不可用时标题与侧栏仍显示默认品牌' }, async ({ page }) => {
+  await mockMember({ page })
   await page.route('**/api/config', (route) => route.fulfill({ status: 503, json: {} }))
   await expectMounted(page, '/reports')
   await expect(page).toHaveTitle('日报 - YIIXCRM')

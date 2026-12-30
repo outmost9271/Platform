@@ -5,6 +5,8 @@ import { optimizeCssModules } from 'vite-plugin-optimize-css-modules'
 
 // Separate entry and output: no application routes, API proxy or remote fonts.
 export default defineConfig({
+  // Only this standalone, loopback-only tool runs without the site's session endpoint.
+  mode: 'standalone-showcase',
   resolve: { tsconfigPaths: true },
   server: { host: '127.0.0.1', port: 63010, strictPort: true },
   preview: { host: '127.0.0.1', port: 64010, strictPort: true },

@@ -22,7 +22,7 @@
     "check": "tsc --noEmit --strict --project tsconfig.app.json",
     "check:node": "tsc --noEmit --strict --project tsconfig.node.json && tsc --noEmit --strict --project tsconfig.e2e.json",
     "build": "pnpm check && pnpm build:bundle",
-    "build:bundle": "vite build && pnpm build:ui --outDir build --emptyOutDir false",
+    "build:bundle": "vite build && pnpm build:ui --mode production --outDir build --emptyOutDir false",
     "preview": "vite preview",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium",

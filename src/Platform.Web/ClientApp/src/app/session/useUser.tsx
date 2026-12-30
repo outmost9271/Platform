@@ -1,4 +1,4 @@
-import { showNotification } from '@mantine/notifications'
+import { notifications, showNotification } from '@mantine/notifications'
 import { mdiCheck } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useCallback } from 'react'
@@ -15,6 +15,7 @@ type Session = ReturnType<typeof sessionFor>
 
 function retireWorkspace(session: Session) {
   session.retire()
+  notifications.clean()
   clearNavigationHistory()
   clearTicketDrafts()
 }
@@ -25,7 +26,7 @@ async function readProfile(session: Session) {
   const request = ++session.profileRequest
   try {
     const { data } = await api.account.accountProfile()
-    if (!data?.userId) throw new Error('Invalid account profile')
+    if (typeof data?.userId !== 'string' || !data.userId.trim()) throw new Error('Invalid account profile')
     return data
   } catch (error) {
     // SWR discards superseded successes, but its rejection path can still publish an old 401.
@@ -81,7 +82,7 @@ export const useUser = ({ watchSession = false } = {}) => {
   const user = denied(error) || session.signedOut ? undefined : data
   const status = denied(error) || (session.signedOut && !error) ? 'anonymous'
     : error ? 'unavailable' : user ? 'authenticated' : 'pending'
-  return { user, error, mutate, verifySession, status, isValidating }
+  return { user, error, mutate, verifySession, status, isValidating, exiting: session.exiting }
 }
 
 export const useUserRole = () => {

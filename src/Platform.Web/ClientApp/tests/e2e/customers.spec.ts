@@ -1,10 +1,14 @@
 import { expect, test } from '@playwright/test'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
+import { mockMember } from './helpers'
+
+test.beforeEach(mockMember)
 
 for (const scheme of ['light', 'dark'] as const) {
   test(`navigation-${scheme}`, { tag: `@客户导航和页面：${scheme}` }, async ({ page }) => {
     await page.addInitScript((scheme) => localStorage.setItem('mantine-color-scheme-value', scheme), scheme)
     await page.setViewportSize({ width: desktopMinWidth, height: 844 })
+    await page.route('**/api/customers?*', (route) => route.fulfill({ json: { items: [], page: 1, total: 0, requestToken: 'test' } }))
     await page.goto('/reports')
     const entry = page.getByRole('link', { name: '往来单位', exact: true })
     await expect(entry).toBeVisible()
@@ -21,7 +25,7 @@ for (const scheme of ['light', 'dark'] as const) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
     }
     await checkHeading()
-    await expect(page.getByRole('link', { name: '登录后查看和新增客户' })).toBeVisible()
+    await expect(page.getByRole('link', { name: '登录后查看和新增客户' })).toHaveCount(0)
     await expect(page).toHaveTitle(/^客户 - /)
     await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', scheme)
     await page.setViewportSize({ width: 1440, height: 900 })

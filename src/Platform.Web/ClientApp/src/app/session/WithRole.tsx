@@ -1,7 +1,7 @@
 import { Center, Loader } from '@mantine/core'
 import React, { FC, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { type PermissionCode, usePermission } from '@App/session/useUser'
 import { Role } from '@Api'
@@ -15,10 +15,9 @@ const RequireRole = (requiredRole: Role | undefined, role?: Role | null) =>
   role === Role.Admin || (requiredRole === Role.User && role === Role.User)
 
 export const WithRole: FC<WithRoleProps> = ({ requiredRole, requiredPermission, children }) => {
-  const { role, error, allows, status, mutate, isValidating } = usePermission()
+  const { role, allows, status, mutate, isValidating } = usePermission()
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const location = useLocation()
 
   const allowed =
     requiredPermission === undefined
@@ -28,12 +27,8 @@ export const WithRole: FC<WithRoleProps> = ({ requiredRole, requiredPermission, 
         : requiredPermission.some(allows)
 
   useEffect(() => {
-    if (status === 'anonymous' && error) {
-      navigate(`/account/login?from=${location.pathname}`, { replace: true })
-    } else if (status === 'authenticated' && role && !allowed) {
-      navigate('/404', { replace: true })
-    }
-  }, [status, role, error, allowed, location.pathname, navigate])
+    if (status === 'authenticated' && role && !allowed) navigate('/404', { replace: true })
+  }, [status, role, allowed, navigate])
 
   if (!allowed) {
     return (
