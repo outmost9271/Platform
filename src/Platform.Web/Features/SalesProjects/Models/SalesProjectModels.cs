@@ -4,8 +4,6 @@ using System.Text.RegularExpressions;
 
 namespace Platform.Web.Features.SalesProjects.Models;
 
-internal sealed record SalesProjectSourceField(string Label, string Value);
-
 public sealed class SalesProjectListQuery
 {
     [Range(1, 100000)] public int Page { get; init; } = 1;
@@ -77,7 +75,7 @@ public sealed record SalesProjectInput(
             project.ChannelNames = channelNames;
         }
         project.OpportunityAmount = OpportunityAmount;
-        project.EstimatedGrossProfit = EstimatedGrossProfit;
+        project.EstimatedGrossProfit = EstimatedGrossProfit ?? throw new InvalidOperationException("项目资料缺少预估毛利");
         project.ProjectStatus = ProjectStatus;
         project.IsImportant = IsImportant;
         project.IsLowRisk = IsLowRisk;

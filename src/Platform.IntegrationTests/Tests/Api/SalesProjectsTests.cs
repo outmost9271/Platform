@@ -123,7 +123,7 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
     }
     private static SalesProject ProjectRow(SalesProjectInput input, int stage = 1, string result = "open") => new() {
         Name = input.Name, CustomerId = input.CustomerId, ContactIds = input.ContactIds, ContactNames = ["张工"], OwnerId = input.OwnerId,
-        OpportunityAmount = input.OpportunityAmount, EstimatedGrossProfit = input.EstimatedGrossProfit,
+        OpportunityAmount = input.OpportunityAmount, EstimatedGrossProfit = input.EstimatedGrossProfit!.Value,
         ProjectStatus = input.ProjectStatus, ProjectType = input.ProjectType,
         IsImportant = input.IsImportant, IsLowRisk = input.IsLowRisk,
         ExpectedSigningDate = input.ExpectedSigningDate, Stage = stage, Result = result,
@@ -1541,7 +1541,7 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         Assert.Equal(2, (await Read(other, path + query)).GetProperty("summary").GetProperty("customerCount").GetInt32());
         IEnumerable<string> Keys(string dimension) => board.GetProperty(dimension).EnumerateArray().Select(g => g.GetProperty("key").GetString()!);
         Assert.Equal(["1", "2", "3", "4", "5", "6", "7"], Keys("stages"));
-        Assert.Equal(["committed", "sprint", "highRisk", "unknown"], Keys("statuses"));
+        Assert.Equal(["committed", "sprint", "highRisk"], Keys("statuses"));
         Assert.Equal(20, BoardMetrics(board, "statuses", "sprint").GetProperty("count").GetInt32());
         Assert.Equal(["initialContact", "other", "under100k", "renewal"], Keys("types"));
         Assert.Equal(2000.20m, BoardMetrics(board, "types", "other").GetProperty("opportunityAmount").GetDecimal());
@@ -1617,7 +1617,7 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         var sales = await Login(); using var client = sales.Client;
         foreach (var query in new[] {
             $"ownerId={sales.UserId}&ownerId={Guid.Empty}", "ownerId=bad", "stage=0", "stage=1&stage=8", "stage=abc",
-            "result=open&result=closed", "projectStatus=committed&projectStatus=risk", "projectType=unknown", "projectType=",
+            "result=open&result=closed", "projectStatus=committed&projectStatus=risk", "projectStatus=unknown", "projectType=unknown", "projectType=",
             "dateField=unknown", "dateField=", "dateField=updatedAt&from=2024-01-01", "from=&to=",
             "from=2024-01-02&to=2024-01-01", "from=2024-2-01&to=2024-02-29",
             "minAmount=0", "maxAmount=-1", "minAmount=1.001", "maxAmount=1.230", "maxAmount=10000000000",
@@ -1664,13 +1664,12 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
             WHERE table_schema = current_schema() AND table_name = 'SalesProjects' AND is_nullable = 'NO'
             """).ToArrayAsync(Token);
         foreach (var column in new[] { "ContactIds", "ContactNames", "ChannelIds", "ChannelNames",
-            "ProjectStatus", "ProjectType", "ExpectedSigningDate" })
+            "ProjectStatus", "ProjectType", "ExpectedSigningDate", "OpportunityAmount", "EstimatedGrossProfit" })
             Assert.Contains(column, required);
-        Assert.DoesNotContain("OpportunityAmount", required);
-        Assert.DoesNotContain("EstimatedGrossProfit", required);
         Assert.False(await db.Database.SqlQueryRaw<bool>("""
             SELECT EXISTS (SELECT FROM information_schema.columns WHERE table_schema = current_schema()
-                AND table_name = 'SalesProjects' AND column_name = 'IsSimplified') AS "Value"
+                AND (table_name = 'ImportedProjects' OR (table_name = 'SalesProjects' AND
+                    (column_name = 'IsSimplified' OR column_name LIKE 'Source%')))) AS "Value"
             """).SingleAsync(Token));
 
         async Task CheckConstraint(SalesProject invalid, params string[] constraints)
@@ -1684,20 +1683,9 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         emptyContacts.ContactIds = [];
         emptyContacts.ContactNames = [];
         await CheckConstraint(emptyContacts, "CK_SalesProjects_Contacts");
-        var noAmount = ProjectRow(input);
-        noAmount.OpportunityAmount = null;
-        // A missing manual amount violates both checks; an imported amount is optional only without a profit.
         const string profitCheck = "CK_SalesProjects_EstimatedGrossProfit";
-        await CheckConstraint(noAmount, "CK_SalesProjects_OpportunityAmount", profitCheck);
-        noAmount.SourceId = Guid.NewGuid().ToString("N");
-        await CheckConstraint(noAmount, profitCheck);
-        await CheckConstraint(ProjectRow(input with { EstimatedGrossProfit = null }), profitCheck);
-        foreach (var profit in new[] { -1m, 0m, 0.009m, 1.230m, 1.239m, input.OpportunityAmount + 0.01m }) {
-            var invalid = ProjectRow(input with { EstimatedGrossProfit = profit });
-            await CheckConstraint(invalid, profitCheck);
-            invalid.SourceId = Guid.NewGuid().ToString("N");
-            await CheckConstraint(invalid, profitCheck);
-        }
+        foreach (var profit in new[] { -1m, 0m, 0.009m, 1.230m, 1.239m, input.OpportunityAmount + 0.01m })
+            await CheckConstraint(ProjectRow(input with { EstimatedGrossProfit = profit }), profitCheck);
         await CheckConstraint(ProjectRow(input with { ProjectStatus = "unknown" }), "CK_SalesProjects_ProjectStatus");
         (Guid[] Ids, string[] Names)[] invalidSnapshots = [
             ([Guid.NewGuid()], []), ([], ["名称"]), ([Guid.NewGuid(), Guid.NewGuid()], ["名称"]),
@@ -1733,10 +1721,9 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         await CheckConstraint(ProjectRow(input, 8), "CK_SalesProjects_State");
         await CheckConstraint(ProjectRow(input with { ExpectedSigningDate = DateOnly.MaxValue }), "CK_SalesProjects_ExpectedSigningDate");
         foreach (var amount in new[] { -1m, 0m, 0.009m, 1.001m, 1.230m, 9_999_999_999.991m, 10_000_000_000m }) {
-            var invalid = ProjectRow(input with { EstimatedGrossProfit = null });
-            invalid.SourceId = Guid.NewGuid().ToString("N");
-            invalid.OpportunityAmount = amount;
-            await CheckConstraint(invalid, "CK_SalesProjects_OpportunityAmount");
+            var invalid = ProjectRow(input with { EstimatedGrossProfit = 0.01m, OpportunityAmount = amount });
+            if (amount < 0.01m) await CheckConstraint(invalid, "CK_SalesProjects_OpportunityAmount", profitCheck);
+            else await CheckConstraint(invalid, "CK_SalesProjects_OpportunityAmount");
         }
     }
 

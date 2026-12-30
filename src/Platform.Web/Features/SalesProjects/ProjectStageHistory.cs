@@ -37,21 +37,13 @@ internal static class ProjectStageHistory
             return (SalesProjectRules.ClosedStage, close?.Path ?? CurrentPath(), rolledBack, project.Result);
         }
         if (end >= today)
-        {
-            if (project.Stage != SalesProjectRules.ClosedStage) return (project.Stage, CurrentPath(), rolledBack, null);
-            // The source can establish a final result without establishing when it happened.
-            return project.SourceId != null && project.CompletedDate == null && SalesProjectRules.IsCompletionResult(project.Result)
-                ? (project.Stage, CurrentPath(), rolledBack, project.Result) : unknown;
-        }
+            return project.Stage == SalesProjectRules.ClosedStage ? unknown : (project.Stage, CurrentPath(), rolledBack, null);
 
         // Append order breaks ties even when several changes share the same timestamp. An old movement
         // without a snapshot invalidates any earlier stage; a plain basic edit is not a movement.
         var last = events.LastOrDefault(e => (e.StageChange != null || e.Type is "advance" or "rollback") && Date(e) <= through);
         if (last?.StageChange is { } change)
             return (change.Stage, change.Path, rolledBack, change.Result);
-
-        // A sync timestamp or source modification date cannot reconstruct a missing local snapshot.
-        if (project.SourceId != null) return unknown;
 
         // Before the first movement an old basic edit could have changed the path. Once the project
         // has moved the path is locked, but a later movement still obscures the earlier stage.

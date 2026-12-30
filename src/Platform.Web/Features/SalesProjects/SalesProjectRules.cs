@@ -56,8 +56,7 @@ public static class SalesProjectRules
     private static readonly IReadOnlyList<string> StandardTypes = ["initialContact", "other"];
     private static readonly IReadOnlyList<string> SimplifiedTypes = ["under100k", "renewal"];
     internal static readonly IReadOnlyList<string> AllTypes = [.. StandardTypes, .. SimplifiedTypes];
-    private static readonly IReadOnlyList<string> InputStatuses = ["committed", "sprint", "highRisk"];
-    internal static readonly IReadOnlyList<string> ProjectStatuses = [.. InputStatuses, "unknown"];
+    internal static readonly IReadOnlyList<string> ProjectStatuses = ["committed", "sprint", "highRisk"];
     internal static readonly IReadOnlyList<string> CompletionResults = ["won", "lost", "invalid"];
 
     internal const string OpportunityAmountError = "商机金额须为 0.01 至 9,999,999,999.99 元，最多两位小数";
@@ -65,7 +64,7 @@ public static class SalesProjectRules
         amount is >= 0.01m and <= 9_999_999_999.99m && amount.Scale <= 2;
     internal static bool ValidEstimatedGrossProfit(decimal? profit, decimal? amount) =>
         profit is decimal value && ValidOpportunityAmount(value) && value <= amount;
-    internal static bool ValidProjectStatus(string status) => InputStatuses.Contains(status);
+    internal static bool ValidProjectStatus(string status) => ProjectStatuses.Contains(status);
     internal static bool ValidProjectType(string type) => AllTypes.Contains(type);
     internal static bool IsCompletionResult(string result) => CompletionResults.Contains(result);
 
@@ -86,7 +85,7 @@ public static class SalesProjectRules
 
     public static bool StageReady(int stage, ProjectContent content) => StageError(stage, content) == null;
 
-    // Local and imported projects use the same gate: only the saved work of the current stage.
+    // Only the saved work of the current stage gates advancement.
     internal static string? StageError(int number, ProjectContent content, DateOnly created = default)
     {
         if (number is < 1 or > ClosingStage) return "当前项目阶段不可推进";

@@ -58,8 +58,7 @@ public sealed partial class SalesProjectsTests
     public async Task EarlyClosingCannotReuseAnOldWinOrRollbackPastTheOrigin()
     {
         var admin = await Login(); using var client = admin.Client;
-        var row = ProjectRow((await Input(admin)) with { EstimatedGrossProfit = null }, 5);
-        row.SourceId = Guid.NewGuid().ToString("N");
+        var row = ProjectRow(await Input(admin), 5);
         await SaveBoardRows(row);
         var path = $"/api/sales-projects/{row.Id}";
         var bidding = await Send(client, path + "/stage", FilledStage(row.Version, 5), true);

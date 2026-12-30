@@ -2,7 +2,8 @@
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 -- Only completed full order scans establish the 24-hour calibration clock. Legacy batches have no list index.
-ALTER TABLE "DirectorySyncRuns" ADD COLUMN IF NOT EXISTS "FullOrderScan" boolean;
+ALTER TABLE "DirectorySyncRuns" ADD COLUMN IF NOT EXISTS "OwnerSet" text,
+    ADD COLUMN IF NOT EXISTS "FullOrderScan" boolean;
 CREATE TABLE IF NOT EXISTS "SalesOrders" (
     "Id" uuid CONSTRAINT "PK_SalesOrders" PRIMARY KEY,
     "Tenant" text NOT NULL, "SourceId" text NOT NULL, "Number" text, "Name" text,

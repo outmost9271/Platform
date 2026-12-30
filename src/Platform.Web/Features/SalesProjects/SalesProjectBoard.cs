@@ -38,7 +38,7 @@ internal static partial class SalesProjectBoard
         return (pending, approved is { Total: > 0, CostTotal: >= 0 } ? approved : null);
     }
 
-    private sealed record Row(Guid CustomerId, decimal? Amount, int Stage, string Status, string Type, string Result,
+    private sealed record Row(Guid CustomerId, decimal Amount, int Stage, string Status, string Type, string Result,
         DateOnly SigningDate, DateOnly? CompletedDate, DateTimeOffset CreatedAt, bool IsImportant, bool IsLowRisk,
         Guid OwnerId, string OwnerName, Facts Facts)
     {
@@ -47,8 +47,8 @@ internal static partial class SalesProjectBoard
 
     private readonly record struct AmountCount(decimal Amount, int Count)
     {
-        public static AmountCount operator +(AmountCount total, decimal? amount) =>
-            new(amount is { } value ? total.Amount + value : total.Amount, total.Count + 1);
+        public static AmountCount operator +(AmountCount total, decimal amount) =>
+            new(total.Amount + amount, total.Count + 1);
         public static AmountCount operator +(AmountCount a, AmountCount b) => new(a.Amount + b.Amount, a.Count + b.Count);
     }
 

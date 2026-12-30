@@ -68,8 +68,6 @@ internal static partial class SalesProjectBoard
 
         public void AddOpen(Row row)
         {
-            // Unclassified projects count as new opportunities, not as forecast pipeline.
-            if (row.Status == "unknown") return;
             if (row.IsImportant) Important += row.Amount;
             switch (row.Status)
             {

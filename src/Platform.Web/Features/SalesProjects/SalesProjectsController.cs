@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore;
 using Platform.Web.Features.Account.Models;
 using Platform.Web.Features.Channels.Models;
 using Platform.Web.Features.Customers;
-using Platform.Web.Features.DirectorySync;
 using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Security;
 
@@ -22,13 +21,6 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     private static string UserName(UserInfo u) => string.IsNullOrWhiteSpace(u.RealName) ? u.UserName! : u.RealName;
     private static object Error(string message) => new { message };
     private async Task<bool> CanReadChannels(CancellationToken token) => (await db.GetCustomerReadAccess(ActorId, token)).Channels;
-
-    // Raw sync issues and supplements can identify channels and external records even outside the linked snapshots.
-    private async Task<(bool Channels, bool SourceDetails)> ProjectReadAccess(CancellationToken token)
-    {
-        if (await ContextHelper.HasAdmin(HttpContext)) return (true, true);
-        return (await CanReadChannels(token), false);
-    }
 
     private static ProjectContactSnapshot[] ContactsFrom(Guid[] ids, string[] names) =>
         [.. ids.Zip(names, (id, name) => new ProjectContactSnapshot(id, name))];
@@ -123,7 +115,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         }
         if (filter.CustomerId is { } customer) q = q.Where(p => p.CustomerId == customer);
         if (filter.Search?.Trim() is { Length: > 0 } search)
-            q = q.Where(p => p.Name.Contains(search) || p.Code.Contains(search) || (p.SourceId != null && p.SourceId.Contains(search)) ||
+            q = q.Where(p => p.Name.Contains(search) || p.Code.Contains(search) ||
                 db.Customers.Any(c => c.Id == p.CustomerId && c.FullName.Contains(search)));
         if (filter.Mine) q = q.Where(p => p.OwnerId == ActorId);
         if (filter.Starred) q = q.Where(p => p.IsImportant);
@@ -159,12 +151,11 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
 
         var page = filter.Page;
         var total = await q.CountAsync(token);
-        var (canReadChannels, canReadSource) = await ProjectReadAccess(token);
+        var canReadChannels = await CanReadChannels(token);
         var items = await (from p in q orderby p.UpdatedAt descending, p.Id
             join c in db.Customers on p.CustomerId equals c.Id
             join u in db.Users on p.OwnerId equals u.Id
             select new { p.Id, p.Code, p.Name, p.Stage, p.Result, p.OpportunityAmount, p.EstimatedGrossProfit, p.ProjectStatus,
-                p.SourceId, p.SourceStage, p.SourceStatus, p.SourceType, sourceIssue = canReadSource ? p.SourceIssue : null,
                 p.IsImportant, p.IsLowRisk, p.ProjectType, p.ExpectedSigningDate, p.UpdatedAt, p.OwnerId,
                 analysisCount = db.SalesProjectAnalysisArchives.Count(a => a.ProjectId == p.Id),
                 contacts = ContactsFrom(p.ContactIds, p.ContactNames),
@@ -188,39 +179,13 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         return content;
     }
 
-    private async Task<SalesProjectSourceField[]> SourceFields(SalesProject project, CancellationToken token)
-    {
-        var detail = await db.Set<ImportedProject>().AsNoTracking()
-            .Where(x => x.Id == project.Id && x.SourceId == project.SourceId)
-            .Select(x => x.Detail).SingleOrDefaultAsync(token);
-        if (string.IsNullOrEmpty(detail)) return [];
-        try
-        {
-            var source = HttpContext.RequestServices.GetRequiredService<SyncHistory>().Read<ProjectDetail>(detail);
-            return [.. source.Fields.Select(f => new SalesProjectSourceField(f.Key, f.Value))];
-        }
-        catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or System.Text.Json.JsonException)
-        {
-            // Details also runs after a committed write. An unreadable supplement must not turn it into a failed command.
-            HttpContext.RequestServices.GetRequiredService<ILogger<SalesProjectsController>>()
-                .LogWarning("无法读取项目 {ProjectId} 的来源扩展资料：{ErrorType}", project.Id, ex.GetType().Name);
-            return [];
-        }
-    }
-
     private async Task<object> Details(SalesProject p, CancellationToken token)
     {
-        var (canReadChannels, canReadSource) = await ProjectReadAccess(token);
+        var canReadChannels = await CanReadChannels(token);
         var content = ReadForResponse(p, canReadChannels);
         var stageReady = SalesProjectRules.StageError(p.Stage, content, BusinessDate.FromInstant(p.CreatedAt)) == null;
-        content.Events = [.. content.Events.Select(e => e switch {
-            { Type: "directorySync" } when !canReadSource => e with { Description = "同步项目资料", StageChange = null },
-            { StageChange: not null } => e with { StageChange = null },
-            _ => e
-        })];
+        content.Events = [.. content.Events.Select(e => e.StageChange == null ? e : e with { StageChange = null })];
         return new { p.Id, p.Code, p.Name, p.CustomerId, p.OwnerId, p.Stage, p.Result,
-            p.SourceId, p.SourceStage, p.SourceStatus, p.SourceType, sourceIssue = canReadSource ? p.SourceIssue : null,
-            sourceFields = canReadSource && p.SourceId != null ? await SourceFields(p, token) : [],
             contacts = ContactsFrom(p.ContactIds, p.ContactNames),
             channels = canReadChannels ? ChannelsFrom(p.ChannelIds, p.ChannelNames) : null,
             p.OpportunityAmount, p.EstimatedGrossProfit, p.ProjectStatus, p.IsImportant, p.IsLowRisk, p.ProjectType, p.ExpectedSigningDate,
@@ -243,12 +208,11 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     private Task<bool> LockCustomer(Guid customerId, CancellationToken token) =>
         db.Customers.FromSql($"""SELECT * FROM "Customers" WHERE "Id" = {customerId} FOR KEY SHARE""").AnyAsync(token);
 
-    private async Task<string?> ValidateAssignment(SalesProject project, SalesProjectInput input, UserInfo actor, CancellationToken token)
+    private async Task<string?> ValidateAssignment(SalesProjectInput input, UserInfo actor, CancellationToken token)
     {
         if (actor.Role != Role.Admin && input.OwnerId != actor.Id) return "仅管理员可为其他销售分配项目";
-        var retainOwner = project.SourceId != null && input.OwnerId == project.OwnerId;
         if (!await db.Users.FromSql($"SELECT * FROM \"AspNetUsers\" WHERE \"Id\" = {input.OwnerId} FOR SHARE")
-            .AnyAsync(u => u.EmailConfirmed && !u.IsDisabled || retainOwner && u.IsDisabled, token)) return "请选择有效负责销售";
+            .AnyAsync(u => u.EmailConfirmed && !u.IsDisabled, token)) return "请选择有效负责销售";
         if (!await LockCustomer(input.CustomerId, token)) return "请选择有效客户";
         return null;
     }
@@ -265,7 +229,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         if (!SalesProjectRules.AllowedProjectTypes(p, content).Contains(input.ProjectType))
             return BadRequest(Error("请选择有效的项目类型，项目推进后不能切换流程"));
         if (input.ExpectedSigningDate == DateOnly.MinValue || input.ExpectedSigningDate == DateOnly.MaxValue) return BadRequest(Error("请填写有效的预签时间"));
-        if (await ValidateAssignment(p, input, actor, token) is { } error) return BadRequest(Error(error));
+        if (await ValidateAssignment(input, actor, token) is { } error) return BadRequest(Error(error));
         var contacts = await db.SnapshotContactNames(input.CustomerId, input.ContactIds, token);
         if (contacts is not { Length: > 0 }) return BadRequest(Error("请至少选择一位该客户的有效联系人，不能重复"));
 
