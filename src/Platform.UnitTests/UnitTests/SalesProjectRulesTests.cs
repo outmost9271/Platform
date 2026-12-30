@@ -488,9 +488,19 @@ public sealed class SalesProjectRulesTests
     }
 
     [Fact]
+    public void EstimatedGrossProfitMustBeInFenAndWithinTheOpportunity()
+    {
+        foreach (var profit in new decimal?[] { null, -1m, 0m, 0.009m, 1.230m, 1.239m, 10.01m })
+            Assert.False(SalesProjectRules.ValidEstimatedGrossProfit(profit, 10m));
+        Assert.False(SalesProjectRules.ValidEstimatedGrossProfit(1m, null));
+        Assert.True(SalesProjectRules.ValidEstimatedGrossProfit(0.01m, 0.01m));
+        Assert.True(SalesProjectRules.ValidEstimatedGrossProfit(9_999_999_999.99m, 9_999_999_999.99m));
+    }
+
+    [Fact]
     public void BasicEditsReplaceProjectFlagsIndependently()
     {
-        var input = new SalesProjectInput("项目", Guid.NewGuid(), [Guid.NewGuid()], Guid.NewGuid(), 1,
+        var input = new SalesProjectInput("项目", Guid.NewGuid(), [Guid.NewGuid()], Guid.NewGuid(), 1, 0.25m,
             "sprint", "initialContact", new DateOnly(2027, 3, 12));
         var project = new SalesProject();
         (input with { IsImportant = true }).Apply(project, ["张工"], null);
@@ -507,7 +517,7 @@ public sealed class SalesProjectRulesTests
     [Fact]
     public void EditingContactsPreservesHiddenChannelsUntilExplicitlyCleared()
     {
-        var input = new SalesProjectInput("项目", Guid.NewGuid(), [Guid.NewGuid(), Guid.NewGuid()], Guid.NewGuid(), 1,
+        var input = new SalesProjectInput("项目", Guid.NewGuid(), [Guid.NewGuid(), Guid.NewGuid()], Guid.NewGuid(), 1, 0.25m,
             "sprint", "initialContact", new DateOnly(2027, 3, 12));
         var channel = Guid.NewGuid();
         var project = new SalesProject { CustomerId = input.CustomerId, ChannelIds = [channel], ChannelNames = ["合作方"] };
@@ -545,27 +555,64 @@ public sealed class SalesProjectRulesTests
     public void ImportedProgressNeedsRealBasicsAndAllEarlierStagesOnItsOwnPath()
     {
         var project = new SalesProject { SourceId = "source", Stage = 6, ProjectType = "renewal" };
-        var input = new SalesProjectInput("项目", Guid.NewGuid(), [Guid.NewGuid()], Guid.NewGuid(), 100,
+        var input = new SalesProjectInput("项目", Guid.NewGuid(), [Guid.NewGuid()], Guid.NewGuid(), 100, 20,
             "sprint", "renewal", BusinessDate.Today);
         input.Apply(project, ["张工"], null);
         var content = FilledStages(1, 4, 6);
-        Assert.NotNull(SalesProjectRules.ImportedProgressError(project, content));
+        var approval = SalesProjectRules.ImportedProgressError(project, content);
+        Assert.Contains("回退到「引导采购」", approval);
+        Assert.Contains("审批", approval);
+        Assert.DoesNotContain("勾选", approval);
         content.Quotes.Add(ApprovedQuote());
         Assert.Null(SalesProjectRules.ImportedProgressError(project, content));
 
+        project.EstimatedGrossProfit = null;
+        Assert.Equal("请在「编辑项目资料」中补齐：预估毛利", SalesProjectRules.ImportedProgressError(project, content));
         project.ProjectStatus = "unknown";
-        Assert.NotNull(SalesProjectRules.ImportedProgressError(project, content));
-        project.ProjectStatus = input.ProjectStatus;
         project.OpportunityAmount = null;
-        Assert.NotNull(SalesProjectRules.ImportedProgressError(project, content));
-        project.OpportunityAmount = input.OpportunityAmount;
         project.ContactIds = [];
         project.ContactNames = [];
-        Assert.NotNull(SalesProjectRules.ImportedProgressError(project, content));
+        Assert.Equal("请在「编辑项目资料」中补齐：客户联系人、项目状态、商机金额、预估毛利",
+            SalesProjectRules.ImportedProgressError(project, content));
         input.Apply(project, ["张工"], null);
         Assert.Null(SalesProjectRules.ImportedProgressError(project, content));
         project.ProjectType = "other";
-        Assert.NotNull(SalesProjectRules.ImportedProgressError(project, content));
+        Assert.Contains("回退到「价值认可」", SalesProjectRules.ImportedProgressError(project, content));
+    }
+
+    [Fact]
+    public void ProgressReasonNamesOnlyMissingEarlierWorkAndDoesNotRequireRollbackForQuoteLinesAlone()
+    {
+        var project = new SalesProject { SourceId = "source", Stage = 4 };
+        var input = new SalesProjectInput("项目", Guid.NewGuid(), [Guid.NewGuid()], Guid.NewGuid(), 100, 20,
+            "sprint", "renewal", BusinessDate.Today);
+        input.Apply(project, ["张工"], null);
+        var content = FilledStages(1);
+        Assert.Null(SalesProjectRules.ImportedProgressError(project, content));
+        Assert.False(SalesProjectRules.StageReady(4, content));
+        content.Quotes.Clear();
+        var quote = SalesProjectRules.ImportedProgressError(project, content);
+        Assert.Contains("明细", quote);
+        Assert.DoesNotContain("回退", quote);
+
+        var first = SalesProjectRules.Stages[0];
+        content.Budget = " ";
+        content.Stages[1].Fields.Remove(first.Fields[2]);
+        content.Stages[1].CompletedTasks.Remove(first.Tasks[1]);
+        var earlier = SalesProjectRules.ImportedProgressError(project, content);
+        Assert.Contains("回退到「需求识别」", earlier);
+        Assert.Contains("预算或资金情况", earlier);
+        Assert.Contains(first.Fields[2], earlier);
+        Assert.Contains(first.Tasks[1], earlier);
+        Assert.DoesNotContain("客户需求", earlier);
+        Assert.DoesNotContain(first.Fields[0], earlier);
+        Assert.DoesNotContain(first.Tasks[0], earlier);
+        Assert.DoesNotContain("审批", earlier);
+        project.Stage = 1;
+        Assert.Null(SalesProjectRules.ImportedProgressError(project, content));
+        var current = SalesProjectRules.StageError(1, content);
+        Assert.Contains(first.Tasks[1], current);
+        Assert.DoesNotContain("回退", current);
     }
 
     [Fact]

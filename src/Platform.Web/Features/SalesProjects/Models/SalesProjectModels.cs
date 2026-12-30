@@ -59,6 +59,7 @@ public sealed record SalesProjectInput(
     [Required, StringLength(200)] string Name,
     Guid CustomerId, [Required, MinLength(1)] Guid[] ContactIds, Guid OwnerId,
     [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] decimal OpportunityAmount,
+    [property: JsonNumberHandling(JsonNumberHandling.Strict)] decimal? EstimatedGrossProfit,
     [Required] string ProjectStatus, [Required] string ProjectType,
     [property: JsonRequired] DateOnly ExpectedSigningDate, Guid[]? ChannelIds = null,
     bool IsImportant = false, bool IsLowRisk = false)
@@ -76,6 +77,7 @@ public sealed record SalesProjectInput(
             project.ChannelNames = channelNames;
         }
         project.OpportunityAmount = OpportunityAmount;
+        project.EstimatedGrossProfit = EstimatedGrossProfit;
         project.ProjectStatus = ProjectStatus;
         project.IsImportant = IsImportant;
         project.IsLowRisk = IsLowRisk;

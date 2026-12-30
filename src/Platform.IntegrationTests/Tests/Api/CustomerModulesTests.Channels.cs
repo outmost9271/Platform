@@ -151,7 +151,7 @@ public sealed partial class CustomerModulesTests
         {
             CustomerId = other.Id, Name = "已完结项目", OwnerId = owner.Id, ContactIds = [Guid.NewGuid()], ContactNames = ["张工"],
             ChannelIds = [kept.Id, closed.Id], ChannelNames = [kept.FullName, "项目渠道旧称"],
-            ProjectStatus = "committed", ProjectType = "initialContact", OpportunityAmount = 100,
+            ProjectStatus = "committed", ProjectType = "initialContact", OpportunityAmount = 100, EstimatedGrossProfit = 20,
             ExpectedSigningDate = BeijingToday, Stage = 7, Result = "won", CompletedDate = BeijingToday
         };
         var content = new ProjectContent();
@@ -184,7 +184,7 @@ public sealed partial class CustomerModulesTests
 
         sales.DefaultRequestHeaders.Add("X-CSRF-TOKEN", (await Read<CustomerDetailsModel>(sales, url)).RequestToken);
         using var project = await sales.PostAsJsonAsync("/api/sales-projects", new SalesProjectInput(
-            "在跟项目", customer.Id, [free.Id], owner.Id, 100, "committed", "initialContact", BeijingToday, [active.Id]), Token);
+            "在跟项目", customer.Id, [free.Id], owner.Id, 100, 20, "committed", "initialContact", BeijingToday, [active.Id]), Token);
         project.EnsureSuccessStatusCode();
         using var week = await sales.PostAsJsonAsync("/api/marketing-plans",
             new MarketingPlanInput("week", "2024-01-01", PerformanceGoal: 0, GrossProfitGoal: 1, OpportunityItems: [], Projects: [],

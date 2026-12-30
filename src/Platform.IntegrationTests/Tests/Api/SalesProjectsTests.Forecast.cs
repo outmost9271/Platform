@@ -89,6 +89,7 @@ public sealed partial class SalesProjectsTests
         var missing = BoardRow(input with { ProjectStatus = "highRisk" }, "open");
         missing.SourceId = Guid.NewGuid().ToString("N");
         missing.OpportunityAmount = null;
+        missing.EstimatedGrossProfit = null;
         var manual = BoardRow(input with { ProjectStatus = "committed", OpportunityAmount = 12.03m }, "open");
         await SaveBoardRows(unclassified, signed, missing, manual);
 
