@@ -151,7 +151,13 @@ public sealed class ProjectContent
 
     public List<ProjectEvent> Events { get; set; } = [];
     public Guid? CompletedBy { get; set; }
+
+    // A suggested business date is not an accounting date until an administrator verifies it.
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal ProjectClosingReview? ClosingReview { get; set; }
 }
+
+internal sealed record ProjectClosingReview(DateOnly? ProposedDate);
 
 public sealed record ProjectContactSnapshot(Guid Id, string Name);
 public sealed record ProjectChannelSnapshot(Guid Id, string FullName, ProjectContactSnapshot[] Contacts);

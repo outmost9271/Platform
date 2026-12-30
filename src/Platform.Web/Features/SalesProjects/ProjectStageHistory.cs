@@ -24,7 +24,8 @@ internal static class ProjectStageHistory
         var created = BusinessDate.FromInstant(project.CreatedAt);
         if (start > end || created > through || project.CreatedAt > now) return default;
 
-        var events = project.Read().Events;
+        var content = project.Read();
+        var events = content.Events;
         var rolledBack = events.Any(e => e.Type == "rollback" && e.Time <= now && Date(e) >= start && Date(e) <= through);
         (int?, int[]?, bool, string?) unknown = (null, null, rolledBack, null);
         int[] CurrentPath() => [.. SalesProjectRules.StagePath(project.IsSimplified)];
@@ -37,7 +38,12 @@ internal static class ProjectStageHistory
             return (SalesProjectRules.ClosedStage, close?.Path ?? CurrentPath(), rolledBack, project.Result);
         }
         if (end >= today)
-            return project.Stage == SalesProjectRules.ClosedStage ? unknown : (project.Stage, CurrentPath(), rolledBack, null);
+        {
+            if (project.Stage != SalesProjectRules.ClosedStage) return (project.Stage, CurrentPath(), rolledBack, null);
+            // The result is known today; the period it belongs to is not. Never backdate a pending decision.
+            return project.CompletedDate == null && content.ClosingReview != null && SalesProjectRules.IsCompletionResult(project.Result)
+                ? (project.Stage, CurrentPath(), rolledBack, project.Result) : unknown;
+        }
 
         // Append order breaks ties even when several changes share the same timestamp. An old movement
         // without a snapshot invalidates any earlier stage; a plain basic edit is not a movement.

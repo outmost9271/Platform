@@ -464,6 +464,8 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     [HttpPost("{id:guid}/advance")]
     public Task<IActionResult> Advance(Guid id, SalesVersionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
         var path = SalesProjectRules.StagePath(p.IsSimplified);
+        if (content.Quotes.Any(q => q.HistoricalReview && q.Status == "pending"))
+            return Task.FromResult<string?>("请先在报价审批中完成历史核价");
         var next = path.SkipWhile(number => number != p.Stage).Skip(1).FirstOrDefault();
         if (next == 0) return Task.FromResult<string?>("请在「项目完结」中保存项目总结并确认完结");
         if (SalesProjectRules.StageError(p.Stage, content) is { } error) return Task.FromResult<string?>(error);
@@ -476,6 +478,9 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
     [HttpPost("{id:guid}/early-closing")]
     public Task<IActionResult> EarlyClosing(Guid id, SalesEarlyClosingInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
         if (p.Stage is < 1 or >= SalesProjectRules.ClosingStage) return Task.FromResult<string?>("项目已进入完结阶段");
+
+        if (content.Quotes.Any(q => q.HistoricalReview && q.Status == "pending"))
+            return Task.FromResult<string?>("请先在报价审批中完成历史核价");
 
         // A pending review cannot be processed outside procurement. Never withdraw it implicitly.
         var pending = content.Quotes.FindAll(q => q.Status == "pending");
