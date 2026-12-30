@@ -1,5 +1,6 @@
 import type { ChannelOption } from '@Features/partners/public/channelOptions'
 import { wanToYuan } from '@Shared/utils/currency'
+import { maxLevels, minLevels } from './approvalRoutes'
 import { estimatedMargin, estimatedProfitAtMargin } from './quoteMath'
 import {
   projectStatuses, type Choice, type ContactChoice, type Discovery, type ProjectDetail, type ProjectIdentity, type ProjectMetadata,
@@ -241,8 +242,10 @@ export function projectQuotes(quotes: readonly ProjectQuote[]) {
   // Match SalesProjectRules.ApprovedQuote: a second active candidate makes the result ambiguous.
   const active = quotes.filter(quote => quote.status === 'approved' || quote.status === 'pending')
   const candidate = active.length === 1 ? active[0] : undefined
-  const approved = candidate?.status === 'approved' && candidate.withdrawnAt === null &&
-    candidate.lines.length > 0 && candidate.total > 0 && candidate.steps.length >= 2 && candidate.steps.length <= 10 &&
+  const validAmount = (value: number) => Number.isFinite(value) && value >= 0 && value <= 1_000_000_000_000 && Number(value.toFixed(2)) === value
+  const approved = candidate?.status === 'approved' && candidate.withdrawnAt === null && candidate.total > 0 &&
+    (candidate.kind === 'simple' ? validAmount(candidate.total) && validAmount(candidate.costTotal) : candidate.lines.length > 0) &&
+    candidate.steps.length >= minLevels && candidate.steps.length <= maxLevels &&
     candidate.steps.every(step => step.status === 'approved') ? candidate : undefined
   return { latestSaved, approved, pending: active.find(quote => quote.status === 'pending') }
 }

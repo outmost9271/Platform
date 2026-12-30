@@ -1,12 +1,17 @@
 import { maxLevels, minLevels } from './approvalRoutes'
 import { contractChain, dealError, type ChainDraft } from './contractChain'
-import { calculatePricing, categories, categoryLabel, price, type PricingDraft } from './quotePricing'
+import { computeGrossProfit, estimatedProfitAtMargin, saleByProfit } from './quoteMath'
+import { calculatePricing, categories, categoryLabel, decimal, price, type PricingDraft } from './quotePricing'
 import type { ApprovalStepConfig, ContractRow, ProjectDetail, ProjectMetadata, ProjectQuote, QuoteCategory, QuoteLine } from '../api/projectApi'
 export { categories, categoryLabel } from './quotePricing'
 
 export const quoteStage = 4
 
 type BidText = (zh: string, en: string) => string
+
+export function bidKindLabel(kind: ProjectQuote['kind'], text: BidText) {
+  return kind === 'simple' ? text('简易报价单', 'Simple quote') : text('标准报价单', 'Standard quote')
+}
 
 type BidProject = Pick<ProjectDetail, 'stage' | 'result' | 'ownerId'> & {
   content: Pick<ProjectDetail['content'], 'quotes'>
@@ -29,27 +34,31 @@ export function selectBid(
   const open = project.result === 'open'
   const procurement = open && project.stage === quoteStage
   const author = open && (meta.isAdmin || project.ownerId === meta.userId)
-  const canEdit = author && quote?.status === 'draft'
+  // Historical entries are verified separately by an administrator, never via ordinary quote commands.
+  const regular = !!quote && !quote.historicalReview
+  const canEdit = author && regular && quote.status === 'draft'
   const active = activeBid(quotes)
   const submitter = quote?.submittedBy === meta.userId
   const pending = quote?.steps.findIndex((step) => step.status === 'pending') ?? -1
-  const assigned = procurement && quote?.status === 'pending' && meta.canApprove && !submitter &&
-    quote.steps[pending]?.userId === meta.userId
+  const assigned = procurement && regular && quote.status === 'pending' && meta.canApprove &&
+    (!submitter || quote.allowSelfApproval === true) && quote.steps.length <= maxLevels &&
+    quote.steps[pending]?.userId === meta.userId && quote.steps.slice(0, pending).every(step => step.status === 'approved')
 
   return {
     quote, missing, active,
     canCreate: author && !missing,
-    canCopy: author && !!quote,
+    canCopy: author && regular,
     canEdit,
     canSubmit: canEdit && procurement && !active,
-    canWithdraw: procurement && ((quote?.status === 'pending' && (author || submitter)) ||
-      (quote?.status === 'approved' && submitter)),
+    canWithdraw: procurement && regular && ((quote.status === 'pending' && (author || submitter)) ||
+      (quote.status === 'approved' && submitter)),
     decisionStep: assigned ? pending : null,
   }
 }
 
 export function submissionIssue(
-  steps: readonly ApprovalStepConfig[], meta: Pick<ProjectMetadata, 'users' | 'userId'>, text: BidText
+  { steps, allowSelfApproval }: { steps: readonly ApprovalStepConfig[]; allowSelfApproval?: boolean },
+  meta: Pick<ProjectMetadata, 'users' | 'userId' | 'canApprove'>, text: BidText
 ) {
   if (steps.length < minLevels || steps.length > maxLevels) return text(
     `请联系管理员将审批路线设为 ${minLevels} 至 ${maxLevels} 级。`, `Ask an administrator to configure ${minLevels}–${maxLevels} approval levels.`)
@@ -60,7 +69,7 @@ export function submissionIssue(
   if (duplicate >= 0) return text(`第 ${duplicate + 1} 级审批人重复，请联系管理员更换。`,
     `Ask an administrator to replace the duplicate reviewer at level ${duplicate + 1}.`)
   const ownStep = steps.findIndex(step => step.userId === meta.userId)
-  if (ownStep >= 0) {
+  if (ownStep >= 0 && (allowSelfApproval !== true || !meta.canApprove)) {
     return text(`你是第 ${ownStep + 1} 级审批人，不能提交自己的报价。请联系管理员调整审批路线。`,
       `You are the level ${ownStep + 1} reviewer. Ask an administrator to change the route before submitting your quote.`)
   }
@@ -77,6 +86,53 @@ export function opinionError(opinion: string, approve: boolean, text: BidText) {
   if (!approve && !opinion.trim()) return text('驳回时请说明修改要求', 'Describe the required changes to reject this quote.')
   return undefined
 }
+
+export interface SimpleBidDraft {
+  total: string
+  costTotal: string
+  // Only while typing or invalid. Once committed, the cost in cents replaces this input.
+  adjustment?: { field: 'profit' | 'margin'; value: string }
+}
+
+export function simpleDraftFromSheet({ total, costTotal }: ProjectQuote): SimpleBidDraft {
+  return { total: String(total), costTotal: String(costTotal) }
+}
+
+const maxTotal = 1_000_000_000_000
+
+// Changing profit or margin keeps the sale fixed. Round the signed profit once, then subtract in cents.
+function costFromAdjustment(total: number, { field, value }: NonNullable<SimpleBidDraft['adjustment']>) {
+  const raw = value.trim()
+  const negative = raw.startsWith('-')
+  const magnitude = decimal(negative ? raw.slice(1) : raw, 2)
+  if (magnitude === null || /\s/.test(raw)) return null
+  if (field === 'margin' && !negative && magnitude > 100) return null
+  if (magnitude > maxTotal * 10_000) return null // even a one-fen sale would exceed the cost limit
+  const profit = field === 'profit' ? magnitude : estimatedProfitAtMargin(total, magnitude)
+  if (profit > maxTotal) return null
+  return saleByProfit(total, negative ? profit : -profit)
+}
+
+export function validateSimpleBid(draft: SimpleBidDraft, text: BidText) {
+  const errors: Partial<Record<'total' | 'costTotal' | 'profit' | 'margin', string>> = {}
+  const total = decimal(draft.total, 2)
+  if (total === null || total <= 0 || total > maxTotal) {
+    errors.total = text('出货价格须大于零且不超过一万亿元，最多两位小数', 'Enter a sale of 0.01–1 trillion, up to two decimals.')
+  }
+  const { adjustment } = draft
+  const costTotal = !adjustment ? decimal(draft.costTotal, 2)
+    : total !== null && !errors.total ? costFromAdjustment(total, adjustment) : null
+  if (costTotal === null || costTotal < 0 || costTotal > maxTotal) {
+    if (!adjustment) errors.costTotal = text('拿货成本须为零至一万亿元，最多两位小数', 'Enter a cost of 0–1 trillion, up to two decimals.')
+    else if (!errors.total) errors[adjustment.field] = adjustment.field === 'margin'
+      ? text('毛利率不能超过 100%，最多两位小数，折算成本不能超过一万亿元', 'Use up to 100% and two decimals, with cost at most 1 trillion.')
+      : text('毛利金额不能超过出货价格，最多两位小数，折算成本不能超过一万亿元', 'Profit cannot exceed the sale. Use up to two decimals, with cost at most 1 trillion.')
+  }
+  const input = total !== null && costTotal !== null && !Object.keys(errors).length ? { total, costTotal } : null
+  return { total, costTotal, errors, input, profit: input && computeGrossProfit(input.total, input.costTotal) }
+}
+
+export type SimpleBidReport = ReturnType<typeof validateSimpleBid>
 
 export interface BidLine extends Omit<QuoteLine, 'quantity' | 'unitPrice' | 'costPrice' | 'category' | 'amount'> {
   key: number
@@ -108,7 +164,11 @@ export function draftFromSheet(sheet: ProjectQuote): BidDraft {
   }
 }
 
-export function sameDraft(a: BidDraft, b: BidDraft) {
+export function sameDraft(a: BidDraft | SimpleBidDraft, b: BidDraft | SimpleBidDraft) {
+  if ('total' in a || 'total' in b) {
+    return 'total' in a && 'total' in b && a.total === b.total && a.costTotal === b.costTotal &&
+      a.adjustment?.field === b.adjustment?.field && a.adjustment?.value === b.adjustment?.value
+  }
   const sameRoles = (left: string[], right: string[]) => left.length === right.length && left.every((role, i) => role === right[i])
   return a.note === b.note && a.pricing.mode === b.pricing.mode && a.pricing.total === b.pricing.total &&
     categories.every(key => a.pricing[key] === b.pricing[key] && a.pricing.rates[key] === b.pricing.rates[key]) &&

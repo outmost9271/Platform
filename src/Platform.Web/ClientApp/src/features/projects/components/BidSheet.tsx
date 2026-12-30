@@ -1,12 +1,13 @@
-import { Anchor, Group, Stack, Text, Textarea, Title } from '@mantine/core'
+import { Alert, Anchor, Group, Stack, Text, Textarea, TextInput, Title } from '@mantine/core'
 import { mdiCashMinus, mdiChartLine, mdiPercentOutline, mdiReceiptTextOutline } from '@mdi/js'
+import type { ReactNode } from 'react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { MetricLabel } from '@Shared/ui/MetricDisplay'
 import metrics from '@Shared/ui/MetricDisplay.module.css'
 import { formatDateTime } from '@Shared/utils/businessDate'
 import { formatMoney } from '@Shared/utils/currency'
 import type { ProjectDetail, ProjectQuote } from '../api/projectApi'
-import type { BidDraft, BidReport } from '../model/bidDraft'
+import type { BidDraft, BidReport, SimpleBidDraft, SimpleBidReport } from '../model/bidDraft'
 import { replaceProducts } from '../model/quotePricing'
 import { ContractChain, type QuoteChannels } from './ContractChain'
 import { QuotePricing } from './QuotePricing'
@@ -39,43 +40,28 @@ export function QuoteShortcuts() {
   </Group>
 }
 
-function OverviewFigures({ report }: { report: BidReport }) {
-  const text = useBilingualText()
-  const { costTotal, total, profit } = report
-  const figures = [
-    { icon: mdiCashMinus, label: text('采购成本', 'Purchase cost'), value: money(costTotal) },
-    { icon: mdiReceiptTextOutline, label: text('含税报价', 'Quote incl. tax'), value: money(total), primary: true },
-    { icon: mdiChartLine, label: text('毛利金额', 'Gross profit'), value: money(profit?.amount ?? null), risk: profit && profit.amount < 0 },
-    { icon: mdiPercentOutline, label: text('毛利率', 'Gross margin'), value: profit?.margin ?? '—', risk: profit && profit.amount < 0 },
-  ]
-  return <>
-    <dl className={`${metrics.strip} ${styles.figures}`}>
-      {figures.map(({ icon, label, value, primary, risk }) => <div key={label}>
-        <dt><MetricLabel icon={icon}>{label}</MetricLabel></dt>
-        <dd className={metrics.value} data-primary={primary} data-loss={risk}>
-          {primary ? <output aria-label={label}>{value}</output> : value}
-        </dd>
-      </div>)}
-    </dl>
-    {profit && profit.amount < 0 && <Text role="status" c="red" size="sm">
-      {text('含税报价低于采购成本，请核对价格。', 'The quote is below cost. Check your prices.')}
-    </Text>}
-  </>
-}
+type Figure = 'total' | 'costTotal' | 'profit' | 'margin'
 
-export function BidSheet({ project, quote, channels, onImport, ...props }: SheetProps & {
-  project: ProjectDetail; quote: ProjectQuote; channels: QuoteChannels; onImport?: () => void
+function BidOverview({ project, quote, report, renderInput }: {
+  project: ProjectDetail; quote: ProjectQuote; report: Pick<BidReport, 'total' | 'costTotal' | 'profit'>
+  renderInput?: (field: Figure, label: string) => ReactNode
 }) {
   const text = useBilingualText()
-  const { draft, report, change, attempted } = props
   const submitted = quote.status !== 'draft'
-  const customer = submitted ? quote.customerName : project.customerName
-  const description = text('产品配置说明', 'Configuration notes')
-  return <>
+  const simple = quote.kind === 'simple'
+  const { costTotal, total, profit } = report
+  const figures = {
+    total: { icon: mdiReceiptTextOutline, label: simple ? text('出货价格', 'Sale price') : text('含税报价', 'Quote incl. tax'), value: money(total) },
+    costTotal: { icon: mdiCashMinus, label: simple ? text('拿货成本', 'Purchase cost') : text('采购成本', 'Purchase cost'), value: money(costTotal) },
+    profit: { icon: mdiChartLine, label: text('毛利金额', 'Gross profit'), value: money(profit?.amount ?? null) },
+    margin: { icon: mdiPercentOutline, label: text('毛利率', 'Gross margin'), value: profit?.margin ?? '—' },
+  }
+  const order: Figure[] = simple ? ['total', 'costTotal', 'profit', 'margin'] : ['costTotal', 'total', 'profit', 'margin']
+  return (
     <section id="quote-overview" tabIndex={-1} aria-label={text('报价概览', 'Quote overview')} className={`${styles.section} ${styles.overview}`}>
       <dl className={styles.facts}>
         <div><dt>{submitted ? text('提交时项目名称', 'Project at submission') : text('项目名称', 'Project')}</dt><dd>{submitted ? quote.projectName : project.name}</dd></div>
-        <div><dt>{text('客户', 'Customer')}</dt><dd>{customer}</dd></div>
+        <div><dt>{text('客户', 'Customer')}</dt><dd>{submitted ? quote.customerName : project.customerName}</dd></div>
         {submitted ? <>
           <div><dt>{text('提交人', 'Submitted by')}</dt><dd>{quote.submittedByName}</dd></div>
           <div><dt>{text('提交时间', 'Submitted at')}</dt><dd>{formatDateTime(quote.submittedAt)}</dd></div>
@@ -84,8 +70,77 @@ export function BidSheet({ project, quote, channels, onImport, ...props }: Sheet
           <div><dt>{text('预签日期', 'Expected signing')}</dt><dd>{project.expectedSigningDate}</dd></div>
         </>}
       </dl>
-      <OverviewFigures report={report} />
+      <dl className={`${metrics.strip} ${styles.figures}`}>
+        {order.map(field => {
+          const { icon, label, value } = figures[field]
+          const loss = (field === 'profit' || field === 'margin') && profit && profit.amount < 0
+          return <div key={field}>
+            <dt><MetricLabel icon={icon}>{label}</MetricLabel></dt>
+            <dd className={renderInput ? undefined : metrics.value} data-primary={field === 'total' || undefined} data-loss={loss}>
+              {renderInput ? renderInput(field, label) : field === 'total' ? <output aria-label={label}>{value}</output> : value}
+            </dd>
+          </div>
+        })}
+      </dl>
+      {profit && profit.amount < 0 && <Text role="status" c="red" size="sm">
+        {simple ? text('出货价格低于拿货成本，请核对价格。', 'The sale price is below cost. Check your prices.')
+          : text('含税报价低于采购成本，请核对价格。', 'The quote is below cost. Check your prices.')}
+      </Text>}
     </section>
+  )
+}
+
+export function SimpleBidSheet({ project, quote, draft, report, change, attempted }: {
+  project: ProjectDetail; quote: ProjectQuote; draft: SimpleBidDraft; report: SimpleBidReport
+  change?: (next: SimpleBidDraft) => void; attempted: boolean
+}) {
+  const text = useBilingualText()
+  const { adjustment } = draft
+  const values = {
+    total: draft.total,
+    costTotal: adjustment ? report.input?.costTotal.toString() ?? '' : draft.costTotal,
+    profit: report.profit?.amount.toString() ?? '',
+    margin: report.profit?.margin.slice(0, -1) ?? '',
+  }
+  function renderInput(field: Figure, label: string) {
+    const editing = adjustment && adjustment.field === field
+    const error = attempted ? report.errors[field] : undefined
+    return <TextInput aria-label={label} inputMode="decimal" placeholder="—" classNames={{ input: styles.numeric }}
+      rightSection={field === 'margin' ? '%' : text('元', 'CNY')} error={error} data-bid-invalid={error ? '' : undefined}
+      value={editing ? adjustment.value : values[field]}
+      onChange={event => {
+        const value = event.currentTarget.value
+        if (field === 'total') change?.({ ...draft, total: value })
+        else if (field === 'costTotal') change?.({ total: draft.total, costTotal: value })
+        else change?.({ ...draft, adjustment: { field, value } })
+      }}
+      onBlur={() => {
+        if (editing && report.input) change?.({ total: draft.total, costTotal: String(report.input.costTotal) })
+      }} />
+  }
+  return <>
+    <BidOverview project={project} quote={quote} report={report} renderInput={change ? renderInput : undefined} />
+    {change && <Text size="sm" c="dimmed">{text('修改毛利金额或毛利率时，出货价格不变，拿货成本自动换算到分。毛利率按实际金额计算。',
+      'Changing profit or margin keeps the sale price fixed. Cost is rounded to cents and the actual margin is recalculated.')}</Text>}
+    {quote.historicalReview && <Alert title={text('AI 助手手动补录', 'Entered manually by the AI assistant')}>
+      <Stack gap="xs">
+        <Text size="sm" className={styles.prose}>{quote.note}</Text>
+        {quote.status === 'pending' && <Text size="sm" fw={600}>{text('请管理员到「报价审批」核价确认。',
+          'An administrator must verify the price in Quote approvals.')}</Text>}
+      </Stack>
+    </Alert>}
+  </>
+}
+
+export function BidSheet({ project, quote, channels, onImport, ...props }: SheetProps & {
+  project: ProjectDetail; quote: ProjectQuote; channels: QuoteChannels; onImport?: () => void
+}) {
+  const text = useBilingualText()
+  const { draft, report, change, attempted } = props
+  const customer = quote.status !== 'draft' ? quote.customerName : project.customerName
+  const description = text('产品配置说明', 'Configuration notes')
+  return <>
+    <BidOverview project={project} quote={quote} report={report} />
     <section id="quote-products" tabIndex={-1} className={styles.section}>
       <QuoteProducts lines={draft.lines} rows={report.rows} attempted={attempted} onImport={onImport}
         pricingMode={draft.pricing.mode}

@@ -22,7 +22,7 @@ export function useBidChain(enabled: boolean, meta: ProjectMetadata) {
   )
   const state = approvalChainState(data, error, isValidating, meta.userId)
   const chain: ApprovalChain = { ...state, retrying: isValidating, retry: () => { void mutate() } }
-  const issue = chain.status === 'ready' ? submissionIssue(chain.route.steps, meta, text) : null
+  const issue = chain.status === 'ready' ? submissionIssue(chain.route, meta, text) : null
   const version = chain.status === 'ready' && !issue ? chain.version : null
   return { chain, issue, version, ready: version !== null }
 }
@@ -53,8 +53,8 @@ function ApprovalPreview({ preview, meta }: { preview: Preview; meta: ProjectMet
   if (!chain.route) {
     return (
       <Empty appearance="compact" description={meta.isAdmin
-        ? text('提交前需配置至少两级审批。', 'Set up at least two approval levels before submitting.')
-        : text('尚未配置审批链，请联系管理员设置至少两级审批。', 'Ask an administrator to configure at least two approval levels.')}
+        ? text('提交前需配置至少一级审批。', 'Set up at least one approval level before submitting.')
+        : text('尚未配置审批链，请联系管理员设置至少一级审批。', 'Ask an administrator to configure at least one approval level.')}
         action={<Group gap="xs" justify="center">
           {meta.isAdmin && <Button component={Link} to="/projects/settings" variant="light">{text('去审批设置', 'Set up approvals')}</Button>}
           <Button type="button" variant="default" onClick={chain.retry}>{retryLabel}</Button>
@@ -78,6 +78,7 @@ function ApprovalPreview({ preview, meta }: { preview: Preview; meta: ProjectMet
             </Group>
             <Text size="sm" className={styles.secondary}>
               {resolveUserName(meta.users, step.userId, text('账号不可用', 'Unavailable'))}
+              {step.userId === meta.userId && text('（我）', ' (me)')}
             </Text>
           </li>
         ))}
@@ -173,6 +174,7 @@ interface ReviewProps {
 
 export function BidReview({ meta, quote, preview, decision }: ReviewProps) {
   const text = useBilingualText()
+  if (quote.historicalReview && (quote.status === 'pending' || !quote.steps.length)) return null
   const draft = quote.status === 'draft'
   const title = draft ? text('审批预览', 'Reviewers') : text('审批轨迹', 'Approval history')
   return (
@@ -189,7 +191,7 @@ export function BidReview({ meta, quote, preview, decision }: ReviewProps) {
             </Stack>}
           </Stack>
         )}
-        {decision && <Decision {...decision} />}
+        {decision && !quote.historicalReview && <Decision {...decision} />}
       </Stack>
     </section>
   )

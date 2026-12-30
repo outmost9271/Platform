@@ -48,6 +48,9 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--mantine-spacing-md);
   padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
+  --app-field-background: var(--app-page-surface);
+  & > div { min-inline-size: 0; }
+  & [data-loss='true'] input { color: var(--mantine-color-error); }
   & dd {
     margin: 6px 0 0;
     font-size: clamp(1.05rem, 1.8cqw, 1.35rem);

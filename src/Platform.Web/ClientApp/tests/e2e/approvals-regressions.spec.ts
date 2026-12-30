@@ -134,11 +134,11 @@ async function expectSubmitted(page: Page) {
   await expect(page.getByRole('textbox', { name: /行销售单价|行采购单价|原厂折扣率|目标毛利率/ })).toHaveCount(0)
 }
 
-async function mockQuoteAction(page: Page, project: ProjectDetail, method: 'POST' | 'DELETE', suffix: string, update: () => void) {
+async function mockQuoteAction(page: Page, project: ProjectDetail, method: 'POST' | 'PUT' | 'DELETE', suffix: string, update: () => void, body = {}) {
   await page.route(`**${api}/${project.id}/quotes${suffix}`, (route) => {
     expect(route.request().method()).toBe(method)
     expect(route.request().headers()['x-csrf-token']).toBe('approval-test')
-    expect(route.request().postDataJSON()).toEqual({ version: project.version })
+    expect(route.request().postDataJSON()).toEqual({ version: project.version, ...body })
     update()
     project.version++
     return route.fulfill({ json: project })
@@ -711,7 +711,7 @@ test('draft-management', { tag: '@引导采购前可新建及删除编制中的�
   project.stage = 3
   const first = project.content.quotes[0]
   const created = { ...draftQuote(2), lines: [], total: 0, costTotal: 0 }
-  await mockQuoteAction(page, project, 'POST', '', () => project.content.quotes.push(created))
+  await mockQuoteAction(page, project, 'POST', '', () => project.content.quotes.push(created), { kind: 'standard' })
   await mockQuoteAction(page, project, 'DELETE', `/${first.id}`, () => {
     project.content.quotes = project.content.quotes.filter(item => item.id !== first.id)
   })
@@ -722,6 +722,7 @@ test('draft-management', { tag: '@引导采购前可新建及删除编制中的�
   await expect(quoteRow(page, first)).toBeVisible()
   await expect(remove).toHaveCount(0)
   await create.click()
+  await page.getByRole('menuitem', { name: '标准报价单' }).click()
   await expectQuote(page, created, '编制中')
   await expect(create).toHaveCount(0)
   await expect(page.getByRole('button', { name: '新增产品' })).toBeEnabled()
@@ -754,6 +755,61 @@ test('draft-management', { tag: '@引导采购前可新建及删除编制中的�
   await openQuote(page, created)
   await expect(quotePaper(page).getByText('编制中', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /新建报价|复制报价|编辑报价|保存报价|删除报价|提交审批/ })).toHaveCount(0)
+})
+
+test('simple-quote', { tag: '@简易报价按整单金额联动，未保存保护、按分保存提交及授权一级自审' }, async ({ page }) => {
+  const project = await setup(page, 'owner', true)
+  const quote: ProjectQuote = { ...draftQuote(2), kind: 'simple', lines: [], total: project.opportunityAmount,
+    costTotal: project.opportunityAmount - project.estimatedGrossProfit }
+  const settings = standardSettings([{ label: '核准', userId: project.ownerId }])
+  const route = { ...settings.routes[0], allowSelfApproval: true }
+  await page.route(`**${api}/approval-settings`, request => request.fulfill({ json: { ...settings, routes: [route] } }))
+  await mockQuoteAction(page, project, 'POST', '', () => project.content.quotes.push(quote), { kind: 'simple' })
+  const amounts = { total: 0.03, costTotal: 0.01 }
+  await mockQuoteAction(page, project, 'PUT', `/${quote.id}/simple`, () => Object.assign(quote, amounts), amounts)
+  await mockQuoteAction(page, project, 'POST', `/${quote.id}/submit`, () => {
+    submitQuote(project, quote)
+    quote.allowSelfApproval = true
+    quote.steps = [{ ...quote.steps[0], ...route.steps[0], userName: project.ownerName }]
+  }, { approvalVersion: settings.version })
+  await mockQuoteAction(page, project, 'POST', `/${quote.id}/decision`, () => approveQuote(quote), { step: 0, approve: true, opinion: '' })
+  await page.goto(`/projects/${project.id}?view=quote`)
+  await page.getByRole('button', { name: '新建报价' }).click()
+  await page.getByRole('menuitem', { name: '简易报价单' }).click()
+  await expectQuote(page, quote, '编制中')
+  const paper = quotePaper(page)
+  const total = paper.getByRole('textbox', { name: '出货价格' })
+  const cost = paper.getByRole('textbox', { name: '拿货成本' })
+  const profit = paper.getByRole('textbox', { name: '毛利金额' })
+  const margin = paper.getByRole('textbox', { name: '毛利率' })
+  await expect(total).toHaveValue('50000')
+  await expect(cost).toHaveValue('40000')
+  await expect(profit).toHaveValue('10000')
+  await expect(margin).toHaveValue('20.00')
+  await cost.clear()
+  await page.getByRole('button', { name: '保存报价' }).click()
+  await expect(cost).toBeFocused()
+  await cost.fill('0')
+  await expect(margin).toHaveValue('100.00')
+  await profit.fill('-0.01')
+  await expect(cost).toHaveValue('50000.01')
+  await expect(page.getByRole('button', { name: '复制报价' })).toBeDisabled()
+  await paper.getByRole('link', { name: '返回报价单列表' }).click()
+  await page.getByRole('button', { name: '继续编辑' }).click()
+  await expect(profit).toHaveValue('-0.01')
+  await total.fill('0.03')
+  await margin.fill('50')
+  await margin.blur()
+  await expect(margin).toHaveValue('66.67')
+  await expect(cost).toHaveValue('0.01')
+  await page.getByRole('button', { name: '提交审批' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '确认提交' }).click()
+  await expectSubmitted(page)
+  await expect(paper).toContainText('66.67%')
+  await page.getByRole('button', { name: '通过', exact: true }).click()
+  await page.getByRole('tab', { name: '报价单' }).click()
+  const row = quoteRow(page, quote)
+  for (const value of ['简易报价单', '0.01', '0.03', '已生效']) await expect(row).toContainText(value)
 })
 
 test('copy-quote', { tag: '@复制指定报价单仅预填明细、金额与说明，不展示来源、提交快照或审批记录' }, async ({ page }) => {

@@ -12,7 +12,9 @@ import { SearchInput } from '@Shared/ui/SearchInput'
 import { formatDateTime } from '@Shared/utils/businessDate'
 import { formatMoney } from '@Shared/utils/currency'
 import type { ProjectQuote } from '../api/projectApi'
+import { bidKindLabel } from '../model/bidDraft'
 import { useQuoteLabels } from '../model/projectLabels'
+import { projectQuotes } from '../model/workflow'
 import styles from './BidDesk.module.css'
 
 // Kept by the project while drilling into a quote. The outer listKey belongs to the project's origin.
@@ -32,9 +34,12 @@ export function BidList({ quotes, create, position, remember }: {
   const previous = useRef<HTMLAnchorElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const term = query.trim().toLowerCase()
-  const rows = quotes.filter((quote) => !term || [quote.code, statuses[quote.status][0], quote.submittedByName]
-    .some((value) => value.toLowerCase().includes(term)) || quote.lines.some(({ product, name }) =>
-      product.toLowerCase().includes(term) || name.toLowerCase().includes(term))).reverse()
+  const { approved } = projectQuotes(quotes)
+  const statusLabel = (quote: ProjectQuote) => quote.historicalReview && quote.status === 'pending'
+    ? text('待核价', 'Awaiting verification') : statuses[quote.status][0]
+  const rows = quotes.filter((quote) => !term || [quote.code, bidKindLabel(quote.kind, text), statusLabel(quote), quote.submittedByName]
+    .some((value) => value.toLowerCase().includes(term)) || (quote.kind !== 'simple' && quote.lines.some(({ product, name }) =>
+      product.toLowerCase().includes(term) || name.toLowerCase().includes(term)))).reverse()
   useLayoutEffect(() => {
     if (!saved) return
     const frame = requestAnimationFrame(() => {
@@ -60,7 +65,7 @@ export function BidList({ quotes, create, position, remember }: {
         onKeyDown={(event) => { if (event.key === 'Escape') setQuery('') }} />}
     </WorkspaceToolbar>
     {!quotes.length ? <Empty appearance="panel" mdiPath={mdiFileDocumentOutline} title={text('暂无报价', 'No quotes yet')}
-      description={create ? text('新建报价后，导入合同产品清单或手动配置产品。', 'Create a quote to import a contract sheet or configure products.') : undefined} />
+      description={create ? text('标准报价单按产品明细计价，简易报价单只填整单金额。', 'Use a standard quote for line items or a simple quote for totals only.') : undefined} />
       : !rows.length ? <Empty appearance="panel" title={text('未找到报价单', 'No matching quotes')}
         action={<Button variant="subtle" onClick={() => { setQuery(''); input.current?.focus() }}>{text('清空搜索', 'Clear search')}</Button>} />
       : <div className={table.wide}>
@@ -75,7 +80,8 @@ export function BidList({ quotes, create, position, remember }: {
             <Table.Th scope="col" w="11.5rem">{time}</Table.Th>
           </Table.Tr></Table.Thead>
           <Table.Tbody>{rows.map((quote) => {
-            const [label, color] = statuses[quote.status]
+            const simple = quote.kind === 'simple'
+            const hasAmounts = simple || quote.lines.length > 0
             const params = new URLSearchParams(search)
             params.set('quoteId', quote.id)
             return <Table.Tr key={quote.id}>
@@ -89,19 +95,21 @@ export function BidList({ quotes, create, position, remember }: {
                   }}>{quote.code}</Link>
               </Table.Td>
               <Table.Td data-label={items}>
-                <Group gap={6} wrap="nowrap">
-                  <Text size="sm" miw={0} lineClamp={1} title={quote.lines[0]?.product}>{quote.lines[0]?.product || '—'}</Text>
-                  {quote.lines.length > 1 && <Text size="xs" c="dimmed" flex="none">
+                <Text size="sm">{bidKindLabel(quote.kind, text)}</Text>
+                {quote.historicalReview && <Text size="xs" c="dimmed">{text('AI 助手手动补录', 'Entered manually by the AI assistant')}</Text>}
+                {!simple && hasAmounts && <Group gap={6} wrap="nowrap" c="dimmed">
+                  <Text size="xs" miw={0} lineClamp={1} title={quote.lines[0].product}>{quote.lines[0].product}</Text>
+                  {quote.lines.length > 1 && <Text size="xs" flex="none">
                     {text(`等 ${quote.lines.length} 项`, `${quote.lines.length} items`)}
                   </Text>}
-                </Group>
+                </Group>}
               </Table.Td>
-              <Table.Td data-label={cost} ta="end">{quote.lines.length ? formatMoney(quote.costTotal) : '—'}</Table.Td>
-              <Table.Td data-label={amount} ta="end"><span className={styles.amount}>{quote.lines.length ? formatMoney(quote.total) : '—'}</span></Table.Td>
+              <Table.Td data-label={cost} ta="end">{hasAmounts ? formatMoney(quote.costTotal) : '—'}</Table.Td>
+              <Table.Td data-label={amount} ta="end"><span className={styles.amount}>{hasAmounts ? formatMoney(quote.total) : '—'}</span></Table.Td>
               <Table.Td data-label={status}>
                 <Group gap={6}>
-                  <Badge variant="light" color={color}>{label}</Badge>
-                  {quote.status === 'approved' && <Text size="xs" className={styles.secondary}>{text('已生效', 'Effective')}</Text>}
+                  <Badge variant="light" color={statuses[quote.status][1]}>{statusLabel(quote)}</Badge>
+                  {approved === quote && <Text size="xs" className={styles.secondary}>{text('已生效', 'Effective')}</Text>}
                 </Group>
               </Table.Td>
               <Table.Td data-label={submitter}>{quote.submittedByName || '—'}</Table.Td>

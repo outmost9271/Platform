@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { activeBid, draftFromSheet, firstBidIssue, opinionError, sameDraft, selectBid, submissionIssue, validateSheet, type BidDraft, type BidLine } from './bidDraft'
+import {
+  activeBid, draftFromSheet, firstBidIssue, opinionError, sameDraft, selectBid, simpleDraftFromSheet, submissionIssue,
+  validateSheet, validateSimpleBid, type BidDraft, type BidLine,
+} from './bidDraft'
+import { projectQuotes } from './workflow'
 import { defaultPricing, priceByMargin, replaceProducts, switchPricing } from './quotePricing'
 import { editDeal, removeChannel, type DealField } from './contractChain'
 import type { ApprovalStep, ProjectQuote } from '../api/projectApi'
@@ -22,6 +26,39 @@ function savedQuote(input: NonNullable<ReturnType<typeof validateSheet>['input']
 function check(values: Partial<typeof line>) {
   return validateSheet({ ...draft, lines: [{ ...line, ...values }] }, text)
 }
+
+describe('简易报价整单金额', () => {
+  const simple = simpleDraftFromSheet({ ...quote, kind: 'simple', total: 100.01, costTotal: 80 })
+  const adjust = (field: 'profit' | 'margin', value: string, total = simple.total) =>
+    validateSimpleBid({ ...simple, total, adjustment: { field, value } }, text)
+
+  it('以保存金额为准，不用毛利率反算原值，也不提交明细或派生字段', () => {
+    const report = validateSimpleBid(simple, text)
+    expect(report.input).toEqual({ total: 100.01, costTotal: 80 })
+    expect(report.profit).toEqual({ amount: 20.01, margin: '20.01%' })
+    expect(validateSimpleBid({ total: '1000000000000', costTotal: '0' }, text).profit).toEqual({ amount: 1e12, margin: '100.00%' })
+    expect(validateSimpleBid({ total: '0.01', costTotal: '1000000000000' }, text).input).toEqual({ total: 0.01, costTotal: 1e12 })
+  })
+
+  it('改毛利或毛利率保持出货价，按分舍入后重算实际毛利率，允许亏损和零成本', () => {
+    expect(adjust('profit', '-0.01').input).toEqual({ total: 100.01, costTotal: 100.02 })
+    expect(adjust('margin', '100').input).toEqual({ total: 100.01, costTotal: 0 })
+    expect(adjust('margin', '50', '0.03')).toMatchObject({ costTotal: 0.01, profit: { amount: 0.02, margin: '66.67%' } })
+    expect(adjust('margin', '-50', '0.03')).toMatchObject({ costTotal: 0.05, profit: { amount: -0.02, margin: '-66.67%' } })
+    expect(adjust('profit', '0').profit).toEqual({ amount: 0, margin: '0.00%' })
+  })
+
+  it('未完成或越界输入不能按旧金额保存', () => {
+    for (const raw of ['', '-1', '1e2', '0.001', '1000000000000.01']) {
+      expect(validateSimpleBid({ ...simple, total: raw }, text).input).toBeNull()
+      expect(validateSimpleBid({ ...simple, costTotal: raw }, text).input).toBeNull()
+    }
+    expect(validateSimpleBid({ ...simple, total: '0' }, text).input).toBeNull()
+    for (const raw of ['-', '2.345', '100.02', '-1000000000000']) expect(adjust('profit', raw).input).toBeNull()
+    for (const raw of ['', '-0.123', '100.01', '-1e9']) expect(adjust('margin', raw).input).toBeNull()
+    expect(adjust('margin', '-1', '1000000000000').input).toBeNull()
+  })
+})
 
 describe('代理商定价', () => {
   const pricingFor = (service: string) => ({ ...defaultPricing(), rates: { gateway: '1', cloud: '1', service } })
@@ -394,12 +431,48 @@ describe('独立报价单与审批权限', () => {
     expect(selectBid(withQuotes({ ...current, submittedBy: reviewer.userId }), reviewer, null).decisionStep).toBeNull()
   })
 
-  it('阻止重复、停用及本人参与的审批链', () => {
-    const users = current.steps.map((step) => ({ id: step.userId, name: step.userName }))
-    expect(submissionIssue(current.steps, { ...owner, users }, text)).toBeNull()
-    expect(submissionIssue(current.steps, { ...reviewer, users }, text)).toContain('第 2 级审批人')
-    expect(submissionIssue(current.steps, { ...owner, users: users.slice(1) }, text)).toContain('第 1 级审批人不可用')
-    expect(submissionIssue([first, first], { ...owner, users }, text)).toContain('第 2 级审批人重复')
+  it('路线允许一至十级，仍拒绝重复和不可用审批人', () => {
+    const steps = Array.from({ length: 11 }, (_, i) => ({ label: `审核 ${i}`, userId: String(i) }))
+    const actor = { ...owner, users: steps.map(step => ({ id: step.userId, name: step.label })) }
+    for (const count of [1, 10]) expect(submissionIssue({ steps: steps.slice(0, count) }, actor, text)).toBeNull()
+    for (const count of [0, 11]) expect(submissionIssue({ steps: steps.slice(0, count) }, actor, text)).toContain('1 至 10 级')
+    expect(submissionIssue({ steps: [first] }, actor, text)).toContain('第 1 级审批人不可用')
+    expect(submissionIssue({ steps: [first, first] }, actor, text)).toContain('第 2 级审批人重复')
+  })
+
+  it('提交按路线、审批按快照分别检查自审授权，不能跳级或越权', () => {
+    const actor = { ...reviewer, users: current.steps.map(step => ({ id: step.userId, name: step.userName })) }
+    const own = { ...current, submittedBy: actor.userId }
+    for (const allowSelfApproval of [undefined, false, true]) {
+      const route = { steps: own.steps, allowSelfApproval }
+      const bid = { ...own, allowSelfApproval }
+      expect(submissionIssue(route, actor, text) === null).toBe(allowSelfApproval === true)
+      expect(selectBid(withQuotes(bid), actor, bid.id).decisionStep).toBe(allowSelfApproval ? 1 : null)
+      const denied = { ...actor, canApprove: false }
+      expect(submissionIssue(route, denied, text)).toContain('第 2 级审批人')
+      expect(selectBid(withQuotes(bid), denied, bid.id).decisionStep).toBeNull()
+    }
+    const later: ProjectQuote = { ...own, allowSelfApproval: true, steps: [{ ...first, status: 'pending' }, { ...own.steps[1], status: 'waiting' }] }
+    expect(selectBid(withQuotes(later), actor, own.id).decisionStep).toBeNull()
+  })
+
+  it('历史补录单只走管理员核价，不可普通审批、撤回、复制或以另一单绕过', () => {
+    const historical: ProjectQuote = { ...current, kind: 'simple', historicalReview: true, allowSelfApproval: true }
+    const bids = withQuotes(historical, quote)
+    for (const actor of [owner, admin, reviewer]) {
+      expect(selectBid(bids, actor, historical.id)).toMatchObject({ canCopy: false, canWithdraw: false, decisionStep: null })
+      expect(selectBid(bids, actor, quote.id).canSubmit).toBe(false)
+    }
+  })
+
+  it('唯一逐级通过的简易单按有效整单金额生效，标准单仍需明细', () => {
+    const bid: ProjectQuote = { ...approved, kind: 'simple', total: 12.34, costTotal: 0, steps: [first] }
+    expect(projectQuotes([bid, another]).approved).toBe(bid)
+    expect(projectQuotes([bid, current]).approved).toBeUndefined()
+    for (const invalid of [{ kind: 'standard' as const }, { total: 0 }, { costTotal: -1 }, { costTotal: 0.001 }, { steps: [] },
+      { withdrawnAt: 1 }, { steps: current.steps }, { steps: Array(11).fill(first) }]) {
+      expect(projectQuotes([{ ...bid, ...invalid }]).approved).toBeUndefined()
+    }
   })
 
   it('通过可以不填意见，驳回要求非空白意见，原文最多 2000 字', () => {
