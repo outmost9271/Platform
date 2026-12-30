@@ -5,7 +5,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Platform.Web.Features.SalesProjects;
 using Platform.Web.Features.SalesProjects.Models;
-using Platform.Web.Shared;
 using Xunit;
 
 namespace Platform.UnitTests.UnitTests;
@@ -423,13 +422,13 @@ public sealed class SalesProjectRulesTests
         Assert.Equal(["客户决策与审批流程", "预算落实情况", "立项安排"], stages[2].Fields);
         Assert.Equal(["采购方式", "采购要求", "关键时间", "投标准备要求"], stages[3].Fields);
         Assert.Equal(["投标策略", "材料准备说明"], stages[4].Fields);
-        Assert.Equal(["项目结果", "完结日期", "实际签约金额", "项目总结"], stages[5].Fields);
+        Assert.Equal(["项目结果"], stages[5].Fields);
         Assert.Equal(["客户需求明确", "时间规划清晰", "资金来源清楚"], stages[0].Tasks);
         Assert.Equal(["放大痛点构建优势", "POC/总部/样板点", "获得关键人支持"], stages[1].Tasks);
         Assert.Equal(["分析决策/审批流程", "获得组织认可/支持", "协助客户立项"], stages[2].Tasks);
         Assert.Equal(["赢单策略/引导采购方式", "厂商/渠道竞合分析", "设计采购文件/推动挂标"], stages[3].Tasks);
         Assert.Equal(["招标文件及分析", "标书检查及投标预演", "获得评委认可和支持"], stages[4].Tasks);
-        Assert.Equal(["确认供货回款细节", "完成合同链签约", "完成发货确认订单"], stages[5].Tasks);
+        Assert.Empty(stages[5].Tasks);
     }
 
     [Fact]
@@ -599,11 +598,7 @@ public sealed class SalesProjectRulesTests
         foreach (var number in path) {
             var stage = SalesProjectRules.Stages[number - 1];
             var fields = stage.Fields.ToDictionary(f => f, _ => "已确认");
-            if (number == SalesProjectRules.ClosingStage) {
-                fields["项目结果"] = "won";
-                fields["完结日期"] = BusinessDate.Today.ToString("O");
-                fields["实际签约金额"] = "0.01";
-            }
+            if (number == SalesProjectRules.ClosingStage) fields["项目结果"] = "won";
             content.Stages[number] = new() { Fields = fields, CompletedTasks = stage.Tasks.ToList() };
         }
         return content;
@@ -760,22 +755,19 @@ public sealed class SalesProjectRulesTests
     }
 
     [Theory]
-    [InlineData("lost")]
-    [InlineData("invalid")]
-    public void NonWinningResultsRequireDateAndSummaryButNoAmountOrDelivery(string result)
+    [InlineData("won", true, false)]
+    [InlineData("lost", true, true)]
+    [InlineData("invalid", true, true)]
+    [InlineData("", false, false)]
+    [InlineData("open", false, false)]
+    [InlineData("unknown", false, false)]
+    public void ClosingOnlyRequiresAnAllowedSavedOutcome(string result, bool normal, bool early)
     {
-        var content = FilledStages(6);
-        var closing = content.Stages[6];
-        closing.Fields["项目结果"] = result;
-        closing.Fields.Remove("实际签约金额");
-        closing.CompletedTasks.Clear();
-        Assert.True(SalesProjectRules.CanComplete(6, content));
-        foreach (var key in new[] { "完结日期", "项目总结" }) {
-            var saved = closing.Fields[key];
-            closing.Fields[key] = " ";
-            Assert.False(SalesProjectRules.CanComplete(6, content));
-            closing.Fields[key] = saved;
-        }
+        var content = new ProjectContent();
+        content.Stages[6] = new() { Fields = new() { ["项目结果"] = result } };
+        Assert.Equal(normal, SalesProjectRules.CanComplete(6, content));
+        content.EarlyClosingFrom = 1;
+        Assert.Equal(early, SalesProjectRules.CanComplete(6, content));
     }
 
     [Theory]

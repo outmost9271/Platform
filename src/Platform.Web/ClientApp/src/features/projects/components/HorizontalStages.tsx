@@ -10,7 +10,6 @@ import css from './HorizontalStages.module.css'
 
 type Props = {
   steps: ReturnType<typeof projectSteps>
-  earlyClosing: boolean
   view: number
   closed: boolean
   saved: Record<string, StageData>
@@ -21,7 +20,7 @@ type Props = {
   onCheck: (task: string, checked: boolean) => void
 }
 
-export function HorizontalStages({ steps, earlyClosing, view, closed, saved, draft, editing, busy, onView, onCheck }: Props) {
+export function HorizontalStages({ steps, view, closed, saved, draft, editing, busy, onView, onCheck }: Props) {
   const text = useBilingualText()
   const stageText = useStageText()
   const strip = useRef<HTMLElement>(null)
@@ -42,8 +41,7 @@ export function HorizontalStages({ steps, earlyClosing, view, closed, saved, dra
       // A rollback retains later records, but they must not look completed on the new path.
       const state = future ? undefined : current ? draft : saved[number]
       const closing = number === closingStage
-      const result = closing && state?.fields.项目结果
-      const locked = !current || !editing || busy || (closing && result !== 'won')
+      const locked = !current || !editing || busy
       const label = stageText(name)
       const category = number === 1 ? text('线索', 'Lead') : number <= 3 ? text('商机', 'Deal') : text('项目', 'Bid')
       return <div className={css.column} key={number} data-done={done} data-future={future}>
@@ -59,10 +57,8 @@ export function HorizontalStages({ steps, earlyClosing, view, closed, saved, dra
             {current && !closed && <Badge variant="light" size="sm">{text('当前', 'Now')}</Badge>}
           </span>
         </UnstyledButton>
-        {closing && earlyClosing ? null : <div className={css.tasks} role="group" aria-label={text(`${label}确认事项`, `${label} checklist`)}>
-          {result === 'lost' || result === 'invalid' ? <span className={css.exempt}>
-            {text('无需确认交付', 'No delivery checks required')}
-          </span> : tasks.map(task => <Checkbox key={task} size="xs" radius="xl" labelPosition="left" label={stageText(task)}
+        {tasks.length > 0 && <div className={css.tasks} role="group" aria-label={text(`${label}确认事项`, `${label} checklist`)}>
+          {tasks.map(task => <Checkbox key={task} size="xs" radius="xl" labelPosition="left" label={stageText(task)}
             checked={state?.completedTasks.includes(task) ?? false} disabled={locked}
             classNames={{ root: css.task, body: css.body, inner: css.inner, labelWrapper: css.copy, label: css.label, input: css.box, icon: css.tick }}
             onChange={event => onCheck(task, event.currentTarget.checked)} />)}

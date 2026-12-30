@@ -179,18 +179,15 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         var stage = SalesProjectRules.Stages[number - 1];
         return new(version, number, stage.Fields.ToDictionary(f => f, _ => "已确认"), stage.Tasks.ToList());
     }
-    private static SalesStageInput ClosingInput(long version, string result = "won")
-    {
-        var fields = new Dictionary<string, string> { ["项目结果"] = result, ["完结日期"] = BeijingToday.ToString("O") };
-        if (result == "won") fields["实际签约金额"] = "12345.67";
-        fields["项目总结"] = "客户已反馈采购决定，复盘需求和报价过程。";
-        return new(version, 6, fields, result == "won" ? [.. SalesProjectRules.Stages[5].Tasks] : []);
-    }
+    private static SalesStageInput ClosingInput(long version, string result = "won") =>
+        new(version, 6, new() { ["项目结果"] = result }, []);
     private static void AssertClosing(JsonElement project, bool canComplete)
     {
         Assert.Equal(6, project.GetProperty("stage").GetInt32());
         Assert.Equal("open", project.GetProperty("result").GetString());
         Assert.Equal(JsonValueKind.Null, project.GetProperty("completedDate").ValueKind);
+        Assert.Equal(JsonValueKind.Null, project.GetProperty("content").GetProperty("completedBy").ValueKind);
+        Assert.Equal(canComplete, project.GetProperty("stageReady").GetBoolean());
         Assert.Equal(canComplete, project.GetProperty("canComplete").GetBoolean());
     }
     private static async Task<JsonElement> AdvanceToClosing(HttpClient client, string path, JsonElement previous)
@@ -206,10 +203,8 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         var content = project.GetProperty("content");
         Assert.False(content.TryGetProperty("completionNote", out _));
         var data = content.GetProperty("stages").GetProperty("6");
-        var fields = data.GetProperty("fields").Deserialize<Dictionary<string, string>>()!;
-        foreach (var key in SalesProjectRules.Stages[5].Fields)
-            Assert.Equal(input.Fields.GetValueOrDefault(key, ""), fields.GetValueOrDefault(key, ""));
-        AssertJson(data.GetProperty("completedTasks"), input.CompletedTasks);
+        AssertJson(data.GetProperty("fields"), input.Fields);
+        Assert.Empty(data.GetProperty("completedTasks").EnumerateArray());
     }
     private static async Task<JsonElement> MoveToProcurement(Session s, Guid id)
     {
@@ -992,7 +987,7 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         var fields = content.Stages[6].Fields;
         project.Stage = 7; project.Result = fields["项目结果"]; project.Version++;
         project.UpdatedAt = DateTimeOffset.UtcNow;
-        project.CompletedDate = DateOnly.ParseExact(fields["完结日期"], "O", System.Globalization.CultureInfo.InvariantCulture);
+        project.CompletedDate = BeijingToday;
         content.CompletedBy = sales.UserId;
         content.Events.Add(new(project.UpdatedAt, sales.UserId, "销售", "complete", "项目完结：赢单"));
         project.Write(content);
@@ -2587,56 +2582,48 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
     }
 
     [Fact]
-    public async Task ClosingStagePersistsPartialDraftsAndValidatesResultDateAmountAndDelivery()
+    public async Task ClosingStoresOnlyTheDraftOutcomeAndRegistersTheConfirmingUserAndBusinessDay()
     {
-        var sales = await Login(); var first = await Login(); var second = await Login();
-        using var client = sales.Client; using var c1 = first.Client; using var c2 = second.Client;
-        var beforeCreation = BeijingToday.AddDays(-1);
-        var (id, draft) = await ReadyDraft(sales, sales);
-        var path = $"/api/sales-projects/{id}";
-        var approvalVersion = await Configure(sales, first, second);
-        var p = await ApproveAndAdvance(client, c1, c2, draft, approvalVersion);
-        p = await Send(client, path + "/stage", FilledStage(Version(p), 5), true);
-        p = await AdvanceToClosing(client, path, p);
-        var partial = new SalesStageInput(Version(p), 6, new() { ["项目结果"] = "won", ["项目总结"] = "客户确认" }, ["确认供货回款细节"]);
-        p = await Send(client, path + "/stage", partial, true);
-        Assert.Equal(partial.Version + 1, Version(p));
-        AssertClosing(p, false);
-        var saved = await Detail(sales, id);
-        AssertClosingData(saved, partial);
-        await BadRequest(client, path + "/complete", new SalesVersionInput(Version(saved)));
+        var admin = await Login(); var owner = await Login(Role.User); var viewer = await Login(Role.User);
+        using var manager = admin.Client; using var client = owner.Client; using var other = viewer.Client;
+        await GrantProjectAccess(admin, owner, viewer);
+        var row = ProjectRow((await Input(admin)) with { OwnerId = owner.UserId }, 6);
+        await SaveBoardRows(row);
+        var path = $"/api/sales-projects/{row.Id}";
+        var partial = ClosingInput(row.Version, "");
+        await ExpectStatus(other, HttpMethod.Put, path + "/stage", partial, HttpStatusCode.Forbidden);
+        var saved = await Send(client, path + "/stage", partial, true);
+        Assert.Equal(partial.Version + 1, Version(saved));
+        AssertClosing(saved, false);
+        AssertClosingData(await Detail(owner, row.Id), partial);
+        await BadRequest(client, path + "/complete", new SalesCompletionInput(Version(saved)));
 
         var won = ClosingInput(Version(saved));
         Task Reject(SalesStageInput input) => BadRequest(client, path + "/stage", input, true);
         await Reject(ClosingInput(Version(saved), "open"));
-        await Reject(won with { Fields = new(won.Fields) { ["结果原因"] = "不再单独填写" } });
-        foreach (var date in new[] { beforeCreation.ToString("O"), BeijingToday.AddDays(2).ToString("O"), won.Fields["完结日期"] + "T00:00:00" })
-            await Reject(won with { Fields = new(won.Fields) { ["完结日期"] = date } });
-        foreach (var amount in new[] { "0", "-1", "0.001", "一万元" })
-            await Reject(won with { Fields = new(won.Fields) { ["实际签约金额"] = amount } });
-        foreach (var result in new[] { "lost", "invalid" }) {
-            var other = ClosingInput(Version(saved), result);
-            await Reject(other with { Fields = new(other.Fields) { ["实际签约金额"] = "1" } });
-            await Reject(other with { CompletedTasks = [won.CompletedTasks[0]] });
-        }
-        var unchanged = await Detail(sales, id);
+        await Reject(won with { Fields = new(won.Fields) { ["完结日期"] = BeijingToday.ToString("O") } });
+        await Reject(won with { Fields = new(won.Fields) { ["实际签约金额"] = "1" } });
+        await Reject(won with { Fields = new(won.Fields) { ["项目总结"] = "客户确认" } });
+        await Reject(won with { CompletedTasks = ["确认供货回款细节"] });
+        var unchanged = await Detail(owner, row.Id);
         Assert.Equal(Version(saved), Version(unchanged));
         AssertClosingData(unchanged, partial);
 
-        p = await Send(client, path + "/stage", won with { CompletedTasks = [.. won.CompletedTasks.Take(2)] }, true);
-        AssertClosing(p, false);
-        await BadRequest(client, path + "/complete", new SalesVersionInput(Version(p)));
-        p = await Send(client, path + "/stage", won with { Version = Version(p) }, true);
-        AssertClosing(p, true);
-        AssertClosingData(p, won);
-
-        var lost = ClosingInput(Version(p), "lost");
-        p = await Send(client, path + "/stage", lost with { Fields = new(lost.Fields) { ["项目总结"] = "" } }, true);
-        AssertClosing(p, false);
-        await BadRequest(client, path + "/complete", new SalesVersionInput(Version(p)));
-        p = await Send(client, path + "/stage", lost with { Version = Version(p) }, true);
-        AssertClosing(p, true);
-        AssertClosingData(await Detail(sales, id), lost);
+        var ready = await Send(client, path + "/stage", won, true);
+        AssertClosing(ready, true);
+        AssertClosingData(ready, won);
+        var lost = ClosingInput(Version(ready), "lost");
+        var changed = await Send(client, path + "/stage", lost, true);
+        AssertClosing(changed, true);
+        var confirm = new SalesCompletionInput(Version(changed));
+        await ExpectStatus(other, HttpMethod.Post, path + "/complete", confirm, HttpStatusCode.Forbidden);
+        await BadRequest(client, path + "/complete", new { confirm.Version, completedDate = BeijingToday.AddDays(-1) });
+        var today = BeijingToday;
+        var closed = await Send(manager, path + "/complete", confirm);
+        Assert.Equal("lost", closed.GetProperty("result").GetString());
+        Assert.InRange(closed.GetProperty("completedDate").Deserialize<DateOnly>(), today, BeijingToday);
+        Assert.Equal(admin.UserId, closed.GetProperty("content").GetProperty("completedBy").GetGuid());
+        AssertClosingData(await Detail(owner, row.Id), lost);
     }
 
     [Theory]
@@ -2718,11 +2705,13 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         Assert.Equal(Version(p), Version(await Read(c1, path + "/follow-up-options")));
         await BadRequest(c1, path + "/advance", new SalesVersionInput(Version(p)));
         await ExpectStatus(c1, HttpMethod.Post, path + "/complete", new SalesVersionInput(closing.Version), HttpStatusCode.Conflict);
+        var today = BeijingToday;
         p = await Send(c1, path + "/complete", new SalesVersionInput(Version(p)));
         Assert.True(JsonElement.DeepEquals(quotes, Quotes(p)));
         Assert.Equal(7, p.GetProperty("stage").GetInt32());
         Assert.Equal(finalResult, p.GetProperty("result").GetString());
-        Assert.Equal(closing.Fields["完结日期"], p.GetProperty("completedDate").GetString());
+        Assert.InRange(p.GetProperty("completedDate").Deserialize<DateOnly>(), today, BeijingToday);
+        Assert.Equal(sales.UserId, p.GetProperty("content").GetProperty("completedBy").GetGuid());
         Assert.False(p.GetProperty("canComplete").GetBoolean());
         AssertClosingData(p, closing);
         AssertProjectFields(p, input);

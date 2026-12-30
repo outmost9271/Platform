@@ -14,6 +14,7 @@ const channelContacts: Record<string, typeof contacts> = {
   west: [{ id: 'zhou', name: '周总', position: null }],
 }
 const date = '2026-12-10'
+const serverClosingDate = '2026-12-11'
 
 function boardForecast(sprintCount: number, amount: number, riskCount = 0) {
   const zero = { count: 0, amount: 0 }
@@ -56,12 +57,15 @@ const stages = [
   { number: 3, name: '推动立项', fields: ['立项安排'], tasks: ['协助客户立项'] },
   { number: 4, name: '引导采购', fields: ['采购方式', '采购要求', '关键时间', '投标准备要求'], tasks: ['厂商/渠道竞合分析'] },
   { number: 5, name: '制定投标策略', fields: ['投标策略'], tasks: ['标书检查及投标预演'] },
-  { number: 6, name: '项目完结', fields: ['项目结果', '完结日期', '实际签约金额', '项目总结'],
-    tasks: ['确认供货回款细节', '完成合同链签约', '完成发货确认订单'] },
+  { number: 6, name: '项目完结', fields: ['项目结果'], tasks: [] },
 ]
 
 function stageReady({ stage, content }: ProjectDetail) {
   const saved = content.stages[stage]
+  if (stage === 6) {
+    const outcomes = content.earlyClosingFrom == null ? ['won', 'lost', 'invalid'] : ['lost', 'invalid']
+    return !!saved && outcomes.includes(saved.fields.项目结果)
+  }
   return !!saved && (stage !== 1 || !!(content.requirement.trim() && content.budget.trim())) &&
     (stage !== 4 || content.quotes.some(quote => quote.status === 'approved' && quote.withdrawnAt === null && quote.lines.length > 0)) &&
     stages[stage - 1].tasks.every(task => saved.completedTasks.includes(task)) && stages[stage - 1].fields.every(name => !!saved.fields[name]?.trim())
@@ -151,12 +155,8 @@ async function setup(page: Page, stage = 1) {
           project.content.requirement = input.requirement
           project.content.budget = input.budget
         }
-        if (project.stage === 6) {
-          const { 项目结果, 完结日期, 实际签约金额, 项目总结 } = input.fields
-          project.stageReady = Boolean(项目结果 && 完结日期 && 项目总结?.trim() &&
-            (项目结果 !== 'won' || (实际签约金额 && input.completedTasks.length === 3)))
-          project.canComplete = project.stageReady
-        } else project.stageReady = stageReady(project)
+        project.stageReady = stageReady(project)
+        project.canComplete = project.stage === 6 && project.stageReady
       } else if (action === `/${project.id}/follow-ups`) {
         expect(request.method()).toBe('POST')
         const selected: { channelId: string; contactIds: string[] }[] = input.channels
@@ -192,8 +192,9 @@ async function setup(page: Page, stage = 1) {
         expect(project.stage).toBe(6)
         project.stage = 7
         project.result = project.content.stages[6].fields.项目结果 as ProjectDetail['result']
-        project.completedDate = project.content.stages[6].fields.完结日期
-        project.content.completedBy = ownerId
+        project.completedDate = serverClosingDate
+        project.content.completedBy = metadata.userId
+        project.stageReady = project.canComplete = false
       } else throw new Error(`意外请求：${request.method()} ${url.pathname}`)
       return route.fulfill({ json: project })
     }
@@ -443,7 +444,7 @@ test('inactive-owner', { tag: '@原销售停用后编辑资料必须重选启用
   await expect(page.getByLabel('项目基本信息')).toContainText('李明')
 })
 
-test('closed-project', { tag: '@项目完结后只读展示正式结果和实际日期，不取预签日期' }, async ({ page }) => {
+test('closed-project', { tag: '@只读展示正式结果，有完结日期时展示，缺失时不取预签日期' }, async ({ page }) => {
   const { project } = await setup(page, 7)
   project.result = 'won'
   project.completedDate = date
@@ -452,7 +453,15 @@ test('closed-project', { tag: '@项目完结后只读展示正式结果和实际
   await page.goto(`/projects/${project.id}`)
   await expect(page.getByRole('heading', { name: '项目已完结' })).toBeVisible()
   await expect(page.getByText('赢单', { exact: true })).toBeVisible()
-  await expect(page.getByRole('heading', { name: '实际签约日期' }).locator('..').locator('p')).toHaveText(date)
+  const closingDate = page.getByRole('heading', { name: '完结日期' })
+  await expect(closingDate.locator('..').locator('p')).toHaveText(date)
+  project.completedDate = null
+  project.content.stages[6] = { fields: { 项目结果: 'won' }, completedTasks: [] }
+  project.version++
+  await page.getByRole('button', { name: '刷新项目' }).click()
+  await expect(closingDate).toHaveCount(0)
+  await expect(page.getByText('赢单', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Invalid Date|实际签约日期/)).toHaveCount(0)
   await expect(page.getByRole('button', { name: /编辑项目资料|保存阶段|确认完结/ })).toHaveCount(0)
 })
 
@@ -1282,10 +1291,11 @@ for (const [id, mode] of [['stage', '阶段'], ['details', '资料'], ['completi
     const stale = structuredClone(project)
     await page.goto(`/projects/${projectId}`)
     if (mode === '资料') await page.getByRole('button', { name: '编辑项目资料' }).click()
-    if (mode === '完结') await page.getByRole('radio', { name: '无效' }).check()
-    const input = page.getByRole('textbox', { name: mode === '资料' ? '项目名称' : mode === '完结' ? '项目总结' : '客户需求' })
+    const input = mode === '完结' ? page.getByRole('radio', { name: '无效' })
+      : page.getByRole('textbox', { name: mode === '资料' ? '项目名称' : '客户需求' })
     const submit = page.getByRole('button', { name: mode === '资料' ? '保存修改' : '保存阶段' })
-    await input.fill('仅在本地的输入')
+    if (mode === '完结') await input.check()
+    else await input.fill('仅在本地的输入')
     conflictNextWrite()
     await submit.click()
     const reload = page.getByRole('button', { name: '刷新最新数据' })
@@ -1296,12 +1306,14 @@ for (const [id, mode] of [['stage', '阶段'], ['details', '资料'], ['completi
       await reload.click()
       await response
       await expect(reload).toBeEnabled()
-      await expect(input).toHaveValue('仅在本地的输入')
+      if (mode === '完结') await expect(input).toBeChecked()
+      else await expect(input).toHaveValue('仅在本地的输入')
       await expect(submit).toBeDisabled()
     }
     await reload.click()
     await expect(reload).toHaveCount(0)
-    if (mode !== '资料') await expect(input).toHaveValue('')
+    if (mode === '完结') await expect(input).not.toBeChecked()
+    else if (mode === '阶段') await expect(input).toHaveValue('')
     else await expect(page.getByRole('dialog')).toHaveCount(0)
     expect(writes).toHaveLength(1)
   })
@@ -1310,7 +1322,7 @@ for (const [id, mode] of [['stage', '阶段'], ['details', '资料'], ['completi
 test('early-closing', { tag: '@需求识别未填完且无报价可提前进入完结，忽略旧赢单草稿，保存无效并确认后才只读' }, async ({ page }) => {
   const { project, metadata, writes } = await setup(page)
   metadata.isAdmin = false
-  project.content.stages[6] = { fields: { 项目结果: 'won', 完结日期: date, 实际签约金额: '88', 项目总结: '上次总结' }, completedTasks: stages[5].tasks }
+  project.content.stages[6] = { fields: { 项目结果: 'won' }, completedTasks: [] }
   await page.clock.setFixedTime(new Date('2026-12-11T06:00:00Z'))
   await page.goto(`/projects/${projectId}`)
   const early = page.getByRole('button', { name: '提前完结' })
@@ -1334,7 +1346,7 @@ test('early-closing', { tag: '@需求识别未填完且无报价可提前进入�
   await expect(page.getByRole('radio', { name: '输单' })).not.toBeChecked()
   await expect(page.getByRole('radio', { name: '无效' })).not.toBeChecked()
   await expect(page.getByLabel('实际签约金额')).toHaveCount(0)
-  await expect(page.getByLabel('项目总结')).toHaveValue('上次总结')
+  await expect(page.getByLabel('项目总结')).toHaveCount(0)
   const complete = page.getByRole('button', { name: '确认完结' })
   await expect(complete).toBeDisabled()
   await page.getByRole('button', { name: '回退项目阶段' }).click()
@@ -1360,8 +1372,7 @@ test('early-closing', { tag: '@需求识别未填完且无报价可提前进入�
   await expect(page.getByRole('button', { name: /保存阶段|提前完结|回退项目阶段/ })).toHaveCount(0)
   expect(writes.slice(1)).toEqual([
     { action: `/${projectId}/early-closing`, input: { version: 5 } },
-    { action: `/${projectId}/stage`, input: { version: 6, stage: 6, completedTasks: [],
-      fields: { 项目结果: 'invalid', 完结日期: '2026-12-11', 实际签约金额: '', 项目总结: '上次总结' } } },
+    { action: `/${projectId}/stage`, input: { version: 6, stage: 6, completedTasks: [], fields: { 项目结果: 'invalid' } } },
     { action: `/${projectId}/complete`, input: { version: 7 } },
   ])
 })
@@ -1447,7 +1458,7 @@ test('early-closing-conflict', { tag: '@提前完结冲突后关闭弹窗仍锁�
   expect(writes).toEqual([4, 6].map(version => ({ action: `/${projectId}/early-closing`, input: { version } })))
 })
 
-test('stage-scope', { tag: '@缺少历史阶段和报价时，投标策略保存齐全可进入完结并手填金额赢单' }, async ({ page }) => {
+test('stage-scope', { tag: '@缺少历史阶段和报价时，投标策略保存齐全可进入完结，只选赢单并由服务端登记日期' }, async ({ page }) => {
   const { project, writes } = await setup(page, 5)
   project.content.quotes = []
   await page.clock.setFixedTime(new Date(`${date}T06:00:00Z`))
@@ -1460,24 +1471,24 @@ test('stage-scope', { tag: '@缺少历史阶段和报价时，投标策略保存
   await save.click()
   await next.click()
   await page.getByRole('radio', { name: '赢单' }).check()
-  const amount = page.getByLabel('实际签约金额')
-  await expect(amount).toHaveValue('')
-  await amount.fill('120.50')
-  await page.getByLabel('项目总结').fill('按期签约')
-  for (const name of stages[5].tasks) await page.getByRole('checkbox', { name }).check()
+  await expect(page.getByLabel(/实际签约金额|实际签约日期|完结日期|项目总结/)).toHaveCount(0)
+  await expect(page.getByRole('group', { name: '项目完结确认事项' })).toHaveCount(0)
   const complete = page.getByRole('button', { name: '确认完结' })
   await expect(complete).toBeDisabled()
   await save.click()
   await complete.click()
   const dialog = page.getByRole('dialog', { name: '确认完结' })
-  await expect(dialog).toContainText('120.50')
+  await expect(dialog).toContainText('赢单')
+  await expect(dialog).not.toContainText(/\d{4}-\d{2}-\d{2}|NaN/)
   await dialog.getByRole('button', { name: '确认完结' }).click()
   await expect(page.getByRole('heading', { name: '项目已完结' })).toBeVisible()
   expect(writes.map(({ action }) => action)).toEqual(['stage', 'advance', 'stage', 'complete'].map(action => `/${projectId}/${action}`))
-  expect(project).toMatchObject({ result: 'won', completedDate: date })
+  expect(writes[2].input).toEqual({ version: 6, stage: 6, fields: { 项目结果: 'won' }, completedTasks: [] })
+  expect(project).toMatchObject({ result: 'won', completedDate: serverClosingDate })
+  await expect(page.getByRole('heading', { name: '完结日期' }).locator('..').locator('p')).toHaveText(serverClosingDate)
 })
 
-test('completion-dark', { tag: '@最小桌面宽度夜间先推进到完结，再填写、保存和确认，完结后历史只读' }, async ({ page }) => {
+test('completion-dark', { tag: '@最小桌面宽度夜间切换结果、保存和确认，完结后历史只读' }, async ({ page }) => {
   const { project, writes, metadata } = await setup(page, 5)
   metadata.stageLayout = 'vertical'
   project.stageReady = true
@@ -1497,25 +1508,22 @@ test('completion-dark', { tag: '@最小桌面宽度夜间先推进到完结，�
   await expect(page.getByRole('heading', { name: '项目完结' })).toBeVisible()
   await expect(profit).toHaveCount(0)
   await page.getByRole('radio', { name: '赢单' }).check()
-  await expect(page.getByLabel('实际签约金额')).toHaveValue('120')
-  await page.getByLabel('实际签约金额').fill('100')
-  await page.getByRole('checkbox', { name: '完成合同链签约' }).check()
+  await expect(page.getByRole('checkbox')).toHaveCount(0)
+  await expect(page.getByRole('textbox')).toHaveCount(0)
   await page.getByRole('radio', { name: '输单' }).check()
   await expect(page.getByRole('checkbox')).toHaveCount(0)
   const submit = page.getByRole('button', { name: '确认完结' })
-  await expect(page.getByRole('textbox')).toHaveCount(1)
+  await expect(page.getByRole('textbox')).toHaveCount(0)
   await expect(submit).toBeDisabled()
-  await page.getByLabel('项目总结').fill('客户未采购，下次提前核对预算')
   await page.getByRole('button', { name: '保存阶段' }).click()
   await expect(submit).toBeEnabled()
   expect(project.result).toBe('open')
   await submit.click()
   await page.getByRole('dialog').getByRole('button', { name: '确认完结' }).click()
-  await expect(page.getByText('客户未采购，下次提前核对预算', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '项目结果' }).locator('..').locator('p')).toHaveText('输单')
   expect(writes).toEqual([
     { action: `/${projectId}/advance`, input: { version: 4 } },
-    { action: `/${projectId}/stage`, input: { version: 5, stage: 6, completedTasks: [],
-      fields: { 项目结果: 'lost', 完结日期: '2026-12-11', 实际签约金额: '', 项目总结: '客户未采购，下次提前核对预算' } } },
+    { action: `/${projectId}/stage`, input: { version: 5, stage: 6, completedTasks: [], fields: { 项目结果: 'lost' } } },
     { action: `/${projectId}/complete`, input: { version: 6 } },
   ])
   await page.getByRole('button', { name: /制定投标策略/ }).click()
