@@ -123,6 +123,36 @@ describe('项目推进与报价提交', () => {
 })
 
 describe('独立报价单', () => {
+  const simple: ProjectQuote = { ...draft, kind: 'simple', lines: [], note: '', total: 120.5, costTotal: 0 }
+  const pending: ProjectQuote = {
+    ...simple, status: 'pending', submittedBy: meta.userId, submittedByName: project.ownerName, submittedAt: 1700000100000,
+    customerName: project.customerName, projectName: project.name, allowSelfApproval: true,
+    steps: [{ label: '核准', userId: meta.userId, userName: project.ownerName, status: 'pending', opinion: '', decidedAt: null }],
+  }
+
+  it('简易单仅提供四项整单编辑和通用操作，零成本可保存、提交和只读审批', () => {
+    const editor = render(simple)
+    for (const label of ['出货价格', '拿货成本', '毛利金额', '毛利率']) expect(editor).toContain(`aria-label="${label}"`)
+    for (const action of ['保存报价', '复制报价', '删除报价', '提交审批']) expect(editor).toContain(action)
+    const review = render(pending, { ...meta, canApprove: true })
+    expect(review).toContain('100.00%')
+    expect(review).toContain('审批意见')
+    expect(review).not.toMatch(/保存报价|删除报价|aria-label="拿货成本"/)
+    expect(render({ ...pending, allowSelfApproval: false }, { ...meta, canApprove: true })).not.toContain('审批意见')
+    for (const html of [editor, review]) {
+      expect(html).toContain('简易报价单')
+      expect(html).not.toMatch(/导入合同清单|快速定位|产品明细|原厂折扣率|产品配置说明|合同链|导出报价单|暂不能保存/)
+    }
+  })
+
+  it('历史简易单显示补录说明和核价去向，管理员兼当前审批人也无普通操作', () => {
+    const html = render({ ...pending, historicalReview: true, note: '按留存的成交记录补录' }, { ...meta, canApprove: true, isAdmin: true })
+    expect(html).toContain('AI 助手手动补录')
+    expect(html).toContain('按留存的成交记录补录')
+    expect(html).toContain('请管理员到「报价审批」核价确认')
+    expect(html).not.toMatch(/撤回报价|复制报价|待我审批|审批意见|提交审批|驳回/)
+  })
+
   it('编制中直接编辑，概览置于明细和计价区之前，保留保存、复制、删除与审批操作', () => {
     const html = render()
     expect(html).not.toMatch(/编辑报价|退出编辑|修改价格|原厂原价|原价合计/)

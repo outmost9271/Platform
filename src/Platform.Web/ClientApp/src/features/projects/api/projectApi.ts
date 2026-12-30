@@ -137,6 +137,9 @@ export interface ApprovalStep {
 }
 
 export interface ProjectQuote {
+  kind?: 'standard' | 'simple'
+  allowSelfApproval?: boolean
+  historicalReview?: boolean
   note: string
   lines: QuoteLine[]
   contractRows?: ContractRow[] | null

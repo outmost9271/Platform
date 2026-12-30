@@ -1,20 +1,23 @@
-import { Alert, Badge, Button, Group, Stack, Text, Title, Tooltip } from '@mantine/core'
+import { Alert, Badge, Button, Group, Menu, Stack, Text, Title, Tooltip } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
-import { mdiCheck, mdiContentCopy, mdiContentSaveOutline, mdiDownloadOutline, mdiInformationOutline, mdiPlus } from '@mdi/js'
+import { mdiCheck, mdiChevronDown, mdiContentCopy, mdiContentSaveOutline, mdiDownloadOutline, mdiInformationOutline, mdiPlus } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Empty } from '@Shared/ui/Empty'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
 import { BidReview, useBidChain } from './BidReview'
-import { BidSheet, QuoteShortcuts } from './BidSheet'
+import { BidSheet, QuoteShortcuts, SimpleBidSheet } from './BidSheet'
 import { useQuoteChannels } from './ContractChain'
 import { defaultPricing } from '../model/quotePricing'
 import { ImportQuote } from './ImportQuote'
 import { ExportQuote } from './ExportQuote'
 import { externalQuote, type ExternalQuote } from '../model/quoteExport'
 import { BidList, type BidListPosition } from './BidList'
-import { draftFromSheet, firstBidIssue, quoteStage, sameDraft, selectBid, validateSheet, type BidDraft } from '../model/bidDraft'
+import {
+  bidKindLabel, draftFromSheet, firstBidIssue, quoteStage, sameDraft, selectBid, simpleDraftFromSheet,
+  validateSheet, validateSimpleBid, type BidDraft, type SimpleBidDraft,
+} from '../model/bidDraft'
 import { useQuoteLabels } from '../model/projectLabels'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
@@ -52,7 +55,7 @@ export default function BidDesk({
   const hintId = useId()
   const [conflict, setConflict] = useState<Conflict | null>(null)
   const preview = useBidChain(canEdit, meta)
-  const [changes, setChanges] = useState<BidDraft | null>(null)
+  const [changes, setChanges] = useState<BidDraft | SimpleBidDraft | null>(null)
   const [attempted, setAttempted] = useState(false)
   const [importing, setImporting] = useState(false)
   const [exporting, setExporting] = useState<ExternalQuote | null>(null)
@@ -69,11 +72,16 @@ export default function BidDesk({
   useLayoutEffect(() => {
     if (quoteId !== null) window.scrollTo({ top: 0, behavior: 'instant' })
   }, [quoteId])
-  const original = quote ? draftFromSheet(quote) : null
-  const draft = canEdit ? changes ?? original : original
-  const channels = useQuoteChannels(meta.canReadChannels && project.channels !== null, canEdit)
+  const simple = quote?.kind === 'simple'
+  const original = !quote ? null : simple ? simpleDraftFromSheet(quote) : draftFromSheet(quote)
+  const current = canEdit ? changes ?? original : original
+  const draft = current && 'lines' in current ? current : null
+  const simpleDraft = current && 'total' in current ? current : null
+  const channels = useQuoteChannels(meta.canReadChannels && project.channels !== null, canEdit && !simple)
   const channelLookupBlocked = !!draft?.partners.length && channels.blocked
   const report = draft ? validateSheet(draft, text, channels.ids) : null
+  const simpleReport = simpleDraft ? validateSimpleBid(simpleDraft, text) : null
+  const amounts = simpleReport ?? report
   const hasDraftChanges = canEdit && changes !== null
   const dirty = hasDraftChanges || opinion !== ''
   const actionPending = importing || Boolean(exporting || busy)
@@ -91,7 +99,7 @@ export default function BidDesk({
   const base = `/${project.id}/quotes`
   const path = quote ? `${base}/${encodeURIComponent(quote.id)}` : base
 
-  function updateDraft(next: BidDraft) {
+  function updateDraft(next: BidDraft | SimpleBidDraft) {
     const reverted = original && sameDraft(next, original)
     inputVersion.current = reverted ? null : inputVersion.current ?? project.version
     setChanges(reverted ? null : next)
@@ -146,7 +154,7 @@ export default function BidDesk({
 
   function validateInput() {
     if (channelLookupBlocked) return false
-    if (report?.input) return true
+    if (amounts?.input) return true
     setAttempted(true)
     requestAnimationFrame(() => {
       const field = paper.current?.querySelector<HTMLElement>('[data-bid-invalid]')
@@ -175,9 +183,9 @@ export default function BidDesk({
     setConfirm({ command, approvalVersion: preview.version })
   }
 
-  async function run(command: Command) {
+  async function run(command: Command, kind: NonNullable<ProjectQuote['kind']> = 'standard') {
     if (inFlight.current || conflict) return
-    if ((command === 'create' && !canCreate) || (command === 'copy' && (!canCopy || dirty))) return
+    if ((command === 'create' && (!canCreate || dirty)) || (command === 'copy' && (!canCopy || dirty))) return
     if (command === 'save' && (!canEdit || !validateInput())) return
     if (command === 'submit' && (!canSubmit || channelLookupBlocked || !preview.ready || preview.version !== confirm?.approvalVersion)) return
     if ((command === 'delete' && !canEdit) || (command === 'withdraw' && !canWithdraw)) return
@@ -195,9 +203,10 @@ export default function BidDesk({
     setFailure(null)
     try {
       if (command === 'create' || command === 'copy') {
-        const next = await write(command === 'create' ? base : `${path}/copy`)
+        const next = command === 'create' ? await write(base, { kind }) : await write(`${path}/copy`)
         const created = next.content.quotes.at(-1)
-        if (!created?.id || created.status !== 'draft' || quotes.some((item) => item.id === created.id)) {
+        const expectedKind = command === 'create' ? kind : quote?.kind ?? 'standard'
+        if (!created?.id || created.status !== 'draft' || (created.kind ?? 'standard') !== expectedKind || quotes.some((item) => item.id === created.id)) {
           throw new Error('Invalid new quote')
         }
         commit(() => {
@@ -221,10 +230,14 @@ export default function BidDesk({
         return
       }
       if (command === 'save' || command === 'submit') {
-        if (!report?.input) return
-        const saved = await write(path, report.input, 'put')
+        if (!amounts?.input || simple !== Boolean(simpleReport)) return
+        const saved = await write(simple ? `${path}/simple` : path, amounts.input, 'put')
         const savedQuote = saved.content.quotes.find((item) => item.id === quote.id)
-        if (savedQuote?.status !== 'draft') throw new Error('Invalid draft')
+        if (savedQuote?.status !== 'draft' || (savedQuote.kind ?? 'standard') !== (quote.kind ?? 'standard')) throw new Error('Invalid draft')
+        if (simple && (savedQuote.total !== amounts.total || savedQuote.costTotal !== amounts.costTotal)) {
+          setConflict({ version, saved: false, reloadFailed: false })
+          return
+        }
         version = saved.version
         resetInput()
         onChange(saved)
@@ -233,7 +246,7 @@ export default function BidDesk({
           return
         }
         // Do not silently submit after a settings refresh or a change in the confirmed amount.
-        if (approvalVersion.current !== preview.version || savedQuote.total !== report.total || savedQuote.costTotal !== report.costTotal ||
+        if (approvalVersion.current !== preview.version || savedQuote.total !== amounts.total || savedQuote.costTotal !== amounts.costTotal ||
           !selectBid(saved, meta, quote.id).canSubmit) {
           setFailure(text('报价已保存。请核对报价和审批链后重新提交。', 'Quote saved. Check the quote and reviewers before submitting again.'))
           return
@@ -274,11 +287,15 @@ export default function BidDesk({
   }
 
   function guidance() {
+    if (quote?.historicalReview) return null
     if (quote?.status === 'draft' && project.result === 'open' && !canEdit) return text(
       '仅项目负责人或管理员可提交报价。', 'Only the project owner or an administrator can submit a quote.')
     if (canEdit && project.stage !== quoteStage) return project.stage > quoteStage
       ? text('请先回退到「引导采购」再提交报价。', 'Move back to Procurement before submitting a quote.')
       : text('仅在引导采购阶段可提交审批。', 'Submit quotes only at procurement guidance.')
+    if (canEdit && active?.historicalReview) return active.status === 'pending'
+      ? text(`${active.code} 待核价，请管理员到「报价审批」核价确认。`, `${active.code} needs price verification by an administrator in Quote approvals.`)
+      : text(`${active.code} 已核价通过，不能提交其他报价单。`, `${active.code} is verified. No other quote can be submitted.`)
     if (canEdit && active) return active.status === 'approved'
       ? text(`${active.code} 已通过，须由原提交人撤回后才能提交其他报价单。`, `${active.code} is approved. Its submitter must withdraw it before another submission.`)
       : text(`${active.code} 正在审批，暂不能提交其他报价单。`, `${active.code} is in review. No other quote can be submitted yet.`)
@@ -294,14 +311,16 @@ export default function BidDesk({
   function approvalHint() {
     if (!canSubmit || preview.ready) return null
     if (preview.chain.status === 'failed') return text('请在「审批预览」重新读取审批链。', 'Reload reviewers in the approval preview.')
-    if (preview.chain.status === 'unconfigured') return text('尚未配置审批路线，需由管理员在「审批设置」配置至少两级审批。',
-      'An administrator must configure at least two approval levels in Approval settings.')
+    if (preview.chain.status === 'unconfigured') return text('尚未配置审批路线，需由管理员在「审批设置」配置至少一级审批。',
+      'An administrator must configure at least one approval level in Approval settings.')
     return preview.issue
   }
 
   function draftHint() {
-    if (!canEdit || !draft || !report) return null
+    if (!canEdit) return null
     if (conflict) return text('项目已更新，请在页首刷新最新数据并核对。', 'Project changed. Reload and review the latest data at the top of the page.')
+    if (simpleReport) return Object.values(simpleReport.errors)[0] ?? null
+    if (!draft || !report) return null
     if (channelLookupBlocked) {
       if (!channels.canRead) return text('渠道访问权限已变化，请刷新项目。', 'Reseller access changed. Refresh the project.')
       return channels.failed ? text('请在「合同链」重新加载渠道。', 'Reload resellers in the contract chain.')
@@ -314,9 +333,22 @@ export default function BidDesk({
   const inputIssue = draftHint()
   const submitLabel = text('提交审批', 'Submit for approval')
   const saveLabel = text('保存报价', 'Save quote')
-  const create = canCreate && <Button type="button" h="var(--app-toolbar-field-size)"
-    disabled={Boolean(conflict) || dirty} loading={busy === 'create'} onClick={() => { void run('create') }}
-    leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />}>{text('新建报价', 'Create quote')}</Button>
+  const create = canCreate && <Menu position="bottom-end" width="max-content" withinPortal>
+    <Menu.Target>
+      <Button type="button" h="var(--app-toolbar-field-size)" disabled={Boolean(conflict) || dirty} loading={busy === 'create'}
+        leftSection={<Icon path={mdiPlus} size={0.85} aria-hidden />} rightSection={<Icon path={mdiChevronDown} size={0.8} aria-hidden />}>
+        {text('新建报价', 'Create quote')}
+      </Button>
+    </Menu.Target>
+    <Menu.Dropdown>
+      {(['standard', 'simple'] as const).map(kind => <Menu.Item key={kind} aria-label={bidKindLabel(kind, text)} onClick={() => { void run('create', kind) }}>
+        <Text size="sm" fw={600}>{bidKindLabel(kind, text)}</Text>
+        <Text size="xs" c="dimmed">{kind === 'simple'
+          ? text('按商机金额和预估毛利预填整单金额', 'Start with the opportunity amount and estimated profit')
+          : text('按产品明细计价，可配置合同链', 'Price individual items and configure the contract chain')}</Text>
+      </Menu.Item>)}
+    </Menu.Dropdown>
+  </Menu>
 
   return (
     <div className={styles.desk} aria-busy={Boolean(busy)} inert={Boolean(busy)}>
@@ -345,7 +377,7 @@ export default function BidDesk({
           <Stack gap="lg" ref={paper} className={styles.paper} role="region" aria-label={text('报价单', 'Quotation')}>
             <WorkspaceToolbar className={styles.toolbar} actions={<>
               {refresh}
-              {quote && <Button type="button" variant="light" h="var(--app-toolbar-field-size)" aria-haspopup="dialog"
+              {quote && !simple && <Button type="button" variant="light" h="var(--app-toolbar-field-size)" aria-haspopup="dialog"
                 leftSection={<Icon path={mdiDownloadOutline} size={0.85} aria-hidden />}
                 disabled={Boolean(conflict) || channelLookupBlocked || (!canEdit && !quote.lines.length)} onClick={previewExport}>
                 {text('导出报价单', 'Export quote')}
@@ -363,11 +395,16 @@ export default function BidDesk({
             </>}>
               {backLink}
               <Title order={1} fz="1.5rem">{text('报价单', 'Quote')}{quote && ` ${quote.code}`}</Title>
-              {quote && <Badge size="lg" variant="light" color={statuses[quote.status][1]}>{statuses[quote.status][0]}</Badge>}
+              {quote && <Badge size="lg" variant="light" color="gray">{bidKindLabel(quote.kind, text)}</Badge>}
+              {quote && <Badge size="lg" variant="light" color={statuses[quote.status][1]}>
+                {quote.historicalReview && quote.status === 'pending' ? text('待核价', 'Awaiting verification') : statuses[quote.status][0]}
+              </Badge>}
               {dirty && <Badge size="lg" color="orange">{text('未保存', 'Unsaved')}</Badge>}
-              {quote && <QuoteShortcuts />}
+              {quote && !simple && <QuoteShortcuts />}
             </WorkspaceToolbar>
-            {quote && draft && report ? <BidSheet key={sheetKey} project={project} quote={quote} draft={draft} report={report} channels={channels}
+            {quote && simpleDraft && simpleReport ? <SimpleBidSheet project={project} quote={quote} draft={simpleDraft} report={simpleReport}
+              attempted={attempted} change={canEdit ? updateDraft : undefined} />
+              : quote && draft && report ? <BidSheet key={sheetKey} project={project} quote={quote} draft={draft} report={report} channels={channels}
               attempted={attempted} change={canEdit ? updateDraft : undefined}
               onImport={canEdit && !conflict ? () => setImporting(true) : undefined} />
               : <Empty appearance="panel" title={text('未找到指定报价单', 'Quote not found')} />}
@@ -422,7 +459,7 @@ export default function BidDesk({
           setFailure(null)
           setImporting(false)
         }} />}
-      {confirm && quote && <BidConfirmation command={confirm.command} quote={quote} draftTotal={report?.total}
+      {confirm && quote && <BidConfirmation command={confirm.command} quote={quote} draftTotal={amounts?.total}
         route={preview.version === confirm.approvalVersion && preview.ready ? preview.chain.route?.name : undefined}
         submitIssue={submissionHint || inputIssue}
         dirty={dirty} busy={Boolean(busy)} cancel={() => setConfirm(null)} proceed={() => { void run(confirm.command) }} />}
