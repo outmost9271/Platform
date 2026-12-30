@@ -498,12 +498,8 @@ test('quote-channel-reference', { tag: '@合同链从渠道档案重选失效引
   await expect(end).toHaveValue('渠道乙')
 })
 
-test('unit-price-validation', { tag: '@报价漏填时定位到单价；项目资料和历史缺失时仍可随正额报价保存并提交零元行' }, async ({ page }) => {
+test('unit-price-validation', { tag: '@报价漏填时定位到单价；没有历史阶段时仍可随正额报价保存并提交零元行' }, async ({ page }) => {
   const project = await setup(page, 'owner')
-  project.sourceId = 'source-4'
-  project.contacts = []
-  project.opportunityAmount = project.estimatedGrossProfit = null
-  project.projectStatus = 'unknown'
   const quote = project.content.quotes[0]
   quote.lines = [{ ...line, unitPrice: 100, amount: 100 }]
   quote.total = 100

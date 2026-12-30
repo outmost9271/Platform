@@ -172,7 +172,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   const signed = draft.fields.实际签约金额
   const invalidAmount = finalStage && !!signed && !validSignedAmount(signed)
   const outcomes = earlyClosing ? ['lost', 'invalid'] : ['won', 'lost', 'invalid']
-  const canComplete = project.canComplete && (!earlyClosing || outcomes.includes(draft.fields.项目结果))
+  const canComplete = project.canComplete && !!draft.fields.完结日期?.trim() && outcomes.includes(draft.fields.项目结果)
   const ready = editing && !locked && !invalidAmount && (finalStage ? canComplete : project.stageReady && !needsApproval)
   const rollback = stageRollback(project, meta)
   const blocked = conflict ? text('请先刷新最新数据', 'Load the latest version first')

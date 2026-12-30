@@ -33,14 +33,15 @@ export interface ProjectMetadata {
   canReadChannels: boolean
   stages: StageDefinition[]
   users: Choice[]
-  /** Includes inactive owners for filtering, not for new assignments. */
-  filterUsers?: Choice[]
 }
 
-export type ProjectStatus = 'committed' | 'sprint' | 'highRisk' | 'unknown'
+export const projectStatuses = ['committed', 'sprint', 'highRisk'] as const
+export type ProjectStatus = typeof projectStatuses[number]
 export type ProjectType = 'initialContact' | 'other' | 'under100k' | 'renewal'
 
 interface ProjectAttributes {
+  opportunityAmount: number
+  estimatedGrossProfit: number
   projectStatus: ProjectStatus
   isImportant: boolean
   isLowRisk: boolean
@@ -49,14 +50,11 @@ interface ProjectAttributes {
 }
 
 export interface ProjectIdentity extends ProjectAttributes {
-  projectStatus: Exclude<ProjectStatus, 'unknown'>
   name: string
   customerId: string
   contactIds: string[]
   channelIds?: string[]
   ownerId: string
-  opportunityAmount: number
-  estimatedGrossProfit: number
 }
 
 export interface ContactChoice extends Choice {
@@ -198,14 +196,6 @@ export interface ProjectSummary extends ProjectAttributes {
   /** Editable stages including the closing form, excluding the final read-only state. */
   stagePath: number[]
   result: ProjectResult
-  opportunityAmount: number | null
-  estimatedGrossProfit: number | null
-  /** Source labels are descriptive only. Local stages and results drive the workflow. */
-  sourceId?: string | null
-  sourceStage?: string | null
-  sourceStatus?: string | null
-  sourceType?: string | null
-  sourceIssue?: string | null
   contacts: Choice[]
   channels: ChannelOption[] | null
   updatedAt: number
@@ -215,7 +205,6 @@ export interface ProjectSummary extends ProjectAttributes {
 }
 
 export interface ProjectDetail extends ProjectSummary {
-  sourceFields?: { label: string; value: string }[]
   customerId: string
   completedDate: string | null
   createdAt: number
@@ -224,7 +213,7 @@ export interface ProjectDetail extends ProjectSummary {
   stageReady: boolean
   canComplete: boolean
   content: {
-    /** Source stage ID, not its display position; cleared on rollback. */
+    /** Stage ID before early closing, not its display position; cleared on rollback. */
     earlyClosingFrom?: number
     requirement: string
     budget: string

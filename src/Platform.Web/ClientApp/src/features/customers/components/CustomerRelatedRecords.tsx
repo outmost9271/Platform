@@ -9,7 +9,7 @@ import { Link, useLocation, useSearchParams } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
 import type { ProjectMetadata } from '@Features/projects/public/contracts'
 import {
-  getStageName, ProjectName, projectsBaseUrl, projectsPageSize, useStageText, type ProjectListResponse,
+  formatOpportunityAmount, getStageName, ProjectName, projectsBaseUrl, projectsPageSize, useStageText, type ProjectListResponse,
 } from '@Features/projects/public/customerRecords'
 import type { TicketList } from '@Features/serviceTickets/public/contracts'
 import { TicketLevelLabel, ticketPath, ticketsUrl, type ProblemLevel } from '@Features/serviceTickets/public/customerRecords'
@@ -21,7 +21,6 @@ import { ListFooter } from '@Shared/ui/ListFooter'
 import { RecordList } from '@Shared/ui/RecordList'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
 import { RetryNotice } from '@Shared/ui/RetryNotice'
-import { formatMoney } from '@Shared/utils/currency'
 import { readPhase } from '@Shared/utils/readPhase'
 import customerStyles from '../CustomerWorkspace.module.css'
 import { customerDrillRequest, customerOriginQuery, type RelatedTab } from '../model/customerDrill'
@@ -171,7 +170,7 @@ export function CustomerRelatedRecords({ customerId, kind, onTotalChange }: {
                         <Text size="xs" c="dimmed">{item.code}</Text>
                       </div>
                       <span data-label={columns[1]}>{stages ? stageText(getStageName(stages, item.stage, t('customers.related.closed'))) : '—'}</span>
-                      <span data-label={columns[2]}>{item.opportunityAmount == null ? '—' : formatMoney(item.opportunityAmount)}</span>
+                      <span data-label={columns[2]}>{formatOpportunityAmount(item.opportunityAmount)}</span>
                       <span data-label={columns[3]}>{item.ownerName}</span>
                       <div data-label={columns[4]}><Status value={item.result} label={t(`customers.related.${item.result}`)} /></div>
                     </> : <>

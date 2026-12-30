@@ -13,7 +13,8 @@ import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { useProjectMutation } from '../hooks/useProjectMutation'
 import { useProjectLabels } from '../model/projectLabels'
 import {
-  chooseCustomer, chooseProjectStatus, identityFields, initialIdentity, projectAmountError, projectChoices, projectEntryAmount, projectEstimate, projectInput,
+  chooseCustomer, chooseProjectStatus, identityFields, initialIdentity, isProjectStatus, projectAmountError,
+  projectChoices, projectEntryAmount, projectEstimate, projectInput,
 } from '../model/workflow'
 import { isForbiddenError, isHttpStatus, isResourceUnavailable } from '@Shared/api/httpError'
 import {
@@ -108,17 +109,13 @@ export default function ProjectEntry(props: EntryProps) {
     const field = signingDate.current
     if (field?.ariaExpanded === 'true') field.scrollIntoView({ block: 'nearest' })
   })
-  const { entryStatuses, types, lowRisk } = useProjectLabels()
+  const { statuses, types, lowRisk } = useProjectLabels()
   const project = props.mode === 'edit' ? props.project : undefined
   const typeOptions = project ? project.allowedProjectTypes.map((value) => ({ value, label: types[value] })) : optionsFor(types)
   const [initial] = useState(() => initialIdentity(meta, project))
   const [input, setInput] = useState(initial)
   const owners = choices(meta.users)
-  // Keep the current owner visible without making inactive users assignable.
-  const ownerOptions = project && project.ownerId === input.ownerId && !owners.some(({ value }) => value === input.ownerId)
-    ? [...owners, { value: project.ownerId, label: `${project.ownerName}${text('（已停用）', ' (inactive)')}`, disabled: true }]
-    : owners
-  const needsStatus = input.projectStatus === 'unknown'
+  const ownerId = owners.find(({ value }) => value === input.ownerId)?.value ?? null
   const [errors, setErrors] = useState<Record<string, string>>({})
   const { busy, conflict, feedback, run } = useProjectMutation(project, props.mode === 'edit' ? props.onChange : undefined)
   const canReadChannels = meta.canReadChannels && input.channels !== null
@@ -169,10 +166,10 @@ export default function ProjectEntry(props: EntryProps) {
     if (!input.name.trim()) failed.name = text('请输入项目名称', 'Enter a project name')
     if (!input.customerId) failed.customer = text('请选择客户', 'Choose a customer')
     if (input.customerId && !input.contacts.length) failed.contact = text('请至少选择一位联系人。', 'Choose at least one contact.')
-    if (!input.ownerId) failed.owner = text('请选择负责销售', 'Choose a sales owner')
+    if (!ownerId) failed.owner = text('请选择负责销售', 'Choose a sales owner')
     const payload = projectInput(input, canReadChannels)
     if (!payload) {
-      if (!input.projectStatus || needsStatus) failed.projectStatus = text('请选择项目状态', 'Choose a project status')
+      if (!input.projectStatus) failed.projectStatus = text('请选择项目状态', 'Choose a project status')
       if (!input.projectType) failed.projectType = text('请选择项目类型', 'Choose a project type')
       if (!input.expectedSigningDate) failed.expectedSigningDate = text('请选择预签时间', 'Choose an expected signing date')
       if (opportunity === null) failed.opportunityAmount = input.opportunityAmount.trim()
@@ -218,7 +215,7 @@ export default function ProjectEntry(props: EntryProps) {
             </Button>}
           </Stack>
           <AppSelect label={text('负责销售', 'Sales owner')} required searchable allowDeselect={false} disabled={!meta.isAdmin}
-            value={input.ownerId || null} data={ownerOptions} placeholder={text('选择负责销售', 'Choose owner')}
+            value={ownerId} data={owners} placeholder={text('选择负责销售', 'Choose owner')}
             onChange={(id) => { setInput({ ...input, ownerId: id ?? '' }); clear('owner') }} error={errors.owner} />
         </SimpleGrid>
         {contacts.feedback}
@@ -231,9 +228,8 @@ export default function ProjectEntry(props: EntryProps) {
         </Text>}
         <SimpleGrid cols={2} spacing="md">
           <AppSelect label={text('项目状态', 'Project status')} required allowDeselect={false}
-            placeholder={needsStatus ? text('待核对，请选择项目状态', 'Review and choose a status') : text('选择项目状态', 'Choose status')}
-            data={optionsFor(entryStatuses)} value={needsStatus ? null : input.projectStatus} error={errors.projectStatus}
-            onChange={(value) => { setInput(chooseProjectStatus(input, value as typeof input.projectStatus)); clear('projectStatus') }} />
+            placeholder={text('选择项目状态', 'Choose status')} data={optionsFor(statuses)} value={input.projectStatus} error={errors.projectStatus}
+            onChange={(value) => { setInput(chooseProjectStatus(input, isProjectStatus(value) ? value : null)); clear('projectStatus') }} />
           <AppSelect label={text('项目类型', 'Project type')} placeholder={text('选择项目类型', 'Choose type')} required allowDeselect={false}
             data={typeOptions} disabled={typeOptions.length === 1} value={input.projectType} error={errors.projectType}
             onChange={(value) => { setInput({ ...input, projectType: value as typeof input.projectType }); clear('projectType') }} />

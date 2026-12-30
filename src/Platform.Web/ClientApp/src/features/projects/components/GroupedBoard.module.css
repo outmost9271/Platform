@@ -229,19 +229,11 @@
   font-weight: 600;
 }
 
-/* Keep the original 2:1:1 layout unless the result includes unclassified projects. */
 .lanes {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
   align-items: start;
-}
-
-@container (width >= 58rem) {
-  .lanes[data-review] {
-    grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
-    & .laneHeader { flex-wrap: wrap; }
-  }
 }
 
 .lanes[data-expanded='true'] {
@@ -264,10 +256,6 @@
 
 .lane[data-status='committed'] {
   border-top-color: light-dark(var(--mantine-color-teal-7), var(--mantine-color-teal-4));
-}
-
-.lane[data-status='unknown'] {
-  border-top-color: var(--mantine-color-dimmed);
 }
 
 .laneHeader {

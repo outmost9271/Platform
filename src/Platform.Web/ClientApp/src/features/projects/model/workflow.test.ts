@@ -9,7 +9,8 @@ const closing = { number: 6, name: '项目完结', fields: ['项目结果', '完
   tasks: ['确认供货回款细节', '完成合同链签约', '完成发货确认订单'] }
 const meta: ProjectMetadata = {
   stageLayout: 'horizontal',
-  requestToken: '', userId: 'me', isAdmin: false, canApprove: false, canReadChannels: true, users: [],
+  requestToken: '', userId: 'me', isAdmin: false, canApprove: false, canReadChannels: true,
+  users: [{ id: 'me', name: '我' }, { id: 'other', name: '同事' }],
   stages: [first, { number: 2, name: '价值认可', fields: ['客户反馈'], tasks: [] }, { number: 3, name: '推动立项', fields: [], tasks: [] },
     procurement, { number: 5, name: '制定投标策略', fields: [], tasks: [] }, closing],
 }
@@ -74,24 +75,11 @@ describe('项目建档与阶段边界', () => {
     const draft = initialIdentity({ ...meta, isAdmin: true }, { ...project, ownerId: 'other' })
     expect(draft.ownerId).toBe('other')
   })
-  it('来源项目保留停用负责人，补齐状态、联系人和正数金额后只提交本地资料', () => {
-    const inactive = { id: 'former', name: '原销售' }
-    const draft = initialIdentity({ ...meta, isAdmin: true, filterUsers: [inactive] }, {
-      ...project, sourceId: 'source', sourceStage: '项目中标', ownerId: inactive.id, ownerName: inactive.name,
-      projectStatus: 'unknown', opportunityAmount: null, estimatedGrossProfit: null, contacts: [],
-    })
-    expect(draft).toMatchObject({ ownerId: inactive.id, opportunityAmount: '', expectedSigningDate: project.expectedSigningDate })
-    expect(draft.estimate.value).toBe('')
-    const filled = { ...draft, opportunityAmount: '0.01', contacts: project.contacts,
-      estimate: { basis: 'profit', value: '0.01' } as const }
-    expect(projectInput(filled, true)).toBeNull()
-    const ready = chooseProjectStatus(filled, 'committed')
-    expect(projectInput({ ...ready, contacts: [] }, true)).toBeNull()
-    expect(projectInput({ ...ready, opportunityAmount: '' }, true)).toBeNull()
-    const payload = projectInput(ready, true)
-    expect(payload).toMatchObject({ ownerId: inactive.id, projectStatus: 'committed', opportunityAmount: 0.01 })
-    expect(payload).not.toHaveProperty('sourceId')
-    expect(payload).not.toHaveProperty('sourceStage')
+  it('原销售停用后管理员必须重新选择，不默认转给本人', () => {
+    const draft = initialIdentity({ ...meta, isAdmin: true }, { ...project, ownerId: 'former' })
+    expect(draft.ownerId).toBe('')
+    expect(projectInput(draft, true)).toBeNull()
+    expect(projectInput({ ...draft, ownerId: 'other' }, true)?.ownerId).toBe('other')
   })
   it('项目资料可回显和修改，不根据金额推断项目类型', () => {
     const draft = initialIdentity(meta, project)
@@ -238,7 +226,8 @@ describe('项目建档与阶段边界', () => {
       version: 3, stage: 4, fields: { 采购方式: '公开招标' }, completedTasks: procurement.tasks,
     })
     expect(stageRollback(current, meta)?.targets).toEqual([first])
-    expect(projectSteps({ ...current, stage: 7, result: 'won' }, meta).map(step => step.stage)).toEqual(steps)
+    const closed = { ...current, stage: 7, result: 'won' as const, completedDate: '2026-12-01' }
+    expect(projectSteps(closed, meta).map(step => step.stage)).toEqual(steps)
     expect(stageRollback({ ...current, stage: 6 }, meta)?.targets).toEqual([first, procurement])
   })
   it('两条流程提前完结只允许回退至来源及之前，保留原编号且不把来源和跳过阶段算作完成', () => {
@@ -251,7 +240,7 @@ describe('项目建档与阶段边界', () => {
         expect(steps.map(step => step.stage.number)).toEqual([...visited, 6])
         expect(steps.at(-1)).toMatchObject({ current: true, done: false, ordinal: base.stagePath.length })
         expect(steps.filter(step => step.done).map(step => step.stage.number)).toEqual(visited.slice(0, -1))
-        const closed = { ...current, stage: 7, result: 'invalid' as const }
+        const closed = { ...current, stage: 7, result: 'invalid' as const, completedDate: '2026-12-01' }
         expect(stageRollback(closed, meta)).toBeNull()
         expect(projectSteps(closed, meta).filter(step => step.done).map(step => step.stage.number)).toEqual([...visited.slice(0, -1), 6])
       }
@@ -276,15 +265,12 @@ describe('项目建档与阶段边界', () => {
       expect(stageGaps(closing, changed)).toMatchObject({ fields: 0, tasks: 0 })
     }
   })
-  it('没有完结表单的历史终态仅回显已知结果，不用原阶段或预签时间填补本地记录', () => {
-    const current = { ...standard, sourceId: 'source', sourceStage: '项目中标', stage: 6 }
+  it('完结前不预填结果或日期，完结后按已确认的结果和日期只读回显', () => {
+    const current = { ...standard, stage: 6 }
     expect(stageDraft(current, closing).fields).toMatchObject({ 项目结果: '', 完结日期: '' })
-    for (const [sourceStage, result] of [['已签约', 'won'], ['输单', 'lost'], ['无效', 'invalid']] as const) {
-      const closed = { ...current, stage: 7, result, sourceStage }
-      expect(stageDraft(closed, closing)).toMatchObject({
-        fields: { 项目结果: result, 完结日期: '', 实际签约金额: '', 项目总结: '' }, completedTasks: [],
-      })
-      expect(stageDraft({ ...closed, completedDate: '2026-12-01' }, closing).fields.完结日期).toBe('2026-12-01')
+    for (const result of ['won', 'lost', 'invalid'] as const) {
+      const closed = { ...current, stage: 7, result, completedDate: '2026-12-01' }
+      expect(stageDraft(closed, closing).fields).toMatchObject({ 项目结果: result, 完结日期: closed.completedDate })
       expect(stageRollback(closed, meta)).toBeNull()
     }
   })
@@ -316,7 +302,7 @@ describe('项目建档与阶段边界', () => {
     const second = meta.stages[1]
     const third = { ...standard, stage: 3 }
     expect(stageRollback(project, actor)).toBeNull()
-    expect(stageRollback({ ...project, stage: 7, result: 'won' }, actor)).toBeNull()
+    expect(stageRollback({ ...project, stage: 7, result: 'won', completedDate: '2026-12-01' }, actor)).toBeNull()
     expect(stageRollback({ ...third, ownerId: 'other' }, actor)).toBeNull()
     expect(stageRollback(third, actor)?.targets).toEqual([first, second])
     expect(stageRollback({ ...third, ownerId: 'other' }, { ...actor, isAdmin: true })?.targets).toEqual([first, second])

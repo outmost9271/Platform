@@ -34,12 +34,6 @@ export function useSyncPage<T>(url: string | null, revision: number, onDenied: (
 function availableScopes(data?: RunPage) {
   const scopes: SyncScope[] = ['directory']
   if (data?.organizationEnabled === true) scopes.push('organization')
-  const owners = data?.projectOwners
-  if (data?.configured && data.projectsEnabled === true && owners && owners.length > 0 && owners.length === data.projectOwnerCount
-    && owners.every(({ id, name }) => id.trim() && name.trim())
-    && new Set(owners.map(({ id }) => id.trim())).size === owners.length) {
-    scopes.push('projects')
-  }
   if (data?.salesOrdersEnabled === true && data.salesOrderDepartment === salesOrderDepartment) {
     if (!data.configured) return ['sales-orders'] as SyncScope[]
     scopes.push('sales-orders')

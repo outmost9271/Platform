@@ -52,7 +52,7 @@ describe('navigation history', () => {
     expect(getModeDestination(owner, false)).toBe(`${pathname}${search}`)
   })
 
-  it.each(['/', '/about', '/posts/example/edit', '/projects/plans', '/projects/plans/', '/projects/invalid', '/projects/fxiaoke',
+  it.each(['/', '/about', '/posts/example/edit', '/projects/plans', '/projects/plans/', '/projects/invalid',
     '/customers/unknown', '/channels/unknown', '/suppliers/unknown', '/projects/leads', '/projects/approvals/unknown',
     '/reports/service-tickets/invalid', '/marketing/unknown'])('无效地址 %s 不作为退出管理模式的目标', (publicPage) => {
     sessionStorage.setItem('platform-navigation-history', JSON.stringify({ userId: owner, publicPage, groups: {} }))

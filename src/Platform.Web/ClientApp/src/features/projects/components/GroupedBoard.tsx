@@ -29,7 +29,6 @@ import type { ProjectFilters } from '../model/projectFilters'
 import { formatOpportunityAmount, useProjectLabels, useProjectResults } from '../model/projectLabels'
 import { projectResultColors } from '../public/customerRecords'
 import { ProjectName } from './ProjectName'
-import { SourceStage } from './ProjectSource'
 import { QuarterForecast } from './QuarterForecast'
 import css from './GroupedBoard.module.css'
 
@@ -102,7 +101,6 @@ function OutcomeOrStage({
         {showLowRisk && <Badge size="xs" variant="light">{lowRiskLabel}</Badge>}
       </span>
       {open && !compact && <StageMeter stage={item.stage} stagePath={item.stagePath} />}
-      <SourceStage project={item} />
     </div>
   )
 }
@@ -394,7 +392,7 @@ function StatusLane({
                     {items.map((item) => {
                       const overdue = item.result === 'open' && item.expectedSigningDate < today
                       const href = `/projects/${encodeURIComponent(item.id)}`
-                      const amount = item.opportunityAmount === null ? '—' : `${wanNumber(item.opportunityAmount, 'fixed2')} ${shortWan}`
+                      const amount = Number.isFinite(item.opportunityAmount) ? `${wanNumber(item.opportunityAmount, 'fixed2')} ${shortWan}` : '—'
                       const amountTitle = formatOpportunityAmount(item.opportunityAmount)
 
                       if (expanded) {
@@ -543,7 +541,7 @@ export function GroupedBoard({ data, groups, filters, apply, steps, link }: Prop
         </>
       )}
 
-      <div className={css.lanes} data-expanded={Boolean(activeExpanded) || undefined} data-review={visibleLanes.length > 3 || undefined}>
+      <div className={css.lanes} data-expanded={Boolean(activeExpanded) || undefined}>
         {visibleLanes.map((lane) => {
           const title = text(`${statuses[lane.status]}项目`, `${statuses[lane.status]} projects`)
           const metrics = statusMetrics.get(lane.status) ?? { count: 0, opportunityAmount: 0 }

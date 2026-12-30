@@ -23,7 +23,6 @@ import type { BidListPosition } from '../components/BidList'
 import ProjectAnalysis from '../components/ProjectAnalysis'
 import ProjectEntry from '../components/ProjectEntry'
 import { ProjectName } from '../components/ProjectName'
-import { ProjectSource } from '../components/ProjectSource'
 import { AddFollowUp, FollowUpList } from '../components/ProjectFollowUps'
 import ProjectJourney from '../components/ProjectJourney'
 import { formatOpportunityAmount, useProjectLabels, useProjectResults } from '../model/projectLabels'
@@ -70,8 +69,7 @@ function ProjectFacts({ project, canReadChannels }: { project: ProjectDetail; ca
   const separator = text('、', ', ')
   const channels = canReadChannels && project.channels?.map(({ fullName }) => fullName).join(separator)
   const { statusLabel, types } = useProjectLabels()
-  const margin = project.estimatedGrossProfit != null && project.opportunityAmount != null
-    ? estimatedMargin(project.opportunityAmount, project.estimatedGrossProfit) : ''
+  const margin = Number.isFinite(project.estimatedGrossProfit) ? estimatedMargin(project.opportunityAmount, project.estimatedGrossProfit) : ''
   function fact(icon: string, label: string, value: string, className?: string) {
     return <div className={className}>
       <dt><Icon path={icon} size={0.72} aria-hidden />{label}</dt>
@@ -92,7 +90,6 @@ function ProjectFacts({ project, canReadChannels }: { project: ProjectDetail; ca
       {fact(mdiCalendarClockOutline, text('预签时间', 'Expected signing date'), project.expectedSigningDate)}
       {channels && fact(mdiAccountNetworkOutline, text('关联渠道', 'Linked channels'), channels, css.channels)}
     </dl>
-    <ProjectSource project={project} />
   </div>
 }
 

@@ -19,7 +19,7 @@ import adminTable from '../AdminListTable.module.css'
 
 const views = ['latest', 'history', 'across'] as const
 const confirmations = {
-  directory: 'confirm', organization: 'confirmOrganization', projects: 'confirmProjects', 'sales-orders': 'confirmSalesOrders',
+  directory: 'confirm', organization: 'confirmOrganization', 'sales-orders': 'confirmSalesOrders',
 } as const
 const statusColors = { running: 'blue', succeeded: 'teal', warning: 'orange', failed: 'red' }
 
@@ -38,7 +38,7 @@ function DirectorySync() {
 
 function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
   const { t } = useSyncLabels()
-  const { t: common, i18n } = useTranslation()
+  const { t: common } = useTranslation()
   const [view, setView] = useState<typeof views[number]>('latest')
   const [historyPage, setHistoryPage] = useState(1)
   const [selectedId, setSelectedId] = useState<string>()
@@ -71,21 +71,13 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
   const namedScope = multipleScopes || scope === 'sales-orders'
   const applyLabel = t(namedScope ? `${scopeKey(scope)}Apply` : 'apply')
   const confirmKey = confirmations[scope]
-  const projectsEnabled = scopes.includes('projects')
   const salesOrdersEnabled = scopes.includes('sales-orders')
   const salesOrderScope = scope === 'sales-orders' && salesOrdersEnabled
-  const ownerNotice = salesOrderScope ? (
+  const salesOrderNotice = salesOrderScope && (
     <Stack gap={4}>
       <Text size="sm">{t('salesOrderScope', { department: salesOrderDepartment })}</Text>
       <Text size="sm" c="dimmed">{t('salesOrderModes')}</Text>
     </Stack>
-  ) : scope === 'projects' && projectsEnabled && data && (
-    <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
-      {t('projectOwners', {
-        ownerCount: data.projectOwners.length,
-        names: new Intl.ListFormat(i18n.resolvedLanguage).format(data.projectOwners.map(({ name }) => name.trim())),
-      })}
-    </Text>
   )
   const historyUrl = view === 'history' && historyPage > 1 ? `${syncUrl}?page=${historyPage}` : null
   const older = useSyncPage<RunPage>(historyUrl, historyRevision, onDenied)
@@ -118,7 +110,7 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
         {waiting ? t('accepted') : t('running')}
       </Badge>}
     </WorkspaceToolbar>
-    {ownerNotice}
+    {salesOrderNotice}
     {salesOrderScope && <Group gap="sm">
       <SegmentedControl aria-label={t('mode')} value={fullScan ? 'full' : 'incremental'} disabled={scopeLocked}
         onChange={(value) => setFullScan(value === 'full')}
@@ -126,10 +118,7 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
       <Text size="sm" c="dimmed" flex={1} miw="min(100%, 20rem)">{t('salesOrderScanHint')}</Text>
     </Group>}
     {disconnected && <Alert color="orange" role="alert">{t('salesOrderDisconnected')}</Alert>}
-    {data && (!projectsEnabled || !salesOrdersEnabled) && <Group gap="sm">
-      {!projectsEnabled && <Text size="sm" c="dimmed">{t('projectsNotConfigured')}</Text>}
-      {!salesOrdersEnabled && <Text size="sm" c="dimmed">{t('salesOrdersNotConfigured', { department: salesOrderDepartment })}</Text>}
-    </Group>}
+    {data && !salesOrdersEnabled && <Text size="sm" c="dimmed">{t('salesOrdersNotConfigured', { department: salesOrderDepartment })}</Text>}
     {failure && <Alert color="red" role="alert">{failure}</Alert>}
     <SyncRead query={latest} />
     {historyUrl && <SyncRead query={older} />}
@@ -142,7 +131,7 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
     <DraggableModal opened={confirming} appearance="compact" title={t(confirmKey)} onClose={() => setConfirming(false)}>
       <Stack>
         {salesOrderScope && <Text size="sm" fw={600}>{t('mode')} · {t(fullScan ? 'salesOrderFullScan' : 'salesOrderIncremental')}</Text>}
-        {ownerNotice}
+        {salesOrderNotice}
         <Text size="sm">{t(`${confirmKey}Message`)}</Text>
         <FormActions cancelLabel={common('common.modal.cancel')} onCancel={() => setConfirming(false)}
           submitLabel={applyLabel} submitDisabled={!canStart} onSubmitClick={() => {
