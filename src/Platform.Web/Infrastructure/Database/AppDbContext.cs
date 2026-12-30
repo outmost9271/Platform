@@ -451,6 +451,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
         });
 
         Features.DirectorySync.SyncHistory.Configure(builder);
+        Features.SalesOrders.SalesOrder.Configure(builder);
         ConfigureDateTimeOffsetComparers(builder);
     }
 }
