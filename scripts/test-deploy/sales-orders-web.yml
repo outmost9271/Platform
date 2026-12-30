@@ -1,0 +1,10 @@
+# Only the local order connector can create the socket; no browser profile or Docker socket is mounted.
+services:
+  app:
+    volumes:
+      - type: bind
+        source: ./sales-orders-web
+        target: /run/sales-orders-web
+        read_only: true
+        bind:
+          create_host_path: false

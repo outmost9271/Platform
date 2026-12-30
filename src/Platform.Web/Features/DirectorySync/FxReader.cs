@@ -122,8 +122,8 @@ internal sealed partial class FxReader : IDisposable
         // The object, not the caller, determines which IN constraint must survive every cursor page.
         var filterField = apiName switch
         {
-            Projects or SalesOrders when ids is { Length: > 0 and <= PageSize } => "owner",
-            SalesOrders => throw new SyncGuardException("销售订单查询缺少销售部负责人范围。"),
+            Projects when ids is { Length: > 0 and <= PageSize } => "owner",
+            SalesOrders => throw new SyncGuardException("销售订单仅从授权网页读取。"),
             ProjectContacts when ids is { Length: > 0 and <= PageSize } => "new_opportunity_id",
             Projects or ProjectContacts => throw new SyncGuardException("纷享销客项目查询缺少有效授权范围。"),
             _ => "_id"
@@ -160,11 +160,7 @@ internal sealed partial class FxReader : IDisposable
                 returnTotalNum = 1,
                 includeNull = true
             };
-            // Only sales orders use the directory's open IDs. Project queries keep numeric employee IDs.
-            object body = apiName == SalesOrders
-                ? new { query.data, query.returnTotalNum, query.includeNull, convertUserId = true }
-                : query;
-            using var response = await post(apiName, path, body, cancellationToken);
+            using var response = await post(apiName, path, query, cancellationToken);
             var data = Property(response.RootElement, "data");
             // GT changes the count on subsequent pages. Only the first exact total covers the entire query.
             total ??= Integer(data, "total");

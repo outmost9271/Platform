@@ -40,7 +40,8 @@ function availableScopes(data?: RunPage) {
     && new Set(owners.map(({ id }) => id.trim())).size === owners.length) {
     scopes.push('projects')
   }
-  if (data?.configured && data.salesOrdersEnabled === true && data.salesOrderDepartment === salesOrderDepartment) {
+  if (data?.salesOrdersEnabled === true && data.salesOrderDepartment === salesOrderDepartment) {
+    if (!data.configured) return ['sales-orders'] as SyncScope[]
     scopes.push('sales-orders')
   }
   return scopes
@@ -79,7 +80,7 @@ export function useDirectorySync(onDenied: () => void, onAccepted: () => void) {
     void mutate()
   }
   const scopes = availableScopes(data)
-  const canStart = !!data?.configured && !!data.requestToken && !latest.error && !failure?.uncertain
+  const canStart = (!!data?.configured || scopes.includes('sales-orders')) && !!data?.requestToken && !latest.error && !failure?.uncertain
     && !running && !isValidating && !submitting
   async function start(mode: SyncMode, scope: SyncScope) {
     if (!canStart || locked.current || !data || !scopes.includes(scope)) return

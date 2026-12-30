@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { runInNewContext } from 'node:vm'
+import { readSalesOrders } from './web.mjs'
+
+const scope = { tenant: 'example', tenantId: '25', employeeId: '13', departmentId: '31' }
+const sample = {
+  _id: 'abcd01234567890123456789', tenant_id: '25', name: 'SO-1', owner_department: '云信安销售部', owner_department_id: '31',
+  owner: ['42'], owner__r: { id: 42, tenantId: 25, dept: '31', name: '示例', phone: 'private' }, last_modified_time: 1760000000000,
+  account_id: 'account', account_id__r: '客户甲', project_name__c: 'project', project_name__c__r: '示例项目',
+  field_s6ne4__c: '100.1200', order_amount: '999', gross_margin__c: '18.23', order_cost__c: '0.00',
+  department__c: ['21'], department__c__l: [{ deptName: '业绩组' }], virtual_order__c: 'no', service_deadline__c: 1893254400000,
+  field_1czFo__c: [{ filename: 'example.pdf', size: 30, path: 'private', signedUrl: 'private' }],
+}
+const labels = {
+  name: '销售订单编号', project_name__c: '项目名称', account_id: '客户名称', original_salesperson__c: '原厂销售',
+  partner_name__c: '合作甲方名称', sales_type__c: '销售类型', company_name__c: '所属公司', field_s6ne4__c: '订单金额',
+  order_cost__c: '采购成本', owner: '负责人', department__c: '业绩部门', commission__c: '市场活动费用',
+  used_mktg_expense__c: '已使用市场活动费用', field_uhtC5__c: '剩余可申请市场活动费用', field_fcfuf__c: '毛利额',
+  gross_margin__c: '不含税毛利率', resource: '来源', record_type: '业务类型', business_type__c: '商务类型',
+  is_invoice_needed__c: '是否开票', invoice_type__c: '开票类型', invoice_email_address__c: '发票收件邮箱',
+  field_1czFo__c: '合同上传', contract_type__c: '合同类型', virtual_order__c: '是否利润计算', target_profit_margin_hidde__c: '目标毛利额(隐藏)',
+  remark: '备注', other_profit_recovery__c: '其他利润补回', quality_assurance_period_d__c: '质保期天数', industry_scenario__c: '行业场景',
+  is_warranty_period_exist__c: '是否有质保', warranty_period__c: '质保期', service_deadline__c: '服务截止日期',
+  field_Vlbo9__c: '金牌预付款余额', gold_medal_deduction_amoun__c: '金牌扣款金额',
+}
+function setup() {
+  const fields = Object.fromEntries(Object.entries(labels).map(([key, label]) => [key, { label }]))
+  fields.virtual_order__c.options = [{ value: 'no', label: '否' }]
+  const page = { limit: 100, offset: 0, total: 1, dataList: [sample] }
+  const detail = { objectDescribeExt: { api_name: 'SalesOrderObj', fields }, data: { ...sample } }
+  const UserInfo = { EnterpriseAccount: 'example', EmployeeID: 13 }
+  const load = runInNewContext(`(${readSalesOrders.toString()})`, {
+    location: new URL('https://www.fxiaoke.com/XV/UI/Home#paasapp/list/=/appId_CRM/SalesOrderObj'),
+    AbortSignal, setTimeout: callback => callback(),
+    fetch(url, init) {
+      assert.equal(init.mode, 'same-origin')
+      assert.equal(init.redirect, 'error')
+      const request = JSON.parse(init.body)
+      const list = url.endsWith('/List')
+      assert.equal(url, '/FHH/EM1HNCRM/API/v1/object/SalesOrderObj/controller/' + (list ? 'List' : 'WebDetail'))
+      if (list) assert.deepEqual(JSON.parse(request.search_query_info).filters, [{ field_name: 'owner_department', operator: 'IN', field_values: ['31'] }])
+      else assert.equal(request.objectDataId, sample._id)
+      return { ok: true, json: () => ({ Result: { StatusCode: 0, UserInfo }, Value: list ? page : detail }) }
+    },
+  })
+  return { read: batch => load(scope, batch), page, detail, UserInfo }
+}
+
+test('网页订单只带出核准字段和合同清单，区分空值与零，按业务字段取值', async () => {
+  const { read } = setup()
+  const [row] = await read(await read(null))
+  assert.equal(row.amount, '100.1200')
+  assert.equal(row.customer, '客户甲')
+  assert.equal(row.project, '示例项目')
+  assert.equal(Object.keys(row.fields).length, 29)
+  assert.equal(row.fields.purchaseCost, '0.00')
+  assert.equal(row.fields.manufacturerSales, null)
+  assert.equal(row.fields.grossMargin, '18.23%')
+  assert.equal(row.fields.performanceDepartment, '业绩组')
+  assert.equal(row.fields.profitCalculation, '否')
+  assert.equal(row.fields.serviceDeadline, '2029-12-30')
+  assert.equal(row.fields.contracts, 'example.pdf（30 B）')
+  assert.doesNotMatch(JSON.stringify(row), /private|signedUrl|phone/)
+})
+
+test('网页列表不完整、身份变化、越界、字段权限变化和扫描期间改动均停止', async () => {
+  const { read, page, detail, UserInfo } = setup()
+  const keys = await read(null)
+  page.total = 1000
+  await assert.rejects(read(null), /incomplete/)
+  detail.data.owner_department = '其他部门'
+  await assert.rejects(read(keys), /department/)
+  detail.data.owner_department = sample.owner_department
+  detail.data.last_modified_time++
+  await assert.rejects(read(keys), /revision/)
+  detail.data.last_modified_time--
+  delete detail.objectDescribeExt.fields.order_cost__c
+  await assert.rejects(read(keys), /schema/)
+  UserInfo.EmployeeID++
+  await assert.rejects(read(null), /identity/)
+})

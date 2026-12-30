@@ -59,11 +59,12 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
   const { data } = latest
   // Never turn a pending confirmation for a removed scope into a directory write.
   if (!scopes.includes(scope)) {
-    setScope('directory')
+    setScope(scopes[0])
     setConfirming(false)
   }
   const multipleScopes = scopes.length > 1
-  const applyLabel = t(multipleScopes ? `${scopeKey(scope)}Apply` : 'apply')
+  const namedScope = multipleScopes || scope === 'sales-orders'
+  const applyLabel = t(namedScope ? `${scopeKey(scope)}Apply` : 'apply')
   const confirmKey = confirmations[scope]
   const projectsEnabled = scopes.includes('projects')
   const salesOrdersEnabled = scopes.includes('sales-orders')
@@ -97,7 +98,7 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
         value={scope} disabled={!!submitting || running || confirming} onChange={(value) => setScope(value as SyncScope)}
         data={scopes.map((value) => ({ value, label: t(scopeKey(value)) }))} />}
       <Button variant="light" h="var(--app-toolbar-field-size)" disabled={!canStart} loading={submitting === 'preview'}
-        onClick={() => void start('preview', scope)}>{t(multipleScopes ? `${scopeKey(scope)}Preview` : 'preview')}</Button>
+        onClick={() => void start('preview', scope)}>{t(namedScope ? `${scopeKey(scope)}Preview` : 'preview')}</Button>
       <Button h="var(--app-toolbar-field-size)" disabled={!canStart} loading={submitting === 'apply'}
         onClick={() => setConfirming(true)}>{applyLabel}</Button>
     </>}>
@@ -105,7 +106,7 @@ function SyncWorkspace({ onDenied }: { onDenied: () => void }) {
         data={views.map((value) => ({ value, label: t(value) }))}
         onChange={(value) => changeView(value as typeof view)} />
       <RefreshButton label={common('common.button.refresh')} loading={loading} disabled={!!submitting} onClick={refresh} />
-      {data && <Text size="sm" c="dimmed">{!data.configured ? t('notConfigured') : data.intervalHours > 0
+      {data && <Text size="sm" c="dimmed">{!data.configured && !salesOrdersEnabled ? t('notConfigured') : data.intervalHours > 0
         ? t('schedule', { hours: data.intervalHours }) : t('scheduleOff')}</Text>}
       {running && (view !== 'latest' || waiting) && <Badge color="blue" tt="none" role="status">
         {waiting ? t('accepted') : t('running')}

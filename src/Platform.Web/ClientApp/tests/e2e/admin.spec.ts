@@ -1305,6 +1305,28 @@ test('directory-sync-projects', { tag: '@项目同步只允许已核实的负责
   expect(writes).toHaveLength(2)
 })
 
+test('sales-orders-web-only', { tag: '@只配置销售订单网页时只允许试算或执行订单' }, async ({ page }) => {
+  await loginAdmin(page)
+  const requests: unknown[] = []
+  await page.route('**/api/admin/directory-sync**', route => {
+    if (route.request().method() === 'POST') {
+      requests.push(route.request().postDataJSON())
+      return route.fulfill({ status: 409, json: { error: '请先连接销售订单网页' } })
+    }
+    return route.fulfill({ json: {
+      configured: false, organizationEnabled: false, projectsEnabled: false, projectOwners: [], projectOwnerCount: 0,
+      salesOrdersEnabled: true, salesOrderDepartment: '云信安销售部', intervalHours: 0, requestToken: 'orders-only',
+      items: [], total: 0, pageSize: 30,
+    } })
+  })
+  await page.goto('/admin/directory-sync')
+  await expect(page.getByRole('button', { name: '执行销售订单同步' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: /试算档案|执行档案同步/ })).toHaveCount(0)
+  await page.getByRole('button', { name: '试算销售订单' }).click()
+  await expect(page.getByText('请先连接销售订单网页', { exact: true })).toBeVisible()
+  expect(requests).toEqual([{ mode: 'preview', scope: 'sales-orders' }])
+})
+
 test('directory-sync-sales-orders', { tag: '@销售订单仅按固定直属范围试算和执行，支持明细对账与跨批追溯' }, async ({ page }) => {
   await page.setViewportSize({ width: desktopMinWidth, height: 720 })
   await loginAdmin(page)

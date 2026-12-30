@@ -19,7 +19,7 @@
   "salesOrdersPreview": "试算销售订单",
   "salesOrdersApply": "执行销售订单同步",
   "salesOrderScope": "仅同步{{department}}直属负责人名下的销售订单，不含子部门或其他人的订单。不能自行指定负责人。",
-  "salesOrderModes": "请先按同一范围试算。试算不写入订单；正式执行后，已不在范围内的订单不再展示。",
+  "salesOrderModes": "请先连接已登录的纷享网页，再按同一范围试算。试算不写入订单；正式执行会重新读取网页详情，已不在范围内的订单不再展示。",
   "salesOrdersNotConfigured": "销售订单同步未配置，仅支持{{department}}。",
   "projectOwners": "项目同步仅限{{ownerCount}}位指定负责人：{{names}}",
   "projectsNotConfigured": "项目同步未启用，请核对负责人名单与人数。",

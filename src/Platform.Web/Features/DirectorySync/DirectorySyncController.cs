@@ -46,7 +46,7 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
     public async Task<IActionResult> Start(StartRequest request, CancellationToken token)
     {
         if (request.Mode is not ("preview" or "apply") || request.Scope is not ("directory" or "organization" or "projects" or "sales-orders")) return BadRequest();
-        if (!Worker.Configured) return RequestResponse.Result("当前实例未配置纷享只读凭据。", 409);
+        if (request.Scope != "sales-orders" && !Worker.Configured) return RequestResponse.Result("当前实例未配置纷享只读凭据。", 409);
         if (request.Scope == "organization" && !Worker.OrganizationEnabled)
             return RequestResponse.Result("未配置允许同步的组织范围。", 409);
         var run = new SyncRun
@@ -60,7 +60,7 @@ public sealed class DirectorySyncController(AppDbContext db, IAntiforgery antifo
         };
         if (run.Rules == SyncRun.SalesOrders)
         {
-            if (Worker.SalesOrders is not { } scope) return RequestResponse.Result("未配置销售订单的授权部门。", 409);
+            if (Worker.SalesOrders is not { } scope) return RequestResponse.Result("未配置销售订单网页身份与授权部门。", 409);
             run.OwnerSet = scope.Key;
             if (run.Mode == "apply" && !await db.Set<SyncRun>().AnyAsync(r => r.Rules == SyncRun.SalesOrders &&
                     r.OwnerSet == run.OwnerSet && r.Tenant == scope.Tenant && r.Mode == "preview" &&

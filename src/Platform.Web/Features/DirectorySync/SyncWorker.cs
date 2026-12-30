@@ -62,10 +62,10 @@ internal sealed class SyncWorker(IServiceScopeFactory scopes, FxReader reader, S
     private readonly SemaphoreSlim _wake = new(0, 1);
     private readonly SyncPolicy? _policy = ReadPolicy();
     internal bool Configured => _policy != null && reader.Configured;
-    internal int IntervalHours => Configured ? _policy!.IntervalHours : 0;
+    internal int IntervalHours => Configured || SalesOrders != null ? _policy!.IntervalHours : 0;
     internal bool OrganizationEnabled => Configured && _policy!.OrganizationRootId.HasValue;
     internal ProjectRoster? Projects => Configured ? _policy!.Projects : null;
-    internal SalesOrderScope? SalesOrders => Configured ? _policy!.SalesOrders : null;
+    internal SalesOrderScope? SalesOrders => _policy?.SalesOrders;
 
     private static SyncPolicy? ReadPolicy()
     {
@@ -90,7 +90,7 @@ internal sealed class SyncWorker(IServiceScopeFactory scopes, FxReader reader, S
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!Configured) return;
+        if (!Configured && SalesOrders == null) return;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -110,8 +110,9 @@ internal sealed class SyncWorker(IServiceScopeFactory scopes, FxReader reader, S
                     var due = now.AddHours(-IntervalHours);
                     var ownerSet = Projects?.Fingerprint;
                     var salesScope = SalesOrders?.Key;
+                    var directoryEnabled = Configured;
                     var eligible = await runs.Where(r => r.Mode == "apply" &&
-                            (r.Rules == SyncRun.Directory || (OrganizationEnabled && r.Rules == SyncRun.Organization) ||
+                            ((directoryEnabled && r.Rules == SyncRun.Directory) || (OrganizationEnabled && r.Rules == SyncRun.Organization) ||
                              (salesScope != null && r.Rules == SyncRun.SalesOrders && r.OwnerSet == salesScope) ||
                              (ownerSet != null && r.Rules == SyncRun.Projects && r.OwnerSet == ownerSet)))
                         .GroupBy(r => r.Rules).Where(g => g.Any(r => r.Status == "succeeded" || r.Status == "warning") &&
@@ -156,7 +157,7 @@ internal sealed class SyncWorker(IServiceScopeFactory scopes, FxReader reader, S
                 if (await db.Set<SyncLink>().AnyAsync(x => x.Tenant != scope.Tenant, ct) ||
                     await db.Set<SyncRun>().AnyAsync(x => x.Rules == SyncRun.SalesOrders && x.Tenant != null && x.Tenant != scope.Tenant, ct))
                     throw new SyncGuardException("销售订单企业与本地来源不符。");
-                orders = await reader.ReadSalesOrdersAsync(scope.DepartmentId, ct);
+                orders = await SalesOrderWebSource.ReadAsync(scope, ct);
             }
             else if (run.Rules == SyncRun.Projects && Projects is { } roster && roster.Fingerprint == run.OwnerSet)
             {
@@ -165,7 +166,7 @@ internal sealed class SyncWorker(IServiceScopeFactory scopes, FxReader reader, S
             }
             else if (run.Rules == SyncRun.Organization && _policy!.OrganizationRootId is int root)
                 org = await reader.ReadOrganizationAsync(root, ct);
-            else if (run.Rules == SyncRun.Directory) directory = await reader.ReadAsync(ct);
+            else if (run.Rules == SyncRun.Directory && Configured) directory = await reader.ReadAsync(ct);
             else throw new SyncGuardException("同步范围不存在或已停用");
             stage = "对账";
             run.Tenant = orders?.Tenant ?? org?.Tenant ?? directory!.Tenant;

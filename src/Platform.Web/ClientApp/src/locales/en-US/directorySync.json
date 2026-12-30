@@ -19,7 +19,7 @@
   "salesOrdersPreview": "Preview sales orders",
   "salesOrdersApply": "Sync sales orders",
   "salesOrderScope": "Only orders whose owners belong directly to {{department}} are included. Orders from subdepartments or other owners are excluded. You cannot select owners manually.",
-  "salesOrderModes": "Preview the same scope first. A preview does not write orders. Sync hides orders that have fallen outside the scope.",
+  "salesOrderModes": "Connect the signed-in CRM web page and preview the same scope first. A preview does not write orders. Sync reads web details again and hides orders outside the scope.",
   "salesOrdersNotConfigured": "Sales order sync is not configured. Only {{department}} is supported.",
   "projectOwners": "Project sync is limited to these {{ownerCount}} designated owners: {{names}}",
   "projectsNotConfigured": "Project sync is off. Check the owner list and confirmed headcount.",

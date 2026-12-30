@@ -19,7 +19,7 @@
   "salesOrdersPreview": "試算銷售訂單",
   "salesOrdersApply": "執行銷售訂單同步",
   "salesOrderScope": "僅同步{{department}}直屬負責人名下的銷售訂單，不含子部門或其他人的訂單。無法自行指定負責人。",
-  "salesOrderModes": "請先針對相同範圍試算。試算不會寫入訂單；正式執行後，已不在範圍內的訂單將不再顯示。",
+  "salesOrderModes": "請先連接已登入的紛享網頁，再針對相同範圍試算。試算不會寫入訂單；正式執行會重新讀取網頁詳情，已不在範圍內的訂單將不再顯示。",
   "salesOrdersNotConfigured": "尚未設定銷售訂單同步，僅支援{{department}}。",
   "projectOwners": "專案同步僅限{{ownerCount}}位指定負責人：{{names}}",
   "projectsNotConfigured": "專案同步尚未啟用，請核對負責人名單與人數。",
