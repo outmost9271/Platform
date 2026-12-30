@@ -2,7 +2,7 @@ import axios from 'axios'
 import { isNotFoundError } from '@Shared/api/httpError'
 import type { PagedResponse } from '@Shared/api/moduleApi'
 
-interface Order {
+export interface OrderRow {
   id: string
   sourceId: string
   number: string | null
@@ -10,19 +10,21 @@ interface Order {
   ownerId: string
   ownerName: string
   customerName: string | null
-  amount: number | null
+  // Keep the JSON decimal literal, including digits beyond Number's precision.
+  amount: string | null
   currency: string | null
   orderDate: string | null
   status: string | null
   projectName: string | null
-  remark: string | null
   sourceModifiedAt: string | null
   syncedAt: string
 }
 
-// Keep the JSON decimal literal for display, including digits beyond Number's precision.
-type OrderDetail = Omit<Order, 'amount'> & { amount: string | null }
-export type OrderRow = Omit<OrderDetail, 'remark'>
+export interface OrderDetail extends OrderRow {
+  remark: string | null
+  webFields?: Record<string, string | null> | null
+}
+
 export type OrderOwner = { id: string; name: string }
 interface OrdersPage extends PagedResponse<OrderRow> {
   page: number
