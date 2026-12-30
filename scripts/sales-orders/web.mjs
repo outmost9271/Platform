@@ -22,11 +22,56 @@ export async function readSalesOrders(scope, batch, includeContracts = false) {
   function identity(row) {
     check(typeof row?._id === 'string' && /^[a-f0-9]{24}$/i.test(row._id) && row.tenant_id === scope.tenantId, 'identity')
     check(row.owner_department_id === scope.departmentId && ['云信安-销售部', '云信安销售部'].includes(row.owner_department)
-      && Array.isArray(row.owner) && row.owner.length === 1 && /^[1-9]\d*$/.test(row.owner[0]), 'department')
-    check(Number.isSafeInteger(row.last_modified_time) && row.last_modified_time > 0, 'revision')
+      && Array.isArray(row.owner) && row.owner.length === 1 && (typeof row.owner[0] === 'string' || Number.isSafeInteger(row.owner[0]))
+      && /^[1-9]\d*$/.test(row.owner[0]), 'department')
+    check(Number.isSafeInteger(row.last_modified_time) && row.last_modified_time > 0 && row.last_modified_time <= 253402300799999, 'revision')
     return { id: row._id, ownerId: String(row.owner[0]), modified: row.last_modified_time }
   }
+  function files(row) {
+    const list = row.field_1czFo__c ?? []
+    check(Array.isArray(list) && list.every(file => file && typeof file === 'object' && !Array.isArray(file)), 'attachment')
+    return list
+  }
+
+  // Exact readable field names distinguish empty values from a changed schema or a hidden field.
+  const required = {
+    name: '销售订单编号', project_name__c: '项目名称', account_id: '客户名称', original_salesperson__c: '原厂销售',
+    partner_name__c: '合作甲方名称', sales_type__c: '销售类型', company_name__c: '所属公司', field_s6ne4__c: '订单金额',
+    order_cost__c: '采购成本', owner: '负责人', department__c: '业绩部门', commission__c: '市场活动费用',
+    used_mktg_expense__c: '已使用市场活动费用', field_uhtC5__c: '剩余可申请市场活动费用', field_fcfuf__c: '毛利额',
+    gross_margin__c: '不含税毛利率', resource: '来源', record_type: '业务类型', business_type__c: '商务类型',
+    is_invoice_needed__c: '是否开票', invoice_type__c: '开票类型', invoice_email_address__c: '发票收件邮箱',
+    field_1czFo__c: '合同上传', contract_type__c: '合同类型', virtual_order__c: '是否利润计算',
+    target_profit_margin_hidde__c: '目标毛利额(隐藏)', remark: '备注', other_profit_recovery__c: '其他利润补回',
+    quality_assurance_period_d__c: '质保期天数', industry_scenario__c: '行业场景',
+    is_warranty_period_exist__c: '是否有质保', warranty_period__c: '质保期', service_deadline__c: '服务截止日期',
+    field_Vlbo9__c: '金牌预付款余额', gold_medal_deduction_amoun__c: '金牌扣款金额',
+  }
   if (batch === null) {
+    check(globalThis.crypto?.subtle, 'request')
+    const encoder = new TextEncoder()
+    const fields = [...Object.keys(required).filter(field => field !== 'field_1czFo__c' && field !== 'owner'),
+      'project_name__c__r', 'account_id__r', 'partner_name__c__r', 'industry_scenario__c__r',
+      'order_time', 'currency_unit', 'currency', 'life_status', 'order_status', 'sales_order_status']
+    async function indexEntry(row) {
+      const key = identity(row)
+      const person = row.owner__r
+      check((person?.id == null || String(person.id) === key.ownerId)
+        && (person?.dept == null || String(person.dept) === scope.departmentId)
+        && (person?.tenantId == null || String(person.tenantId) === scope.tenantId), 'department')
+      // Only ordered scalar projections enter the digest. Never hash an entire relation or a signed ticket.
+      const contracts = files(row).map(file => [file.filename, file.path, file.size])
+      const values = [scope.tenant, scope.employeeId, row.tenant_id, row.owner_department_id, row.owner_department,
+        key.id, key.modified, key.ownerId, typeof person === 'string' ? person : person?.nickname || person?.name,
+        fields.map(field => row[field]), row.department__c__l?.map(d => d.deptName), contracts]
+      const input = JSON.stringify(values, (_, value) => {
+        check(value == null || typeof value !== 'object' || Array.isArray(value), 'field')
+        return value
+      })
+      const hash = await crypto.subtle.digest('SHA-256', encoder.encode(input))
+      const digest = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('')
+      return { ...key, digest, contractCount: contracts.length }
+    }
     const rows = []
     let total
     do {
@@ -45,7 +90,7 @@ export async function readSalesOrders(scope, batch, includeContracts = false) {
         && page.offset === rows.length && page.limit === 100 && Array.isArray(page.dataList)
         && page.dataList.length === Math.min(100, total - rows.length), 'incomplete')
       for (const item of page.dataList) {
-        const key = identity(item)
+        const key = await indexEntry(item)
         check(!rows.length || rows.at(-1).id < key.id, 'revision')
         rows.push(key)
       }
@@ -53,27 +98,15 @@ export async function readSalesOrders(scope, batch, includeContracts = false) {
     return rows
   }
 
-  // Exact readable field names distinguish empty values from a changed schema or a hidden field.
-  const required = {
-    name: '销售订单编号', project_name__c: '项目名称', account_id: '客户名称', original_salesperson__c: '原厂销售',
-    partner_name__c: '合作甲方名称', sales_type__c: '销售类型', company_name__c: '所属公司', field_s6ne4__c: '订单金额',
-    order_cost__c: '采购成本', owner: '负责人', department__c: '业绩部门', commission__c: '市场活动费用',
-    used_mktg_expense__c: '已使用市场活动费用', field_uhtC5__c: '剩余可申请市场活动费用', field_fcfuf__c: '毛利额',
-    gross_margin__c: '不含税毛利率', resource: '来源', record_type: '业务类型', business_type__c: '商务类型',
-    is_invoice_needed__c: '是否开票', invoice_type__c: '开票类型', invoice_email_address__c: '发票收件邮箱',
-    field_1czFo__c: '合同上传', contract_type__c: '合同类型', virtual_order__c: '是否利润计算',
-    target_profit_margin_hidde__c: '目标毛利额(隐藏)', remark: '备注', other_profit_recovery__c: '其他利润补回',
-    quality_assurance_period_d__c: '质保期天数', industry_scenario__c: '行业场景',
-    is_warranty_period_exist__c: '是否有质保', warranty_period__c: '质保期', service_deadline__c: '服务截止日期',
-    field_Vlbo9__c: '金牌预付款余额', gold_medal_deduction_amoun__c: '金牌扣款金额',
-  }
   async function detail(key) {
     const { data: row, objectDescribeExt: description } = await post('WebDetail', {
       objectDataId: key.id, objectDescribeApiName: 'SalesOrderObj', fromRecycleBin: false,
       management: false, serializeEmpty: false, describeVersionMap: {}, layoutVersion: '',
     })
     const record = identity(row)
-    check(record.id === key.id && record.ownerId === key.ownerId && record.modified === key.modified, 'revision')
+    const attachments = files(row)
+    check(record.id === key.id && record.ownerId === key.ownerId && record.modified === key.modified
+      && attachments.length === key.contractCount, 'revision')
     check(description?.api_name === 'SalesOrderObj' && description.fields, 'schema')
     const fields = description.fields
     for (const [field, label] of Object.entries(required)) {
@@ -111,7 +144,7 @@ export async function readSalesOrders(scope, batch, includeContracts = false) {
       return new Date(Number(value) + 8 * 3600000).toISOString().slice(0, 10)
     }
     const resources = []
-    const contracts = (row.field_1czFo__c ?? []).map(file => {
+    const contracts = attachments.map(file => {
       check(typeof file.filename === 'string' && file.filename.trim() && !/[\r\n]/.test(file.filename)
         && Number.isSafeInteger(file.size) && file.size >= 0, 'attachment')
       if (includeContracts) {
