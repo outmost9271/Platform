@@ -158,7 +158,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
             select new { p.Id, p.Code, p.Name, p.Stage, p.Result, p.OpportunityAmount, p.EstimatedGrossProfit, p.ProjectStatus,
                 p.IsImportant, p.IsLowRisk, p.ProjectType, p.ExpectedSigningDate, p.UpdatedAt, p.OwnerId,
                 analysisCount = db.SalesProjectAnalysisArchives.Count(a => a.ProjectId == p.Id),
-                contacts = ContactsFrom(p.ContactIds, p.ContactNames),
+                p.ContactsUnknown, contacts = ContactsFrom(p.ContactIds, p.ContactNames),
                 channels = canReadChannels ? ChannelsFrom(p.ChannelIds, p.ChannelNames) : null,
                 stagePath = SalesProjectRules.StagePath(SalesProjectRules.IsSimplifiedType(p.ProjectType)),
                 customerName = c.FullName, ownerName = u.RealName == "" ? u.UserName : u.RealName })
@@ -186,7 +186,7 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
         var stageReady = SalesProjectRules.StageError(p.Stage, content, BusinessDate.FromInstant(p.CreatedAt)) == null;
         content.Events = [.. content.Events.Select(e => e.StageChange == null ? e : e with { StageChange = null })];
         return new { p.Id, p.Code, p.Name, p.CustomerId, p.OwnerId, p.Stage, p.Result,
-            contacts = ContactsFrom(p.ContactIds, p.ContactNames),
+            p.ContactsUnknown, contacts = ContactsFrom(p.ContactIds, p.ContactNames),
             channels = canReadChannels ? ChannelsFrom(p.ChannelIds, p.ChannelNames) : null,
             p.OpportunityAmount, p.EstimatedGrossProfit, p.ProjectStatus, p.IsImportant, p.IsLowRisk, p.ProjectType, p.ExpectedSigningDate,
             p.CompletedDate, p.CreatedAt, p.UpdatedAt, p.Version, content,
@@ -230,8 +230,10 @@ public sealed class SalesProjectsController(AppDbContext db, IAntiforgery antifo
             return BadRequest(Error("请选择有效的项目类型，项目推进后不能切换流程"));
         if (input.ExpectedSigningDate == DateOnly.MinValue || input.ExpectedSigningDate == DateOnly.MaxValue) return BadRequest(Error("请填写有效的预签时间"));
         if (await ValidateAssignment(input, actor, token) is { } error) return BadRequest(Error(error));
+        if (input.ContactsUnknown != (input.ContactIds.Length == 0))
+            return BadRequest(Error("请选择本客户的联系人或单独选择「未知」，不能同时选择"));
         var contacts = await db.SnapshotContactNames(input.CustomerId, input.ContactIds, token);
-        if (contacts is not { Length: > 0 }) return BadRequest(Error("请至少选择一位该客户的有效联系人，不能重复"));
+        if (contacts == null) return BadRequest(Error("请选择该客户的有效联系人，不能重复"));
 
         // Omitted or hidden channels survive edits, but never follow the project to another customer.
         string[]? channels = input.CustomerId == p.CustomerId ? null : [];

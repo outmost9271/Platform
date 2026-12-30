@@ -326,9 +326,9 @@ seed
             JOIN "ChannelContacts" p ON p."ChannelId" = s.id AND p."Id" = s.contact_id AND p."Name" = s.contact_name
             WHERE l."CustomerId" = f."CustomerId" AND p."CreatedAt" <= f."CreatedAt")) IS TRUE)
   FROM follow_ups f') == t ]]
-# Each ID/name pair must match a distinct target. Keep all six project link combinations balanced.
+# Unknown is explicit and has no contact rows. Keep all six real-contact combinations balanced.
 [[ $(sql 'WITH links AS (
-    SELECT cardinality("ContactIds") AS contacts, cardinality("ContactNames") AS contact_names,
+    SELECT "ContactsUnknown" AS unknown_contacts, cardinality("ContactIds") AS contacts, cardinality("ContactNames") AS contact_names,
         cardinality("ChannelIds") AS channels, cardinality("ChannelNames") AS channel_names,
         (SELECT count(DISTINCT c."Id") FROM unnest(p."ContactIds", p."ContactNames") t(id, name)
             JOIN "CustomerContacts" c ON c."Id" = t.id AND c."Name" = t.name
@@ -340,11 +340,14 @@ seed
     FROM "SalesProjects" p
   ), combinations AS (
     SELECT contacts, channels, count(*) AS n,
-        bool_and((contacts IN (1, 2) AND contacts = contact_names AND contacts = valid_contacts
+        bool_and((unknown_contacts = (contacts = 0) AND contacts IN (0, 1, 2)
+            AND contacts = contact_names AND contacts = valid_contacts
             AND channels IN (0, 1, 2) AND channels = channel_names AND channels = valid_channels) IS TRUE) AS valid
     FROM links GROUP BY contacts, channels
   )
-  SELECT count(*) = 6 AND max(n) - min(n) <= 1 AND bool_and(valid) FROM combinations') == t ]]
+  SELECT count(*) FILTER (WHERE contacts > 0) = 6 AND sum(n) FILTER (WHERE contacts = 0) = 1
+    AND max(n) FILTER (WHERE contacts > 0) - min(n) FILTER (WHERE contacts > 0) <= 1
+    AND bool_and(valid) FROM combinations') == t ]]
 # Visits select in project order, then in directory order within each channel. Check the stored snapshots, not just counts.
 [[ $(sql 'WITH visits AS (
     SELECT p."ContactIds", p."ChannelIds", (f->>$$createdAt$$)::timestamptz AS recorded,

@@ -16,6 +16,8 @@ public sealed class SalesProject
     [MaxLength(40)] public string Code { get; set; } = "XM" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
     [MaxLength(200)] public string Name { get; set; } = "";
     public Guid CustomerId { get; set; }
+    // Explicit choice, never a placeholder row in the customer's directory.
+    public bool ContactsUnknown { get; set; }
     // Ordered snapshots survive renames, deletions and changes to the customer's channel links.
     public Guid[] ContactIds { get; set; } = [];
     public string[] ContactNames { get; set; } = [];

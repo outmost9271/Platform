@@ -55,18 +55,19 @@ public sealed class SalesProjectListQuery
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesProjectInput(
     [Required, StringLength(200)] string Name,
-    Guid CustomerId, [Required, MinLength(1)] Guid[] ContactIds, Guid OwnerId,
+    Guid CustomerId, [Required] Guid[] ContactIds, Guid OwnerId,
     [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] decimal OpportunityAmount,
     [property: JsonNumberHandling(JsonNumberHandling.Strict)] decimal? EstimatedGrossProfit,
     [Required] string ProjectStatus, [Required] string ProjectType,
     [property: JsonRequired] DateOnly ExpectedSigningDate, Guid[]? ChannelIds = null,
-    bool IsImportant = false, bool IsLowRisk = false)
+    bool IsImportant = false, bool IsLowRisk = false, bool ContactsUnknown = false)
 {
     internal void Apply(SalesProject project, string[] contactNames, string[]? channelNames)
     {
         project.Name = Name.Trim();
         project.CustomerId = CustomerId;
         project.OwnerId = OwnerId;
+        project.ContactsUnknown = ContactsUnknown;
         project.ContactIds = ContactIds;
         project.ContactNames = contactNames;
         if (channelNames is not null)

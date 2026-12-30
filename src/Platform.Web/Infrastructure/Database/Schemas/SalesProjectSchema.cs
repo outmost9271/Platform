@@ -2,7 +2,7 @@ namespace Platform.Web.Infrastructure.Database.Schemas;
 
 internal static class SalesProjectSchema
 {
-    internal static readonly string ContactsCheck = "cardinality(\"ContactIds\") > 0 AND " + SnapshotCheck("Contact");
+    internal static readonly string ContactsCheck = "\"ContactsUnknown\" = (cardinality(\"ContactIds\") = 0) AND " + SnapshotCheck("Contact");
     internal const string StateCheck = """
         ("Stage" BETWEEN 1 AND 6 AND "Result" = 'open' AND "CompletedDate" IS NULL)
         OR ("Stage" = 7 AND "Result" IN ('won','lost','invalid') AND "CompletedDate" IS NOT NULL)

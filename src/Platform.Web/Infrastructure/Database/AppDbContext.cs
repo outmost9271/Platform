@@ -101,6 +101,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
         builder.Entity<SalesProject>(entity =>
         {
             entity.Property(p => p.Version).IsConcurrencyToken();
+            entity.Property(p => p.ContactsUnknown).HasDefaultValue(false);
             entity.Property(p => p.IsImportant).HasDefaultValue(false);
             entity.Property(p => p.IsLowRisk).HasDefaultValue(false);
             entity.HasIndex(p => p.Code).IsUnique();

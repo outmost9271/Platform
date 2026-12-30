@@ -463,6 +463,49 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
     }
 
     [Fact]
+    public async Task UnknownProjectContactsAreAnExplicitChoiceNotADirectoryOrFollowUpContact()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        const string root = "/api/sales-projects";
+        var customer = await Customer(sales);
+        var unknown = new SalesProjectInput("待确认联系人", customer, [], sales.UserId, 50000, 10000,
+            "sprint", "initialContact", Expected, ContactsUnknown: true);
+        var id = (await Send(client, root, unknown)).GetProperty("id").GetGuid();
+        var path = $"{root}/{id}";
+        var project = await Detail(sales, id);
+        var list = await Read(client, $"{root}?customerId={customer}");
+        foreach (var value in new[] { project, Assert.Single(list.GetProperty("items").EnumerateArray()) })
+        {
+            Assert.True(value.GetProperty("contactsUnknown").GetBoolean());
+            AssertLinks(value, [], []);
+        }
+        Assert.Empty((await Read(client, $"{root}/contacts?customerId={customer}")).EnumerateArray());
+
+        var known = await Input(sales, customer);
+        var contactId = Assert.Single(known.ContactIds);
+        var options = await Read(client, path + "/follow-up-options");
+        Assert.Empty(options.GetProperty("contacts").EnumerateArray());
+        await BadRequest(client, path + "/follow-ups", new SalesFollowUpInput(Version(project), BeijingToday, "不能跟进未知对象"));
+        await BadRequest(client, path + "/follow-ups", new SalesFollowUpInput(Version(project), BeijingToday, "未关联的联系人", ContactIds: [contactId]));
+
+        project = await Send(client, path + "/basic", new SalesProjectEdit(Version(project), known), true);
+        Assert.False(project.GetProperty("contactsUnknown").GetBoolean());
+        AssertLinks(project, [(contactId, "张工")], []);
+        project = await Send(client, path + "/follow-ups", new SalesFollowUpInput(Version(project), BeijingToday, "已面谈", ContactIds: [contactId]));
+        var channel = Assert.Single(await LinkChannels(client, customer));
+        var person = await AddChannelContact(client, channel.Id, "渠道代表");
+        project = await Send(client, path + "/basic", new SalesProjectEdit(Version(project), unknown with { ChannelIds = [channel.Id] }), true);
+        Assert.True(project.GetProperty("contactsUnknown").GetBoolean());
+        AssertLinks(project, [], [channel]);
+        AssertJson(Assert.Single(FollowUps(project).EnumerateArray()).GetProperty("contacts"), new[] { new { id = contactId, name = "张工" } });
+        Assert.Empty((await Read(client, path + "/follow-up-options")).GetProperty("contacts").EnumerateArray());
+        project = await Send(client, path + "/follow-ups", new SalesFollowUpInput(Version(project), BeijingToday, "与渠道沟通",
+            Channels: [new(channel.Id, [person])]));
+        Assert.Equal(2, FollowUps(project).GetArrayLength());
+        Assert.True((await Detail(sales, id)).GetProperty("contactsUnknown").GetBoolean());
+    }
+
+    [Fact]
     public async Task InvalidLinksNeverCreateOrEditProjects()
     {
         var sales = await Login(); using var client = sales.Client;
@@ -483,12 +526,18 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         var missing = JsonSerializer.SerializeToNode(input, ProjectJson.Options)!.AsObject();
         Assert.True(missing.Remove("contactIds"));
         await Reject(missing);
+        missing["contactsUnknown"] = true;
+        await Reject(missing);
+        missing.Remove("contactsUnknown");
         missing["contactId"] = contactId;
         await Reject(missing);
         missing["contactIds"] = new JsonArray(contactId);
         await Reject(missing);
         await Reject(input with { ContactIds = null! });
         await Reject(input with { ContactIds = [] });
+        await Reject(input with { ContactsUnknown = true });
+        await Reject(input with { ContactsUnknown = true, ContactIds = null! });
+        await Reject(input with { ContactsUnknown = true, ContactIds = [Guid.Empty] });
         foreach (var invalid in new[] { Guid.Empty, Guid.NewGuid(), contactId, other.ContactIds[0] })
             await Reject(input with { ContactIds = [contactId, invalid] });
         foreach (var invalid in new[] { Guid.Empty, Guid.NewGuid(), channel.Id, foreign.Id })
@@ -1663,7 +1712,7 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
             SELECT column_name::text AS "Value" FROM information_schema.columns
             WHERE table_schema = current_schema() AND table_name = 'SalesProjects' AND is_nullable = 'NO'
             """).ToArrayAsync(Token);
-        foreach (var column in new[] { "ContactIds", "ContactNames", "ChannelIds", "ChannelNames",
+        foreach (var column in new[] { "ContactsUnknown", "ContactIds", "ContactNames", "ChannelIds", "ChannelNames",
             "ProjectStatus", "ProjectType", "ExpectedSigningDate", "OpportunityAmount", "EstimatedGrossProfit" })
             Assert.Contains(column, required);
         Assert.False(await db.Database.SqlQueryRaw<bool>("""
@@ -1683,6 +1732,11 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         emptyContacts.ContactIds = [];
         emptyContacts.ContactNames = [];
         await CheckConstraint(emptyContacts, "CK_SalesProjects_Contacts");
+        var mixed = ProjectRow(input);
+        mixed.ContactsUnknown = true;
+        await CheckConstraint(mixed, "CK_SalesProjects_Contacts");
+        mixed.ContactIds = [];
+        await CheckConstraint(mixed, "CK_SalesProjects_Contacts");
         const string profitCheck = "CK_SalesProjects_EstimatedGrossProfit";
         foreach (var profit in new[] { -1m, 0m, 0.009m, 1.230m, 1.239m, input.OpportunityAmount + 0.01m })
             await CheckConstraint(ProjectRow(input with { EstimatedGrossProfit = profit }), profitCheck);

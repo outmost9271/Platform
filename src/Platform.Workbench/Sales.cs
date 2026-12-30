@@ -29,6 +29,7 @@ internal static partial class Workbench
 
         var week = today.DayNumber - WeekOf(today).Start.DayNumber;
         var projects = new List<SalesProject>();
+        var linkedProjectCount = 0;
         var qiaotong = db.Channels.Local.Single(c => c.FullName == "湖南桥桐系统集成有限公司");
         var senxu = db.Channels.Local.Single(c => c.FullName == "杭州森序数据技术有限公司");
         var gesong = db.Channels.Local.Single(c => c.FullName == "南京格嵩图文科技有限公司");
@@ -47,7 +48,7 @@ internal static partial class Workbench
         Add(1, 3, 1, week, "文件存储服务续签", 148_000, "共享盘剩余容量不足一成，续签时需为设计文档留出两年增量。", "服务预算十五万元，扩容另行核价。",
             criterion: "部门共享目录按月统计用量，容量不足时提前告警。", projectType: "renewal");
         Add(2, 6, 1, 8, "分支桌面远程支持", 96_000, "三处办事点没有常驻网管，需统一接听报障并派员上门。", "拟按每月八千元采购。",
-            criterion: "各办事点通过同一入口报障并查询进度。", analysis: AnalysisProgress.NotStarted);
+            criterion: "各办事点通过同一入口报障并查询进度。", analysis: AnalysisProgress.NotStarted, contactsUnknown: true);
 
         Add(3, 4, 2, 5, "跨楼宇万兆互联", 226_000, "办公楼之间传输大文件时会挤占语音带宽。", "网络改造批复二十四万元。",
             "两路光纤分担流量，语音单独保障。", "物业同意使用两条不同的弱电井。", "跨楼双路上联，单路检修不中断通话。",
@@ -214,7 +215,7 @@ internal static partial class Workbench
             (int Ago, string Text, string Next)? visit = null, SalesOffer[]? offers = null, (string Result, string Summary)? outcome = null,
             DateOnly? opened = null, string? projectStatus = null, string projectType = "initialContact", DateOnly? expectedSigningDate = null,
             AnalysisProgress analysis = AnalysisProgress.Evaluation, UserInfo? visitAuthor = null,
-            bool isImportant = false, bool isLowRisk = false, bool closeFromDiscovery = false)
+            bool isImportant = false, bool isLowRisk = false, bool closeFromDiscovery = false, bool contactsUnknown = false)
         {
             var path = SalesProjectRules.StagePath(SalesProjectRules.IsSimplifiedType(projectType)).Select(n => SalesProjectRules.Stages[n - 1]).ToList();
             if (closeFromDiscovery) {
@@ -231,11 +232,12 @@ internal static partial class Workbench
             var remaining = path.Count - stageIndex - 1;
             var account = clients[client % clients.Length];
             var customer = account.Customer;
-            // 两位年初已在职的联系人中，原跟进对象排首位；每六个项目覆盖全部组合，不消耗共享随机序列。
+            // 明确选择未知的样例只跟进渠道；其余项目每六个覆盖全部组合。
             var (contact, secondContact) = projectType == "renewal"
                 ? (account.Buyer, account.Contact) : (account.Contact, account.Buyer);
-            var contactCount = 1 + projects.Count % 2;
-            var channelCount = projects.Count % 3;
+            var contactCount = contactsUnknown ? 0 : 1 + linkedProjectCount % 2;
+            var channelCount = contactsUnknown ? 1 : linkedProjectCount % 3;
+            if (!contactsUnknown) linkedProjectCount++;
             var contacts = new[] { contact, secondContact }.Take(contactCount).ToArray();
             var channels = account.Channels.Take(channelCount).ToArray();
             var seller = people[owner];
@@ -246,6 +248,7 @@ internal static partial class Workbench
             if (closingDay > today) closingDay = today;
             var project = new SalesProject {
                 Name = account.Alias + title, OwnerId = seller.Id, CustomerId = customer.Id,
+                ContactsUnknown = contactsUnknown,
                 ContactIds = [.. contacts.Select(c => c.Id)], ContactNames = [.. contacts.Select(c => c.Name)],
                 ChannelIds = [.. channels.Select(c => c.Id)], ChannelNames = [.. channels.Select(c => c.FullName)],
                 OpportunityAmount = amount, EstimatedGrossProfit = estimate,
@@ -350,7 +353,7 @@ internal static partial class Workbench
                     continue;
                 }
                 if (!SalesProjectRules.StageReady(def.Number, content)) throw new InvalidOperationException(project.Name);
-                if (def.Number == 2) Follow(day, $"{contact.Name}反馈：{feedback}", $"与技术组核对验收口径：{criterion}",
+                if (def.Number == 2 && !contactsUnknown) Follow(day, $"{contact.Name}反馈：{feedback}", $"与技术组核对验收口径：{criterion}",
                     customerCount: 1, contactsPerChannel: 0, at: At(day, hour, 30));
                 var advance = def.Number == SalesProjectRules.QuoteStage ? At(StageDay(i + 1), 16) : At(day, hour, 45);
                 project.Stage = path[i + 1].Number;
@@ -368,7 +371,8 @@ internal static partial class Workbench
                 var day = created.AddDays(n * duration / Math.Max(1, count - 1));
                 if (content.FollowUps.Any(f => f.Date == day)) continue;
                 var item = ProjectNotes[n];
-                Follow(day, $"{contact.Name} · {title}：{item.Text}", item.Next,
+                var subject = contactsUnknown ? channels[0].FullName : contact.Name;
+                Follow(day, $"{subject} · {title}：{item.Text}", item.Next,
                     customerCount: contactCount, contactsPerChannel: 2);
             }
             content.FollowUps = [.. content.FollowUps.OrderByDescending(f => f.Date).ThenByDescending(f => f.CreatedAt)];
