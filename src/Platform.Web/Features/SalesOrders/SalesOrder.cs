@@ -1,0 +1,36 @@
+using Microsoft.EntityFrameworkCore;
+using Platform.Web.Features.DirectorySync;
+
+namespace Platform.Web.Features.SalesOrders;
+
+internal sealed class SalesOrder
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Tenant { get; set; } = null!;
+    public string SourceId { get; set; } = null!;
+    public string? Number { get; set; }
+    public string? Name { get; set; }
+    public string OwnerId { get; set; } = null!;
+    public string OwnerName { get; set; } = null!;
+    public string? CustomerName { get; set; }
+    public decimal? Amount { get; set; }
+    public string? Currency { get; set; }
+    public DateOnly? OrderDate { get; set; }
+    public string? Status { get; set; }
+    public string? ProjectName { get; set; }
+    public string? Remark { get; set; }
+    public DateTimeOffset? SourceModifiedAt { get; set; }
+    public DateTimeOffset SyncedAt { get; set; }
+    public bool Active { get; set; }
+    public Guid RunId { get; set; }
+
+    internal static void Configure(ModelBuilder model)
+    {
+        var orders = model.Entity<SalesOrder>();
+        orders.ToTable("SalesOrders", table => table.HasCheckConstraint("CK_SalesOrders_OwnerId", "\"OwnerId\" ~ '^[0-9]+$'"));
+        orders.Property(o => o.Amount).HasColumnType("numeric");
+        orders.HasIndex(o => new { o.Tenant, o.SourceId }).IsUnique();
+        orders.HasIndex(o => new { o.OwnerId, o.SyncedAt }).HasFilter("\"Active\"");
+        orders.HasOne<SyncRun>().WithMany().HasForeignKey(o => o.RunId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
