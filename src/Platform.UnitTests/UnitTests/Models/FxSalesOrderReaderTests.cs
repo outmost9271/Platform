@@ -95,7 +95,7 @@ public class FxSalesOrderReaderTests
             var files = Assert.Single(source.WebDetails!).Value.ContractFiles!;
             var body = new byte[32];
             var hash = SHA256.HashData(body);
-            byte[] frame = [.. Convert.FromHexString(files[0].Id), .. hash, .. body, (byte)'O', complete ? (byte)'K' : (byte)'X'];
+            byte[] frame = [.. Convert.FromHexString(files[0].Id), .. hash, 0, 0, 0, 32, .. body, (byte)'O', complete ? (byte)'K' : (byte)'X'];
             using var channel = new Channel(frame);
             var path = SalesOrderContract.StorageKey(Convert.ToHexStringLower(hash));
             var ct = TestContext.Current.CancellationToken;
@@ -113,6 +113,17 @@ public class FxSalesOrderReaderTests
             }
         }
         finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public void OnlyJpegAttachmentsMayHaveDifferentDownloadSize()
+    {
+        var original = new SalesOrderContract(new string('a', 64), "example.pdf", 32, new string('b', 64));
+        Assert.False(original.AcceptsLength(80));
+        var image = original with { Name = "image.JPG" };
+        Assert.True(image.AcceptsLength(80));
+        Assert.False(image.AcceptsLength(0));
+        Assert.False(image.AcceptsLength(65 * 1024 * 1024));
     }
 
     [Fact]

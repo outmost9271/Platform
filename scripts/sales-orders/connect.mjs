@@ -114,11 +114,11 @@ const server = createServer(async socket => {
     socket.setTimeout(10000, () => socket.destroy())
     const lines = commands(socket)
     const { value } = await lines.next()
-    if (value !== 'orders-v2:preview' && value !== 'orders-v2:apply') return socket.destroy()
+    if (value !== 'orders-v3:preview' && value !== 'orders-v3:apply') return socket.destroy()
     socket.setTimeout(0)
     browser(['--tab', tab, 'tab', 'keep', 'live'])
     live = true
-    await collect(socket, lines, value === 'orders-v2:apply')
+    await collect(socket, lines, value === 'orders-v3:apply')
   } catch (error) {
     const reason = /^[a-z]{1,20}$/.test(error.message) ? error.message : 'request'
     console.error('订单或合同传输中止：', reason)

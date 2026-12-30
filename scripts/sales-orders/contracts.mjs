@@ -22,7 +22,9 @@ export function splitContracts(orders, tenantId) {
         || !link.searchParams.get('Sig') || !link.searchParams.get('Fid')) throw new Error('host')
       const id = digest(JSON.stringify([tenantId, row.id, index, source, name, size])).toString('hex')
       if (tickets.has(id)) throw new Error('attachment')
-      tickets.set(id, { link, size })
+      const jpeg = /\.jpe?g$/i.test(name)
+      if (jpeg && !link.searchParams.has('acModel')) link.href += '&acModel=attachment'
+      tickets.set(id, { link, size, jpeg })
       return { id, name, size }
     })
     delete row.resources
@@ -30,7 +32,7 @@ export function splitContracts(orders, tenantId) {
   return tickets
 }
 
-async function original({ link, size }, signal, get) {
+async function original({ link, size, jpeg }, signal, get) {
   const response = await get(link, {
     method: 'GET', redirect: 'error', credentials: 'omit', cache: 'no-store',
     signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
@@ -39,20 +41,27 @@ async function original({ link, size }, signal, get) {
     await response.body?.cancel()
     throw new Error('response')
   }
-  const bytes = Buffer.alloc(size)
-  let offset = 0
+  const chunks = []
+  let length = 0
   for await (const chunk of response.body) {
-    if (offset + chunk.length > size) throw new Error('length')
-    bytes.set(chunk, offset)
-    offset += chunk.length
+    length += chunk.length
+    if (length > (jpeg ? maxFile : size)) throw new Error('length')
+    chunks.push(chunk)
   }
-  if (offset !== size || /^\s*(?:<!doctype\s+html|<html\b|<\?xml\b|\{\s*")/i.test(bytes.toString('utf8', 0, 192))) {
+  const bytes = Buffer.concat(chunks, length)
+  if (jpeg) {
+    // The web download can differ from the uploaded JPEG. Accept only the full attachment
+    // response, never a preview; the caller checks two independent reads on size changes.
+    if (!/^image\/jpeg(?:;|$)/i.test(response.headers.get('content-type') ?? '') ||
+      !/^attachment(?:;|$)/i.test(response.headers.get('content-disposition') ?? '') ||
+      length < 5 || bytes.readUIntBE(0, 3) !== 0xffd8ff || bytes.readUInt16BE(length - 2) !== 0xffd9) throw new Error('jpeg')
+  } else if (length !== size || /^\s*(?:<!doctype\s+html|<html\b|<\?xml\b|\{\s*")/i.test(bytes.toString('utf8', 0, 192))) {
     throw new Error('length')
   }
   return bytes
 }
 
-// Each binary frame is the expected ID, a digest and exactly the declared number of bytes.
+// Each frame carries the expected ID, digest, actual byte length (big endian) and body.
 // Limit network and memory independently of the number of orders and honor socket backpressure.
 export async function sendContracts(socket, tickets, ids, get = fetch) {
   if (!Array.isArray(ids) || new Set(ids).size !== ids.length || ids.some(id => !tickets.has(id))) throw new Error('manifest')
@@ -61,13 +70,22 @@ export async function sendContracts(socket, tickets, ids, get = fetch) {
   socket.once('close', stop)
   let next = 0
   let sent = 0
+  let corrected = 0
   const worker = async () => {
     while (next < ids.length && !abort.signal.aborted) {
       const id = ids[next++]
-      const bytes = await original(tickets.get(id), abort.signal, get)
+      const ticket = tickets.get(id)
+      const bytes = await original(ticket, abort.signal, get)
+      if (ticket.jpeg && bytes.length !== ticket.size) {
+        const repeat = await original(ticket, abort.signal, get)
+        if (!bytes.equals(repeat)) throw new Error('inconsistent')
+        corrected++
+      }
       if (abort.signal.aborted) return
       // Keep each header and payload together even when other workers are ready.
-      socket.write(Buffer.concat([Buffer.from(id, 'hex'), digest(bytes)]))
+      const length = Buffer.alloc(4)
+      length.writeUInt32BE(bytes.length)
+      socket.write(Buffer.concat([Buffer.from(id, 'hex'), digest(bytes), length]))
       if (!socket.write(bytes)) await once(socket, 'drain', { signal: abort.signal })
       sent++
       if (sent % 100 === 0 || sent === ids.length) console.log(`已传输 ${sent}/${ids.length} 个合同原件。`)
@@ -76,6 +94,7 @@ export async function sendContracts(socket, tickets, ids, get = fetch) {
   try {
     await Promise.all(Array.from({ length: Math.min(3, ids.length) }, worker))
     if (sent !== ids.length) throw new Error('transfer')
+    if (corrected) console.log(`已双读核对 ${corrected} 个与来源标注大小不同的 JPEG 下载文件。`)
   } finally {
     stop()
     socket.off('close', stop)

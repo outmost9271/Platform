@@ -97,7 +97,7 @@ internal static class SalesOrderWebSource
             using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
             await socket.ConnectAsync(new UnixDomainSocketEndPoint(SocketPath), ct);
             await using var stream = new NetworkStream(socket);
-            await stream.WriteAsync(transfer == null ? "orders-v2:preview\n"u8.ToArray() : "orders-v2:apply\n"u8.ToArray(), ct);
+            await stream.WriteAsync(transfer == null ? "orders-v3:preview\n"u8.ToArray() : "orders-v3:apply\n"u8.ToArray(), ct);
             var header = new byte[4];
             await stream.ReadExactlyAsync(header, ct);
             var length = BinaryPrimitives.ReadInt32BigEndian(header);

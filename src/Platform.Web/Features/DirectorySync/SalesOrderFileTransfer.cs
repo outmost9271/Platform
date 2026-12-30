@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -24,7 +25,7 @@ internal sealed class SalesOrderFileTransfer(AppDbContext db, SyncHistory histor
             for (var i = 0; i < files.Length; i++)
             {
                 var item = files[i];
-                if (saved.TryGetValue(item.Id, out var old) && item.Name == old.Name && item.Size == old.Size &&
+                if (saved.TryGetValue(item.Id, out var old) && item.Name == old.Name && item.AcceptsLength(old.Size) &&
                     await VerifiedAsync(storage, old, ct)) files[i] = old;
                 else missing.Add(item.Id, (files, i));
             }
@@ -40,16 +41,23 @@ internal sealed class SalesOrderFileTransfer(AppDbContext db, SyncHistory histor
         {
             await channel.WriteAsync(JsonSerializer.SerializeToUtf8Bytes(missing.Keys), ct);
             await channel.WriteAsync("\n"u8.ToArray(), ct);
-            var header = new byte[64];
+            var header = new byte[68];
+            long received = 0;
             while (missing.Count > 0)
             {
                 await channel.ReadExactlyAsync(header, ct);
                 var id = Convert.ToHexStringLower(header.AsSpan(0, 32));
                 if (!missing.Remove(id, out var target)) throw new SyncGuardException("合同附件重复或不属于本批订单。");
-                var file = target.Files[target.Index] with { Sha256 = Convert.ToHexStringLower(header.AsSpan(32)) };
-                var bytes = new byte[checked((int)file.Size)];
+                var declared = target.Files[target.Index];
+                var length = BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(64));
+                if (!declared.AcceptsLength(length) || (received += length) > 2L * 1024 * 1024 * 1024)
+                    throw new SyncGuardException("合同原件大小不符或超限。");
+                var file = declared with { Size = length, Sha256 = Convert.ToHexStringLower(header.AsSpan(32, 32)) };
+                var bytes = new byte[length];
                 await channel.ReadExactlyAsync(bytes, ct);
-                if (!SHA256.HashData(bytes).AsSpan().SequenceEqual(header.AsSpan(32)))
+                if (declared.Size != length && (length < 5 || bytes[0] != 255 || bytes[1] != 216 || bytes[2] != 255 || bytes[^2] != 255 || bytes[^1] != 217))
+                    throw new SyncGuardException("合同 JPEG 文件不完整。");
+                if (!SHA256.HashData(bytes).AsSpan().SequenceEqual(header.AsSpan(32, 32)))
                     throw new SyncGuardException("合同文件传输校验不一致。");
                 if (!await VerifiedAsync(storage, file, ct))
                 {

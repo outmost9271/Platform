@@ -88,7 +88,8 @@ test('原件只使用本批核准的文件地址，清单不含地址，字节�
   const frame = Buffer.concat(chunks)
   assert.equal(frame.subarray(0, 32).toString('hex'), id)
   assert.equal(frame.subarray(32, 64).toString('hex'), createHash('sha256').update(body).digest('hex'))
-  assert.deepEqual(frame.subarray(64), body)
+  assert.equal(frame.readUInt32BE(64), body.length)
+  assert.deepEqual(frame.subarray(68), body)
   await assert.rejects(sendContracts(socket, tickets, ['wrong']), /manifest/)
   await assert.rejects(sendContracts(socket, tickets, [id], () => new Response('short')), /length/)
   await assert.rejects(sendContracts(socket, tickets, [id], () => new Response('<html>'.padEnd(30))), /length/)
@@ -102,6 +103,28 @@ test('原件只使用本批核准的文件地址，清单不含地址，字节�
     altered[0].resources[0].url = url
     assert.throws(() => splitContracts(altered, scope.tenantId), /host/)
   }
+  socket.destroy()
+})
+
+test('网页 JPEG 大小不一致时仅接受完整且两次相同的下载件', async () => {
+  const id = 'c'.repeat(64)
+  const tickets = new Map([[id, { link: 'https://img.fxiaoke.com/', size: 60, jpeg: true }]])
+  const body = Buffer.from([255, 216, 255, 1, 2, 3, 255, 217])
+  const response = bytes => new Response(bytes, { headers: { 'content-type': 'image/jpeg', 'content-disposition': 'attachment; filename=test.jpg' } })
+  const socket = new PassThrough()
+  const frames = []
+  socket.on('data', chunk => frames.push(chunk))
+  let calls = 0
+  await sendContracts(socket, tickets, [id], () => { calls++; return response(body) })
+  assert.equal(calls, 2)
+  assert.equal(Buffer.concat(frames).readUInt32BE(64), body.length)
+  assert.deepEqual(Buffer.concat(frames).subarray(68), body)
+  await assert.rejects(sendContracts(socket, tickets, [id], () => response(body.subarray(0, 7))), /jpeg/)
+  await assert.rejects(sendContracts(socket, tickets, [id], () => {
+    const changed = Buffer.from(body)
+    changed[3] = calls++
+    return response(changed)
+  }), /inconsistent/)
   socket.destroy()
 })
 

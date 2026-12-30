@@ -84,8 +84,8 @@ internal sealed class SalesOrderPlan(AppDbContext db, SyncHistory history, Sales
     {
         var previous = saved == null ? [] : history.Read<SalesOrderContract[]>(saved);
         if (previous.Length == files.Length && previous.Zip(files).All(pair =>
-            pair.First.Id == pair.Second.Id && pair.First.Name == pair.Second.Name && pair.First.Size == pair.Second.Size &&
-            (pair.Second.Sha256.Length == 0 || pair.First.Sha256 == pair.Second.Sha256))) return false;
+            pair.First.Id == pair.Second.Id && pair.First.Name == pair.Second.Name &&
+            (pair.Second.Sha256.Length == 0 ? pair.Second.AcceptsLength(pair.First.Size) : pair.First == pair.Second))) return false;
         changes.Add(new FieldChange("合同原件", $"{previous.Length} 个", $"{files.Length} 个"));
         return true;
     }
