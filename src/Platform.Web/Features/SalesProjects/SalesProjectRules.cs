@@ -22,7 +22,7 @@ public static class SalesProjectRules
         new(3, "推动立项", ["客户决策与审批流程", "预算落实情况", "立项安排"], ["分析决策/审批流程", "获得组织认可/支持", "协助客户立项"]),
         new(QuoteStage, "引导采购", ["采购方式", "采购要求", "关键时间", "投标准备要求"], ["赢单策略/引导采购方式", "厂商/渠道竞合分析", "设计采购文件/推动挂标"]),
         new(5, "制定投标策略", ["投标策略", "材料准备说明"], ["招标文件及分析", "标书检查及投标预演", "获得评委认可和支持"]),
-        new(ClosingStage, "项目完结", ["项目结果", "完结日期", "实际签约金额", "项目总结"], ["确认供货回款细节", "完成合同链签约", "完成发货确认订单"])
+        new(ClosingStage, "项目完结", ["项目结果"], [])
     ];
 
     private static readonly HashSet<string> AnalysisKeys = [
@@ -86,49 +86,33 @@ public static class SalesProjectRules
     public static bool StageReady(int stage, ProjectContent content) => StageError(stage, content) == null;
 
     // Only the saved work of the current stage gates advancement.
-    internal static string? StageError(int number, ProjectContent content, DateOnly created = default)
+    internal static string? StageError(int number, ProjectContent content)
     {
         if (number is < 1 or > ClosingStage) return "当前项目阶段不可推进";
         var stage = Stages[number - 1];
         var data = content.Stages.GetValueOrDefault(number) ?? new ProjectStageData();
-        var nonWinning = stage.Number == ClosingStage && data.Fields.GetValueOrDefault("项目结果") != "won";
         var fields = new List<string>();
         if (stage.Number == 1 && string.IsNullOrWhiteSpace(content.Requirement)) fields.Add("客户需求");
         if (stage.Number == 1 && string.IsNullOrWhiteSpace(content.Budget)) fields.Add("预算或资金情况");
         foreach (var field in stage.Fields)
-        {
-            if (nonWinning && field == "实际签约金额") continue;
             if (string.IsNullOrWhiteSpace(data.Fields.GetValueOrDefault(field))) fields.Add(field);
-        }
         var actions = new List<string>();
         if (fields.Count > 0) actions.Add("填写：" + string.Join('、', fields));
-        if (!nonWinning)
-        {
-            var tasks = stage.Tasks.Where(t => !data.CompletedTasks.Contains(t)).ToArray();
-            if (tasks.Length > 0) actions.Add("勾选：" + string.Join('、', tasks));
-        }
-        if (stage.Number == ClosingStage && ClosingError(data, created, content.EarlyClosingFrom.HasValue) is { } invalid) actions.Add(invalid);
+        var tasks = stage.Tasks.Where(t => !data.CompletedTasks.Contains(t)).ToArray();
+        if (tasks.Length > 0) actions.Add("勾选：" + string.Join('、', tasks));
+        if (stage.Number == ClosingStage && ClosingError(data, content.EarlyClosingFrom.HasValue) is { } invalid) actions.Add(invalid);
         if (actions.Count > 0) actions.Add("保存阶段");
         if (stage.Number == QuoteStage && !QuoteApproved(content))
             actions.Add(content.Quotes.Any(q => q.Status == "pending") ? "等待报价审批通过" : "在「报价单」中提交报价并通过全部审批");
         return actions.Count == 0 ? null : $"「{stage.Name}」：{string.Join('；', actions)}";
     }
 
-    // Incomplete drafts are allowed. Signed amounts and fulfilment checks belong only to wins.
-    internal static string? ClosingError(ProjectStageData data, DateOnly created, bool earlyClosing)
+    // A draft may be empty. StageError requires the saved outcome before confirmation.
+    internal static string? ClosingError(ProjectStageData data, bool earlyClosing)
     {
         var result = data.Fields.GetValueOrDefault("项目结果", "");
         if (earlyClosing && result == "won") return "提前完结只能选择输单或无效，赢单请回退后按正常流程推进";
-        if (result.Length > 0 && !IsCompletionResult(result)) return "请选择有效的项目结果";
-        var date = data.Fields.GetValueOrDefault("完结日期", "");
-        if (date.Length > 0 && (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
-            || day < created || day > BusinessDate.Today)) return "完结日期须在项目创建日至今天之间";
-        var amount = data.Fields.GetValueOrDefault("实际签约金额", "");
-        if (result != "won" && (amount.Length > 0 || data.CompletedTasks.Count != 0)) return "仅赢单可登记签约金额和确认供货事项";
-        if (amount.Length > 0 && (!System.Text.RegularExpressions.Regex.IsMatch(amount, @"\A[0-9]{1,13}(\.[0-9]{1,2})?\z")
-            || !decimal.TryParse(amount, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value)
-            || value is <= 0 or > MaxTotal)) return "实际签约金额须大于零且不超过一万亿元，最多两位小数";
-        return null;
+        return result.Length > 0 && !IsCompletionResult(result) ? "请选择有效的项目结果" : null;
     }
 
     internal static bool BlocksSubmission(ProjectQuote quote) => quote.Status is "pending" or "approved";
@@ -178,8 +162,8 @@ public static class SalesProjectRules
 
     public static bool CanComplete(int stage, ProjectContent content) => CompletionError(stage, content) == null;
 
-    internal static string? CompletionError(int stage, ProjectContent content, DateOnly created = default) => stage == ClosingStage
-        ? StageError(stage, content, created) : "请先按流程进入「项目完结」阶段";
+    internal static string? CompletionError(int stage, ProjectContent content) => stage == ClosingStage
+        ? StageError(stage, content) : "请先按流程进入「项目完结」阶段";
 
     internal static ProjectApprovalSettings ApprovalSettings(List<ProjectApprovalRoute> routes, Guid? defaultRouteId,
         List<ProjectApprovalAssignment> assignments)

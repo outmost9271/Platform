@@ -156,8 +156,7 @@ async function setup(page: Page, userId: string, isAdmin = false) {
       { number: 3, name: '推动立项', fields: [], tasks: [] },
       { number: 4, name: '引导采购', fields: [], tasks: [] },
       { number: 5, name: '制定投标策略', fields: ['投标策略'], tasks: [] },
-      { number: 6, name: '项目完结', fields: ['项目结果', '完结日期', '实际签约金额', '项目总结'],
-        tasks: ['确认供货回款细节', '完成合同链签约', '完成发货确认订单'] },
+      { number: 6, name: '项目完结', fields: ['项目结果'], tasks: [] },
     ],
   }
   const project = projectFixture()
@@ -220,8 +219,9 @@ test('short-procurement', { tag: '@简化流程的第二步等待审批，通过
   await close.click()
   await expect(page.getByRole('heading', { name: '项目完结' })).toBeVisible()
   await page.getByRole('radio', { name: '赢单' }).check()
-  await expect(page.getByLabel('实际签约金额')).toHaveValue(String(quote.total))
-  await expect(page.getByRole('group', { name: '项目完结确认事项' }).getByRole('checkbox')).toHaveCount(3)
+  await expect(page.getByLabel('实际签约金额')).toHaveCount(0)
+  await expect(page.getByRole('group', { name: '项目完结确认事项' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '保存阶段' })).toBeEnabled()
   await expect(page.getByRole('button', { name: '确认完结' })).toBeDisabled()
 })
 
@@ -747,7 +747,7 @@ test('draft-management', { tag: '@引导采购前可新建及删除编制中的�
   project.result = 'won'
   project.completedDate = date
   project.content.completedBy = project.ownerId
-  project.content.stages[6] = { fields: { 项目结果: 'won', 项目总结: '选型通过，已签约' }, completedTasks: [] }
+  project.content.stages[6] = { fields: { 项目结果: 'won' }, completedTasks: [] }
   project.version++
   await page.reload()
   await expect(quoteRow(page, approved)).toBeVisible()

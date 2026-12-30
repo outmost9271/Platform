@@ -19,7 +19,7 @@ async function setup(page: Page, reviewer = false) {
     userId: reviewer ? 'reviewer' : 'owner', isAdmin: true, canApprove: true, canReadChannels: true, requestToken: 'fixture',
     users: [{ id: 'owner', name: '销售代表' }, { id: 'sales', name: '销售主管' }, { id: 'reviewer', name: '复核人员' }],
     stages: ['需求识别', '价值认可', '推动立项', '引导采购', '制定投标策略', '项目完结'].map((name, i) => ({
-      number: i + 1, name, fields: i === 4 ? ['投标策略'] : [], tasks: ['已确认'],
+      number: i + 1, name, fields: i === 5 ? ['项目结果'] : i === 4 ? ['投标策略'] : [], tasks: i === 5 ? [] : ['已确认'],
     })),
   }
   const steps = [{ label: '初审', userId: 'reviewer' }, { label: '复核', userId: 'sales' }]

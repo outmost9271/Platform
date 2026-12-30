@@ -183,7 +183,7 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
     {
         var canReadChannels = await CanReadChannels(token);
         var content = ReadForResponse(p, canReadChannels);
-        var stageReady = SalesProjectRules.StageError(p.Stage, content, BusinessDate.FromInstant(p.CreatedAt)) == null;
+        var stageReady = SalesProjectRules.StageReady(p.Stage, content);
         content.Events = [.. content.Events.Select(e => e.StageChange == null ? e : e with { StageChange = null })];
         return new { p.Id, p.Code, p.Name, p.CustomerId, p.OwnerId, p.Stage, p.Result,
             p.ContactsUnknown, contacts = ContactsFrom(p.ContactIds, p.ContactNames),
@@ -449,13 +449,13 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
             return Task.FromResult<string?>("需求识别历史保持只读");
         }
         var data = new ProjectStageData { Fields = input.Fields, CompletedTasks = [.. input.CompletedTasks.Distinct()] };
-        var activity = $"保存{definition.Name}信息与事项（{data.CompletedTasks.Count}/{definition.Tasks.Length}）";
         if (p.Stage == SalesProjectRules.ClosingStage) {
             data.Fields = input.Fields.ToDictionary(pair => pair.Key, pair => pair.Value.Trim());
-            if (SalesProjectRules.ClosingError(data, BusinessDate.FromInstant(p.CreatedAt), content.EarlyClosingFrom.HasValue) is { } error)
+            if (SalesProjectRules.ClosingError(data, content.EarlyClosingFrom.HasValue) is { } error)
                 return Task.FromResult<string?>(error);
-            if (data.Fields.GetValueOrDefault("项目结果") != "won") activity = "保存项目完结信息";
         }
+        var activity = p.Stage == SalesProjectRules.ClosingStage ? "保存项目结果草稿"
+            : $"保存{definition.Name}信息与事项（{data.CompletedTasks.Count}/{definition.Tasks.Length}）";
         content.Stages[p.Stage] = data;
         Audit(content, actor, "stage", activity);
         return Task.FromResult<string?>(null);
@@ -467,7 +467,7 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
         if (content.Quotes.Any(q => q.HistoricalReview && q.Status == "pending"))
             return Task.FromResult<string?>("请先在报价审批中完成历史核价");
         var next = path.SkipWhile(number => number != p.Stage).Skip(1).FirstOrDefault();
-        if (next == 0) return Task.FromResult<string?>("请在「项目完结」中保存项目总结并确认完结");
+        if (next == 0) return Task.FromResult<string?>("请在「项目完结」中保存项目结果并确认完结");
         if (SalesProjectRules.StageError(p.Stage, content) is { } error) return Task.FromResult<string?>(error);
         var from = SalesProjectRules.Stages[p.Stage - 1].Name;
         p.Stage = next;
@@ -515,12 +515,12 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
 
     [HttpPost("{id:guid}/complete")]
     public Task<IActionResult> Complete(Guid id, SalesCompletionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
-        if (SalesProjectRules.CompletionError(p.Stage, content, BusinessDate.FromInstant(p.CreatedAt)) is { } incomplete)
+        if (SalesProjectRules.CompletionError(p.Stage, content) is { } incomplete)
             return Task.FromResult<string?>(incomplete);
         var closing = content.Stages[SalesProjectRules.ClosingStage];
         p.Stage = SalesProjectRules.ClosedStage;
         p.Result = closing.Fields["项目结果"];
-        p.CompletedDate = DateOnly.ParseExact(closing.Fields["完结日期"], "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        p.CompletedDate = BusinessDate.Today;
         content.CompletedBy = actor.Id;
         Audit(content, actor, "complete", $"项目完结：{p.Result switch { "won" => "赢单", "lost" => "输单", _ => "无效" }}", p);
         return Task.FromResult<string?>(null);

@@ -450,18 +450,12 @@ seed
         ELSE result = $$open$$ AND completed IS NULL AND completed_by IS NULL END) IS TRUE)
     AND (SELECT bool_and((jsonb_array_length(data->$$completedTasks$$) BETWEEN CASE WHEN number::int < coalesce(early_from, stage) THEN 3 ELSE 0 END AND 3) IS TRUE)
         FROM projects, jsonb_each(stages) AS form(number, data) WHERE number::int < 6)
-    -- A saved win is still editable until the owner confirms completion. Only wins carry money and tasks.
+    -- Only the outcome belongs to stage 6. A saved win remains a draft until confirmation.
     AND (SELECT bool_or(stage = 6 AND name = $$麓衡传动生产网接入改造$$ AND fields->>$$项目结果$$ = $$won$$
-            AND fields->>$$项目总结$$ = $$$$ AND approved_total = 146800.50)
-        AND bool_and((fields ?& ARRAY[$$项目结果$$, $$完结日期$$, $$实际签约金额$$, $$项目总结$$]
-            AND (SELECT count(*) = 4 AND bool_and(jsonb_typeof(value) = $$string$$) FROM jsonb_each(fields))
-            AND fields->>$$完结日期$$ = (fields->>$$完结日期$$)::date::text
-            AND (fields->>$$完结日期$$)::date BETWEEN created AND (now() AT TIME ZONE $$Asia/Shanghai$$)::date
-            AND CASE WHEN fields->>$$项目结果$$ = $$won$$ THEN jsonb_array_length(tasks) = 3
-                AND (fields->>$$实际签约金额$$)::numeric = approved_total AND scale((fields->>$$实际签约金额$$)::numeric) <= 2
-                ELSE fields->>$$项目结果$$ IN ($$lost$$, $$invalid$$) AND fields->>$$实际签约金额$$ = $$$$ AND tasks = $$[]$$::jsonb END
-            AND (stage = 6 OR (fields->>$$项目结果$$ = result AND (fields->>$$完结日期$$)::date = completed
-                AND length(btrim(fields->>$$项目总结$$)) > 0))) IS TRUE) FROM closing)
+            AND approved_total = 146800.50)
+        AND bool_and((tasks = $$[]$$::jsonb
+            AND fields = jsonb_build_object($$项目结果$$, CASE WHEN stage = 6 THEN $$won$$ ELSE result END)
+            AND (stage = 6 OR completed BETWEEN created AND (now() AT TIME ZONE $$Asia/Shanghai$$)::date)) IS TRUE) FROM closing)
     AND bool_and(next_number IS NOT DISTINCT FROM quote_count + 1 AND active <= 1)
     AND bool_and((4 = ANY(saved)) = (quote_count > 0))
     AND bool_or(stage = 4 AND quote_count = 1 AND drafts = 1)

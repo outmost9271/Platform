@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
-  changeOutcome, chooseCustomer, chooseProjectStatus, identityFields, initialIdentity, projectChoices, projectContactChoices,
-  projectEstimate, projectInput, projectQuotes, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback, validSignedAmount,
+  chooseCustomer, chooseProjectStatus, identityFields, initialIdentity, projectChoices, projectContactChoices,
+  projectEstimate, projectInput, projectQuotes, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback,
 } from './workflow'
 import { convertFilterAmounts, emptyFilters, filterErrors, projectPeriods, projectQuery, selectStage } from './projectFilters'
 import type { ProjectDetail, ProjectMetadata, ProjectQuote } from '../api/projectApi'
 
 const first = { number: 1, name: '需求识别', fields: ['问题', '动因', '方法', '价值', '阻碍'], tasks: ['资金来源清楚'] }
 const procurement = { number: 4, name: '引导采购', fields: ['采购方式'], tasks: ['赢单策略/引导采购方式'] }
-const closing = { number: 6, name: '项目完结', fields: ['项目结果', '完结日期', '实际签约金额', '项目总结'],
-  tasks: ['确认供货回款细节', '完成合同链签约', '完成发货确认订单'] }
+const closing = { number: 6, name: '项目完结', fields: ['项目结果'], tasks: [] }
 const meta: ProjectMetadata = {
   stageLayout: 'horizontal',
   requestToken: '', userId: 'me', isAdmin: false, canApprove: false, canReadChannels: true,
@@ -288,50 +287,33 @@ describe('项目建档与阶段边界', () => {
       }
     }
   })
-  it('提前完结忽略正常完结的赢单草稿，只保留总结；不修改原数据或清除可用的输单与无效结果', () => {
-    const fields = { 项目结果: 'won', 完结日期: '2026-12-10', 实际签约金额: '100', 项目总结: '已核对' }
-    const content = { ...standard.content, stages: { 6: { fields, completedTasks: closing.tasks } } }
-    const current = { ...standard, stage: 6, content: { ...content, earlyClosingFrom: 1 } }
-    const draft = stageDraft(current, closing)
-    expect(draft.fields).toEqual({ 项目结果: '', 完结日期: '', 实际签约金额: '', 项目总结: '已核对' })
-    expect(draft.completedTasks).toEqual([])
-    expect(stageGaps(closing, draft)).toMatchObject({ missingFields: ['项目结果', '完结日期'], tasks: 0 })
-    expect(stageDraft({ ...current, content }, closing)).toMatchObject({
-      fields: { 项目结果: 'won', 完结日期: '2026-12-10', 实际签约金额: '100' }, completedTasks: closing.tasks,
-    })
-    for (const result of ['lost', 'invalid']) {
-      const changed = changeOutcome(draft, result, '2026-12-11')
-      const saved = { ...current, content: { ...current.content, stages: { 6: changed } } }
-      expect(stageDraft(saved, closing)).toEqual(changed)
-      expect(changed.fields.完结日期).toBe('2026-12-11')
-      expect(stageGaps(closing, changed)).toMatchObject({ fields: 0, tasks: 0 })
+  it('提前完结忽略原赢单草稿而不改写它，保留输单与无效结果', () => {
+    for (const result of ['won', 'lost', 'invalid']) {
+      const content = { ...standard.content, stages: { 6: { fields: { 项目结果: result }, completedTasks: [] } } }
+      const current = { ...standard, stage: 6, content: { ...content, earlyClosingFrom: 1 } }
+      const draft = stageDraft(current, closing)
+      expect(draft.fields).toEqual({ 项目结果: result === 'won' ? '' : result })
+      expect(stageGaps(closing, draft).missingFields).toEqual(result === 'won' ? ['项目结果'] : [])
+      expect(stageDraft({ ...current, content }, closing).fields).toEqual({ 项目结果: result })
     }
   })
-  it('完结前不预填结果或日期，完结后按已确认的结果和日期只读回显', () => {
+  it('完结只暂存项目结果，不预选，三种结果都不提交日期和履约信息', () => {
     const current = { ...standard, stage: 6 }
-    expect(stageDraft(current, closing).fields).toMatchObject({ 项目结果: '', 完结日期: '' })
+    const draft = stageDraft(current, closing)
+    expect(draft.fields).toEqual({ 项目结果: '' })
+    expect(stageGaps(closing, draft)).toEqual({ fields: 1, tasks: 0, missingFields: ['项目结果'], missingTasks: [] })
+    for (const result of ['won', 'lost', 'invalid']) {
+      const changed = { ...draft, fields: { 项目结果: result } }
+      expect(stageGaps(closing, changed)).toEqual({ fields: 0, tasks: 0, missingFields: [], missingTasks: [] })
+      expect(stageCommand(current, changed)).toEqual({ version: current.version, stage: 6, completedTasks: [], fields: { 项目结果: result } })
+    }
+  })
+  it('已完结即使没有阶段草稿或日期，也按正式结果回显且不可回退', () => {
     for (const result of ['won', 'lost', 'invalid'] as const) {
-      const closed = { ...current, stage: 7, result, completedDate: '2026-12-01' }
-      expect(stageDraft(closed, closing).fields).toMatchObject({ 项目结果: result, 完结日期: closed.completedDate })
+      const closed = { ...standard, stage: 7, result, completedDate: null }
+      expect(stageDraft(closed, closing).fields).toEqual({ 项目结果: result })
       expect(stageRollback(closed, meta)).toBeNull()
     }
-  })
-  it('项目完结可暂存，只有赢单填写签约金额并确认交付，切换结果不带出金额和勾选', () => {
-    const current = { ...standard, stage: 6 }
-    const draft = stageDraft(current, closing)
-    const won = changeOutcome(draft, 'won', '2026-12-10', 120.5)
-    expect(won.fields.实际签约金额).toBe('120.5')
-    expect(stageGaps(closing, won)).toEqual({ fields: 1, tasks: 3, missingFields: ['项目总结'], missingTasks: closing.tasks })
-    const ready = { ...won, completedTasks: closing.tasks, fields: { ...won.fields, 项目总结: '达成预期，分批供货' } }
-    expect(stageGaps(closing, ready)).toEqual({ fields: 0, tasks: 0, missingFields: [], missingTasks: [] })
-    for (const result of ['lost', 'invalid']) {
-      const changed = changeOutcome(ready, result, '2026-12-11')
-      expect(stageGaps(closing, changed)).toEqual({ fields: 0, tasks: 0, missingFields: [], missingTasks: [] })
-      expect(stageCommand(current, changed)).toEqual({ version: current.version, stage: 6, completedTasks: [],
-        fields: { 项目结果: result, 实际签约金额: '', 完结日期: '2026-12-10', 项目总结: '达成预期，分批供货' } })
-    }
-    expect(validSignedAmount('12.01')).toBe(true)
-    for (const value of ['0', '1e3', '0.005', '-1', '1000000000000.01']) expect(validSignedAmount(value)).toBe(false)
   })
   it.each(['initialContact', 'other'] as const)('%s 按标准路径展示，不因金额较低而跳过阶段', projectType => {
     const current = { ...standard, projectType, stage: 4, opportunityAmount: 0.01, estimatedGrossProfit: 0.01 }

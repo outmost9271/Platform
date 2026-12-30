@@ -17,7 +17,7 @@ import { formatMoney } from '@Shared/utils/currency'
 import { activeBid, quoteStage } from '../model/bidDraft'
 import { computeGrossProfit } from '../model/quoteMath'
 import { useProjectMutation } from '../hooks/useProjectMutation'
-import { applicableTasks, closingStage, projectQuotes, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback, validSignedAmount, type StageDraft } from '../model/workflow'
+import { closingStage, projectQuotes, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback, type StageDraft } from '../model/workflow'
 import { ClosingFields } from './ClosingFields'
 import { HorizontalStages } from './HorizontalStages'
 import { writeProjects, type ProjectDetail, type ProjectMetadata, type StageDefinition } from '../api/projectApi'
@@ -153,7 +153,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   const canStartEarly = editing && project.stage >= 1 && project.stage < closingStage
   const shown = viewingCurrent ? draft : stageDraft(project, step)
   const gaps = stageGaps(step, shown)
-  const fieldLabel = useStageFieldLabel(shown.fields.项目结果 === 'won')
+  const fieldLabel = useStageFieldLabel()
   const hintId = useId()
   const patch = (values: Partial<StageDraft>) => setDraft((prev) => ({ ...prev, ...values }))
   const procurement = view === quoteStage
@@ -163,17 +163,15 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   const quoteLabels = useQuoteLabels()
   const [quoteLabel, quoteColor] = quote ? quoteLabels[quote.status] : [text('未编制', 'Not created'), 'gray']
   const needsApproval = project.stage === quoteStage && !approved
-  const tasks = applicableTasks(step, shown)
+  const tasks = step.tasks
   function changeTask(task: string, checked: boolean) {
     if (!editing || busy || !tasks.includes(task)) return
     patch({ completedTasks: tasks.filter(name => name === task ? checked : draft.completedTasks.includes(name)) })
   }
   const confirmed = tasks.length - gaps.tasks
-  const signed = draft.fields.实际签约金额
-  const invalidAmount = finalStage && !!signed && !validSignedAmount(signed)
   const outcomes = earlyClosing ? ['lost', 'invalid'] : ['won', 'lost', 'invalid']
-  const canComplete = project.canComplete && !!draft.fields.完结日期?.trim() && outcomes.includes(draft.fields.项目结果)
-  const ready = editing && !locked && !invalidAmount && (finalStage ? canComplete : project.stageReady && !needsApproval)
+  const canComplete = project.canComplete && outcomes.includes(draft.fields.项目结果)
+  const ready = editing && !locked && (finalStage ? canComplete : project.stageReady && !needsApproval)
   const rollback = stageRollback(project, meta)
   const blocked = conflict ? text('请先刷新最新数据', 'Load the latest version first')
     : dirty ? text('请先保存当前阶段的修改', 'Save your current stage changes first') : null
@@ -239,9 +237,9 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
     const notices = [
       !editing && text('仅项目负责人或管理员可推进或完结项目。', 'Only the owner or an administrator can advance or close this project.'),
       conflict && text('请先刷新最新数据', 'Load the latest version first'),
-      invalidAmount && text('实际签约金额须为不超过一万亿元的正数，最多两位小数。', 'Enter a positive signed amount up to CNY 1 trillion with at most two decimals.'),
+      editing && finalStage && gaps.fields > 0 && text('请选择项目结果', 'Select an outcome'),
       approvalHint(),
-      dirty && !conflict && (gaps.fields || gaps.tasks || invalidAmount
+      dirty && !conflict && (gaps.fields || gaps.tasks
         ? text('当前阶段的修改尚未保存。', 'Current stage changes are unsaved.') : text('请先保存阶段信息', 'Save progress first')),
     ].filter((notice): notice is string => !!notice)
     if (!notices.length && !gaps.fields && !gaps.tasks) {
@@ -251,7 +249,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
     return <Stack gap={2}>
       <Text size="sm"><strong>{blockedTitle}</strong>
         {notices.length > 0 && <>{text('：', ': ')}<span>{notices[0]}</span></>}</Text>
-      {gaps.fields > 0 && <Text size="sm"><span>{text(`还需填写 ${gaps.fields} 项信息`, `Fields to complete (${gaps.fields})`)}</span>
+      {!finalStage && gaps.fields > 0 && <Text size="sm"><span>{text(`还需填写 ${gaps.fields} 项信息`, `Fields to complete (${gaps.fields})`)}</span>
         {text('：', ': ')}{fields.join(separator)}</Text>}
       {gaps.tasks > 0 && <Text size="sm"><span>{text(`还需确认 ${gaps.tasks} 个事项`, `Items to confirm (${gaps.tasks})`)}</span>
         {text('：', ': ')}{gaps.missingTasks.map(stageText).join(separator)}</Text>}
@@ -260,7 +258,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   }
 
   function update(advance: boolean) {
-    if (!editing || conflict || invalidAmount || (advance && (!ready || finalStage))) return
+    if (!editing || conflict || (advance && (!ready || finalStage))) return
     void run(async () => {
       const next = await writeProjects<ProjectDetail>(`/${project.id}/${advance ? 'advance' : 'stage'}`,
         advance ? { version: project.version } : stageCommand(project, draft), meta.requestToken, advance ? 'post' : 'put')
@@ -271,7 +269,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
 
   const hint = !closed && viewingCurrent ? progressHint() : null
   return <div className={horizontal ? css.horizontalJourney : css.journey}>
-    {horizontal ? <HorizontalStages steps={steps} earlyClosing={earlyClosing} view={view} closed={closed} saved={project.content.stages}
+    {horizontal ? <HorizontalStages steps={steps} view={view} closed={closed} saved={project.content.stages}
       draft={draft} editing={editing} busy={busy} onView={setView} onCheck={changeTask} /> :
     <nav className={css.timeline} aria-label={text('项目阶段', 'Project stages')}>
       {steps.map(({ stage: { number, name: label }, ordinal, future, done }) => {
@@ -312,8 +310,8 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
         <Stack gap="md">
           <Text>{text(`从「${stageText(current.name)}」直接进入「项目完结」，项目结果只能选择「${results.lost}」或「${results.invalid}」。`,
             `Go directly from ${stageText(current.name)} to closing. Only ${results.lost} or ${results.invalid} can be selected.`)}</Text>
-          <Text size="sm" c="dimmed">{text('进入后仍可编辑或回退。保存完结信息并确认完结后，项目才转为只读。',
-            'You can still edit or move back. The project stays editable until you save the closing details and confirm closure.')}</Text>
+          <Text size="sm" c="dimmed">{text('进入后仍可编辑或回退。保存项目结果并确认完结后，项目才转为只读。',
+            'You can still edit or move back. The project stays editable until you save the outcome and confirm closure.')}</Text>
           {pending && <Alert color="orange">{text(`报价单 ${pending.code} 正在审批中。继续将同时撤回该报价单并终止审批，原单不能重新提交。`,
             `Quote ${pending.code} is in review. Continuing withdraws this quote and ends the review. It cannot be resubmitted.`)}</Alert>}
           {approved && <Text size="sm">{text(`已通过的报价单 ${approved.code} 将保持不变。`, `Approved quote ${approved.code} will not change.`)}</Text>}
@@ -324,9 +322,10 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
         </Stack>
       </DraggableModal>}
       <div className={css.main} inert={busy || undefined} aria-busy={busy}>
-        {view === closingStage ? <ClosingFields draft={shown} edit={editing ? patch : undefined} createdAt={project.createdAt}
-          outcomes={outcomes} approvedAmount={approved?.total} /> : <StageFields step={step} draft={shown} edit={editing ? patch : undefined} />}
-        <aside className={css.conditions}>
+        {view === closingStage ? <ClosingFields result={shown.fields.项目结果} completedDate={project.completedDate} outcomes={outcomes}
+          onChange={editing ? result => patch({ fields: { 项目结果: result } }) : undefined} />
+          : <StageFields step={step} draft={shown} edit={editing ? patch : undefined} />}
+        <aside className={css.conditions} hidden={view === closingStage && closed && !earlySource && !approved}>
           {!horizontal && tasks.length > 0 && <Stack gap="xs">
             <Group justify="space-between" wrap="nowrap">
               <Group gap={8} wrap="nowrap">
@@ -343,14 +342,12 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
                 iconColor="var(--app-filled-foreground)" onChange={event => changeTask(task, event.currentTarget.checked)} />)}
             </Stack>
           </Stack>}
-          {view === closingStage && <Stack gap="xs" className={tasks.length ? css.document : undefined}>
+          {view === closingStage && <Stack gap="xs">
             {earlySource && <Text size="sm">{text(`从「${stageText(earlySource.name)}」提前进入项目完结。`,
               `Closing started early from ${stageText(earlySource.name)}.`)}</Text>}
             {!earlyClosing && approved && <AmountRow label={text('生效报价', 'Approved quote')} value={formatMoney(approved.total)} />}
-            {!closed && <Text size="sm" c="dimmed">{shown.fields.项目结果 === 'won'
-              ? approved ? text('请按合同核对签约金额。业绩仍按生效报价统计。', 'Verify the signed amount. Performance uses the approved quote.')
-                : text('请按合同填写实际签约金额。', 'Enter the amount in the signed contract.')
-              : text('保存阶段不会完结项目。确认完结后，项目才转为只读。', 'Saving keeps the project open. Confirm closure to make it read-only.')}</Text>}
+            {!closed && <Text size="sm" c="dimmed">{text('保存阶段只会暂存结果。确认完结后，系统自动登记完结日期和完结人，项目转为只读。',
+              'Saving keeps the outcome as a draft. Confirming records the closing date and user and makes the project read-only.')}</Text>}
           </Stack>}
           {view <= quoteStage && <Stack className={css.document} gap={6} role="group" aria-label={text('报价单', 'Quotation')}>
             <Group gap="xs">
@@ -379,7 +376,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
         </Group>}
         {editing && <Group gap="xs" className={css.stageButtons}>
           <Button variant={ready ? 'default' : 'filled'} leftSection={<Icon path={mdiContentSaveOutline} size={0.8} aria-hidden />}
-            onClick={() => update(false)} loading={busy && dirty} disabled={conflict || !dirty || invalidAmount}>
+            onClick={() => update(false)} loading={busy && dirty} disabled={conflict || !dirty}>
             {text('保存阶段', 'Save progress')}</Button>
           <Button rightSection={<Icon path={finalStage ? mdiFlagOutline : mdiArrowRight} size={0.8} aria-hidden />} disabled={!ready} aria-describedby={hint ? hintId : undefined}
             loading={busy && !dirty && !dialog} onClick={() => finalStage ? onCloseProject() : update(true)}>

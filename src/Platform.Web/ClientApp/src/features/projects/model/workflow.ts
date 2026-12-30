@@ -170,40 +170,17 @@ export const closingStage = 6
 export const closedStage = 7
 export type StageDraft = StageData & Discovery
 
-export function validSignedAmount(value: string) {
-  return /^\d{1,13}(\.\d{1,2})?$/.test(value.trim()) && Number(value) > 0 && Number(value) <= 1_000_000_000_000
-}
-
-export function changeOutcome(draft: StageDraft, result: string, today: string, approvedAmount?: number): StageDraft {
-  const fields = { ...draft.fields, 项目结果: result, 完结日期: draft.fields.完结日期 || today,
-    实际签约金额: result === 'won' && approvedAmount ? String(approvedAmount) : '' }
-  return { ...draft, fields, completedTasks: [] }
-}
-
-export function applicableTasks(stage: StageDefinition, draft: StageDraft) {
-  return stage.number === closingStage && draft.fields.项目结果 !== 'won' ? [] : stage.tasks
-}
-
 export function stageDraft(project: ProjectDetail, stage: StageDefinition): StageDraft {
   const saved = project.content.stages[stage.number]
   const fields = Object.fromEntries(stage.fields.map((key) => [key, saved?.fields?.[key] ?? '']))
-  // A normal closing draft may survive rollback. Its win cannot be reused for early closing.
-  const early = stage.number === closingStage && project.content.earlyClosingFrom != null
-  if (early) {
-    if (fields.项目结果 === 'won') {
-      fields.项目结果 = ''
-      fields.完结日期 = ''
-    }
-    fields.实际签约金额 = ''
-  }
-  // For read-only closures use the recorded outcome and date, never the expected signing date.
-  if (stage.number === closingStage && project.result !== 'open') {
-    fields.项目结果 = project.result
-    fields.完结日期 = project.completedDate ?? fields.完结日期
+  if (stage.number === closingStage) {
+    if (project.result !== 'open') fields.项目结果 = project.result
+    // A win saved before rollback cannot be reused for early closing.
+    else if (project.content.earlyClosingFrom != null && fields.项目结果 === 'won') fields.项目结果 = ''
   }
   return {
     fields,
-    completedTasks: early ? [] : stage.tasks.filter((task) => saved?.completedTasks?.includes(task)),
+    completedTasks: stage.tasks.filter((task) => saved?.completedTasks?.includes(task)),
     requirement: project.content.requirement,
     budget: project.content.budget,
   }
@@ -259,12 +236,11 @@ export function stageRollback(project: ProjectDetail, meta: ProjectMetadata) {
 }
 
 export function stageGaps(stage: StageDefinition, draft: StageDraft) {
-  const missingFields = stage.fields.filter(key => stage.number !== closingStage || key !== '实际签约金额' || draft.fields.项目结果 === 'won')
-    .filter(key => !draft.fields[key]?.trim())
+  const missingFields = stage.fields.filter(key => !draft.fields[key]?.trim())
   if (stage.number === 1) {
     if (!draft.budget?.trim()) missingFields.unshift('预算或资金情况')
     if (!draft.requirement?.trim()) missingFields.unshift('客户需求')
   }
-  const missingTasks = applicableTasks(stage, draft).filter(task => !draft.completedTasks.includes(task))
+  const missingTasks = stage.tasks.filter(task => !draft.completedTasks.includes(task))
   return { fields: missingFields.length, tasks: missingTasks.length, missingFields, missingTasks }
 }

@@ -32,7 +32,6 @@ import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { formatDateTime } from '@Shared/utils/businessDate'
-import { formatMoney } from '@Shared/utils/currency'
 import { isForbiddenError, isNotFoundError, isResourceUnavailable } from '@Shared/api/httpError'
 import { loadProjectsData, projectsBaseUrl, writeProjects, type ProjectDetail, type ProjectMetadata } from '../api/projectApi'
 import css from '../components/Journey.module.css'
@@ -49,9 +48,8 @@ function CloseProject({ meta, project, onChange, dismiss }: Props & { dismiss: (
     <Stack gap="md">
       <Text fw={600}>{project.name}</Text>
       <Group gap="sm">
+        <Text size="sm">{text('项目结果', 'Outcome')}</Text>
         <Badge color={fields.项目结果 === 'won' ? 'teal' : 'gray'}>{results[fields.项目结果]}</Badge>
-        <Text size="sm">{fields.完结日期}</Text>
-        {fields.项目结果 === 'won' && <Text size="sm">{formatMoney(Number(fields.实际签约金额))}</Text>}
       </Group>
       <Alert color="orange">{text('确认后项目及相关单据将永久只读，无法撤销。', 'Closing permanently locks this project and its documents. This cannot be undone.')}</Alert>
       {feedback}

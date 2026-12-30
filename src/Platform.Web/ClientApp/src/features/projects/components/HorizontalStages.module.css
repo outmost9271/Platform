@@ -97,11 +97,3 @@
 .task .box:checked { background: var(--mantine-color-teal-8); border-color: transparent; }
 .task .box:checked + .tick { color: var(--mantine-color-white); }
 .task .box:disabled:not(:checked) { background: transparent; border-color: var(--app-hairline); }
-.exempt {
-  grid-row: 1 / -1;
-  display: grid;
-  place-content: center;
-  color: var(--mantine-color-dimmed);
-  font-size: var(--mantine-font-size-sm);
-  text-align: center;
-}

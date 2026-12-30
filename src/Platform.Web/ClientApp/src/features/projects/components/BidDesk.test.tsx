@@ -22,7 +22,7 @@ const meta: ProjectMetadata = {
     { number: 3, name: '推动立项', fields: ['立项安排'], tasks: ['协助客户立项'] },
     { number: 4, name: '引导采购', fields: ['采购方式', '采购要求'], tasks: ['厂商/渠道竞合分析'] },
     { number: 5, name: '制定投标策略', fields: ['投标策略'], tasks: ['标书检查及投标预演'] },
-    { number: 6, name: '项目完结', fields: ['项目结果', '完结日期', '实际签约金额', '项目总结'], tasks: ['完成合同链签约'] },
+    { number: 6, name: '项目完结', fields: ['项目结果'], tasks: [] },
   ],
 }
 const draft: ProjectQuote = {
@@ -104,21 +104,27 @@ describe('项目推进与报价提交', () => {
     expect(button(stage, '回退项目阶段')).toContain('aria-disabled="false"')
   })
 
-  it('完结只提示赢单本身的缺项，保存齐全后无报价也可确认完结', () => {
-    const fields = { 项目结果: 'won', 项目总结: '如期签约' }
-    const stage = journey({ ...unquoted, stage: 6, content: { ...unquoted.content, stages: { 6: { fields, completedTasks: [] } } } })
-    const visible = stage.replace(/<[^>]+>/g, '')
-    expect(visible).toContain('暂不能完结')
-    expect(visible).not.toMatch(/回退到|报价审批|生效报价/)
-    expect(visible).toContain('还需填写 2 项信息：实际签约日期、实际签约金额（元）')
-    expect(visible).toContain('还需确认 1 个事项：完成合同链签约')
+  it('完结只需选择并保存结果，无报价也可确认赢单，提前完结不能沿用赢单', () => {
+    const stage = journey({ ...unquoted, stage: 6 })
+    expect(stage).toContain('请选择项目结果')
+    expect(stage).not.toMatch(/报价审批|生效报价|项目完结确认事项|实际签约|项目总结/)
     expect(button(stage, '确认完结')).toContain(' disabled=')
-    const saved = { fields: { ...fields, 完结日期: '2026-12-10', 实际签约金额: '200' }, completedTasks: ['完成合同链签约'] }
+    const saved = { fields: { 项目结果: 'won' }, completedTasks: [] }
     const ready = { ...unquoted, stage: 6, stageReady: true, canComplete: true, content: { ...unquoted.content, stages: { 6: saved } } }
     expect(button(journey(ready), '确认完结')).not.toContain(' disabled=')
-    const missingDate = { ...saved, fields: { ...saved.fields, 完结日期: '' } }
-    const incomplete = journey({ ...ready, content: { ...ready.content, stages: { 6: missingDate } } })
-    expect(button(incomplete, '确认完结')).toContain(' disabled=')
+    const early = journey({ ...ready, content: { ...ready.content, earlyClosingFrom: 1 } })
+    expect(button(early, '确认完结')).toContain(' disabled=')
+    expect(early).not.toContain('value="won"')
+  })
+
+  it('只读结果不依赖完结日期，缺失时不以预签时间或当前日期代替', () => {
+    const closed = { ...unquoted, stage: 7, result: 'won' as const }
+    const undated = journey(closed)
+    expect(undated).toContain('赢单')
+    expect(undated).not.toMatch(/完结日期|实际签约日期|Invalid Date|确认完结|\d{4}-\d{2}-\d{2}/)
+    const dated = journey({ ...closed, completedDate: '2026-12-10' })
+    expect(dated).toContain('完结日期')
+    expect(dated).toContain('2026-12-10')
   })
 })
 
