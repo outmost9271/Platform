@@ -132,10 +132,12 @@ test('field-focus', { tag: '@页面和弹窗字段使用共享底色与焦点' }
     expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(3)
   }
   const pageField = page.getByRole('form', { name: '示例表单' }).getByLabel('示例名称')
-  const field = dark ? 'rgb(59, 64, 69)' : 'rgb(241, 242, 243)'
+  const field = dark ? 'rgb(59, 64, 69)' : 'rgb(255, 255, 255)'
+  const border = dark ? 'rgba(0, 0, 0, 0)' : 'rgb(195, 213, 225)'
   const surface = dark ? 'rgb(43, 46, 50)' : 'rgb(255, 255, 255)'
   await expect(page.getByTestId('specimen')).toHaveCSS('background-color', surface)
   await expect(pageField).toHaveCSS('background-color', field)
+  await expect(pageField).toHaveCSS('border-top-color', border)
   await pageField.click()
   await expect(pageField).toHaveCSS('outline', `${normalFocus} solid 2px`)
   await expect(pageField).toHaveCSS('outline-offset', '-1px')
@@ -146,7 +148,9 @@ test('field-focus', { tag: '@页面和弹窗字段使用共享底色与焦点' }
   const input = dialog.getByLabel('示例名称')
   await expect(dialog).toHaveCSS('background-color', surface)
   await expect(dialog.locator('[data-form-actions]')).toHaveCSS('background-color', surface)
+  await dialog.getByLabel('说明').focus()
   await expect(input).toHaveCSS('background-color', field)
+  await expect(input).toHaveCSS('border-top-color', border)
   await input.focus()
   await expect(input).toHaveCSS('outline', `${normalFocus} solid 2px`)
   await verifyEdge(input, surface)
@@ -388,7 +392,7 @@ test('long-options', { tag: '@长选项与键盘选择' }, async ({ page }, info
   expect(widths[0]).toBeGreaterThan(80)
   expect(widths[1]).toBeCloseTo(16)
   const selectedColor = await long.evaluate((el) => getComputedStyle(el).backgroundColor)
-  const defaultColor = info.project.metadata.scheme === 'dark' ? 'rgb(47, 76, 75)' : 'rgb(219, 237, 235)'
+  const defaultColor = info.project.metadata.scheme === 'dark' ? 'rgb(47, 76, 75)' : 'rgb(217, 243, 237)'
   if (info.project.metadata.brand === 'custom') expect(selectedColor).not.toBe(defaultColor)
   else expect(selectedColor).toBe(defaultColor)
   await expect(page).toHaveScreenshot('select-open.png')

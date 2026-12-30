@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { FollowUpList, OperationReceipt, TicketDetailsData, TicketList } from '../../src/features/serviceTickets/public/contracts'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
-import { expectCenteredRow, expectReportPanel, loginAdmin } from './helpers'
+import { expectCenteredRow, expectReportPanel, loginAdmin, themeColor } from './helpers'
 
 const root = '/api/service-tickets'
 const listPath = '/reports?section=service-tickets'
@@ -606,7 +606,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(baseFields.getByText('基本信息', { exact: true })).toHaveCSS('clip', 'rect(0px, 0px, 0px, 0px)')
     await expect(dialog(page).locator('[data-drag-handle]')).toHaveCSS('border-bottom-width', '0px')
     await expect(dialog(page).getByRole('button', { name: '创建并开始跟进' }).locator('..')).toHaveCSS('border-top-width', '0px')
-    await expect(baseFields.getByRole('combobox', { name: '客户名称' })).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)')
+    await expect(baseFields.getByRole('combobox', { name: '客户名称' })).toHaveCSS('border-top-color', await themeColor(page, '--app-input-border'))
     for (const [index, name] of ['客户名称', '联系人', '工单类型'].entries())
       await expect(baseFields.getByRole('combobox').nth(index)).toHaveAccessibleName(name)
     await expect(baseFields.getByRole('button', { name: '开始时间' })).toBeVisible()

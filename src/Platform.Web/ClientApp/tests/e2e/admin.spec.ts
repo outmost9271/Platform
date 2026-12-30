@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
-import { expectMounted, loginAdmin } from './helpers'
+import { expectMounted, loginAdmin, themeColor } from './helpers'
 
 test('login-cookie', { tag: '@内置管理员登录生成正确的 Cookie，用户详情不可停用或删除自己' }, async ({ page }) => {
   await loginAdmin(page)
@@ -598,7 +598,7 @@ test('user-optional-fields', { tag: '@新增用户时可留空选填项并选择
   await page.getByRole('button', { name: '新增用户' }).click()
   const create = page.getByRole('dialog', { name: '新增用户' })
   await expect(create.locator('[data-form-actions]')).toHaveCSS('position', 'sticky')
-  await expect(create.getByRole('textbox', { name: /^邮箱/ })).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)')
+  await expect(create.getByRole('textbox', { name: /^邮箱/ })).toHaveCSS('border-top-color', await themeColor(page, '--app-input-border'))
   await create.getByRole('textbox', { name: /^姓名/ }).fill('选填项测试')
   await create.getByRole('textbox', { name: /^用户名/ }).fill(userName)
   await create.getByRole('textbox', { name: /^邮箱/ }).fill(`${userName}@example.local`)

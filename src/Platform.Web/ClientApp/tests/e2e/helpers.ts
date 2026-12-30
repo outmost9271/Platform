@@ -2,6 +2,18 @@ import { expect, type Locator, type Page } from '@playwright/test'
 
 const adminPassword = process.env.PLATFORM_TEST_ADMIN_PASSWORD ?? 'LocalE2eOnly!926'
 
+export function themeColor(page: Page, token: string) {
+  return page.evaluate((name) => {
+    const sample = document.createElement('span')
+    sample.hidden = true
+    sample.style.color = `var(${name})`
+    document.body.append(sample)
+    const color = getComputedStyle(sample).color
+    sample.remove()
+    return color
+  }, token)
+}
+
 export async function loginAdmin(page: Page) {
   await page.goto('/account/login')
   await page.getByLabel('用户名或邮箱').fill('xiaoshae')

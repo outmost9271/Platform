@@ -15,8 +15,11 @@ html {
 
 body {
   --app-list-header-radius: 6px;
-  --app-list-stripe: color-mix(in srgb, var(--mantine-color-text) 4%, transparent);
-  --app-list-hover: color-mix(in srgb, var(--mantine-color-text) 7%, transparent);
+  --app-list-stripe: light-dark(
+    color-mix(in srgb, var(--app-list-header-bg) 35%, transparent),
+    color-mix(in srgb, var(--mantine-color-text) 4%, transparent)
+  );
+  --app-list-hover: light-dark(var(--app-control-hover), color-mix(in srgb, var(--mantine-color-text) 7%, transparent));
   --app-hairline: color-mix(in srgb, var(--mantine-color-text) 11%, transparent);
   --app-list-pressed: var(--app-hairline);
   --app-measure: color-mix(in srgb, var(--mantine-color-anchor) 52%, var(--mantine-primary-color-filled));
@@ -122,7 +125,7 @@ body {
 }
 
 body {
-  --app-field-background: var(--app-page-field);
+  --app-field-background: var(--app-input-surface);
   --app-field-focus-edge: var(--app-page-focus-edge);
 }
 
@@ -144,13 +147,13 @@ body .mantine-Input-wrapper:not([data-variant='unstyled'])
 @media (hover: hover) {
   body .mantine-Input-wrapper:not([data-variant='unstyled'], [data-error])
     > .mantine-Input-input:hover:not(:focus-within, :disabled, [data-disabled], [aria-disabled='true']) {
-    background-color: var(--app-control-hover);
+    background-color: light-dark(var(--app-page-field), var(--app-control-hover));
   }
 }
 
 body .mantine-Input-wrapper:not([data-variant='unstyled'], [data-error], [data-success])
   > .mantine-Input-input:not(:focus-within, :disabled, [data-disabled], [aria-disabled='true'], [data-error], [data-success]) {
-  border-color: transparent;
+  border-color: var(--app-input-border);
 }
 
 body .mantine-Input-wrapper:not([data-variant='unstyled'])
@@ -179,7 +182,7 @@ body .mantine-Input-wrapper:not([data-variant='unstyled'])
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--mantine-color-dark-3);
+  background: light-dark(var(--app-control-mark), var(--mantine-color-dark-3));
   border-radius: 3px;
 }
 

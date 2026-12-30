@@ -64,12 +64,14 @@ function tintSurface(surface: string, accent: string, tint: number) {
 /** Resolve foregrounds against the same opaque surfaces the workspace actually renders. */
 const surfaces = {
   light: {
-    page: '#FFFFFF', nav: '#F4F5F6', field: '#F1F2F3', hover: '#E6E8EA', picker: '#FFFFFF',
-    header: '#ECEEF0', heading: '#393E44', text: '#202326', muted: '#5C6269', border: '#797F84',
+    page: '#FFFFFF', nav: '#EFF8FB', field: '#F2F8FC', hover: '#E3EFF6', picker: '#FFFFFF',
+    header: '#EAF4FA', heading: '#35536A', text: '#192C3D', muted: '#52687A', border: '#70879A',
+    inputBorder: '#C3D5E1', placeholder: '#596E80',
   },
   dark: {
     page: '#2B2E32', nav: '#24272B', field: '#3B4045', hover: '#454B51', picker: '#34383D',
     header: '#363B40', heading: '#DCE2E7', text: '#EEF1F4', muted: '#C0C8CF', border: '#98A4AE',
+    inputBorder: 'transparent', placeholder: '#B1BBC3',
   },
 }
 
@@ -81,7 +83,7 @@ function schemeVariables(theme: MantineTheme, scheme: 'light' | 'dark') {
   const accent = palette[shade]
   const prefix = `--mantine-color-${theme.primaryColor}`
   const shades = day ? palette.slice(8) : [palette[6], palette[4], palette[2], palette[0]]
-  const rowHover = tintSurface(colors.page, colors.text, 0.07)
+  const rowHover = day ? colors.hover : tintSurface(colors.page, colors.text, 0.07)
   const outlineHover = tintSurface(colors.hover, day ? accent : palette[2], 0.05)
   const backgrounds = [rowHover, colors.hover, colors.nav, colors.picker, colors.field]
   const link = foreground(backgrounds, shades)
@@ -89,8 +91,10 @@ function schemeVariables(theme: MantineTheme, scheme: 'light' | 'dark') {
   const tintBase = foreground(colors.page, [accent, link], 3)
   const softFill = (color: string) => tintSurface(colors.page, color, day ? 0.08 : 0.10)
   const activeFill = (color: string) => tintSurface(colors.page, color, day ? 0.14 : 0.20)
-  const tint = softFill(tintBase)
-  const selected = activeFill(tintBase)
+  // The default palette has dedicated fresh tints. Custom colors still need the contrast fallback.
+  const dayBrand = day && theme.primaryColor === 'brand'
+  const tint = dayBrand ? palette[0] : softFill(tintBase)
+  const selected = dayBrand ? palette[1] : activeFill(tintBase)
   const selectedText = foreground(selected, [link, ...shades])
   const tintInk = foreground([...backgrounds, tint], [link, ...shades])
   // Keep solid controls distinct even on the lighter night field and hover surfaces.
@@ -103,7 +107,7 @@ function schemeVariables(theme: MantineTheme, scheme: 'light' | 'dark') {
     '--mantine-color-body': colors.page,
     '--mantine-color-text': colors.text,
     '--mantine-color-dimmed': colors.muted,
-    '--mantine-color-placeholder': day ? colors.muted : '#B1BBC3',
+    '--mantine-color-placeholder': colors.placeholder,
     '--mantine-color-default': colors.field,
     '--mantine-color-default-hover': colors.hover,
     '--mantine-color-disabled': tintSurface(colors.page, colors.text, 0.08),
@@ -113,6 +117,8 @@ function schemeVariables(theme: MantineTheme, scheme: 'light' | 'dark') {
     '--app-control-mark': colors.border,
     '--app-page-surface': colors.page,
     '--app-page-field': colors.field,
+    '--app-input-surface': day ? colors.page : colors.field,
+    '--app-input-border': colors.inputBorder,
     '--app-nav-surface': colors.nav,
     '--app-control-hover': colors.hover,
     '--app-picker-surface': colors.picker,
@@ -123,8 +129,8 @@ function schemeVariables(theme: MantineTheme, scheme: 'light' | 'dark') {
     '--app-page-focus-edge': focusEdgeColor(accent, colors.page),
     '--app-picker-focus-edge': focusEdgeColor(accent, colors.picker),
     '--mantine-color-anchor': link,
-    '--mantine-color-teal-light': softFill(teal[shade]),
-    '--mantine-color-teal-light-hover': activeFill(teal[shade]),
+    '--mantine-color-teal-light': day ? teal[0] : softFill(teal[shade]),
+    '--mantine-color-teal-light-hover': day ? teal[1] : activeFill(teal[shade]),
     '--mantine-color-teal-light-color': teal[day ? 9 : 4],
     [`${prefix}-filled`]: filled,
     [`${prefix}-filled-hover`]: filledHover,
@@ -154,7 +160,7 @@ function schemeVariables(theme: MantineTheme, scheme: 'light' | 'dark') {
 export const appCssVariables: CSSVariablesResolver = (theme) => ({
   variables: {
     '--app-dialog-surface': 'var(--app-page-surface)',
-    '--app-dialog-field': 'var(--app-page-field)',
+    '--app-dialog-field': 'var(--app-input-surface)',
     '--app-dialog-focus-edge': 'var(--app-page-focus-edge)',
     '--app-toolbar-field-size': '40px',
     '--app-form-field-size': 'calc(2.25rem * var(--mantine-scale))',

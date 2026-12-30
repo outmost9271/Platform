@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
-import { customerOverview } from './helpers'
+import { customerOverview, themeColor } from './helpers'
 
 test('showcase-readonly', { tag: '@展示页只渲染组件，读取业务选项和列表，表单不会写入' }, async ({ page }) => {
   const writes: string[] = []
@@ -127,7 +127,7 @@ for (const theme of ['light', 'dark', 'custom'] as const) {
       await expect(field).toHaveCSS('height', '36px')
       await expect(field).toHaveCSS('border-radius', '8px')
     }
-    await expect(status).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)')
+    await expect(status).toHaveCSS('border-top-color', await themeColor(page, '--app-input-border'))
     await status.click()
     const option = page.getByRole('option', { name: '正常', exact: true })
     const layout = await option.evaluate((node) => {

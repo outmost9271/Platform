@@ -1,23 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
-import { expectReportPanel, loginAdmin } from './helpers'
+import { expectReportPanel, loginAdmin, themeColor } from './helpers'
 
 const sidebarSelector = '[data-modal-workspace-sidebar]'
 const overlaySelector = '.mantine-LoadingOverlay-root'
 
 const schemeCases = ['light', 'dark'] as const
-
-function themeColor(page: Page, token: string) {
-  return page.evaluate((name) => {
-    const sample = document.createElement('span')
-    sample.hidden = true
-    sample.style.color = `var(${name})`
-    document.body.append(sample)
-    const color = getComputedStyle(sample).color
-    sample.remove()
-    return color
-  }, token)
-}
 
 test('report-tabs', { tag: '@从桌面侧栏进入汇报，标签键盘切换并关联当前面板' }, async ({ page }) => {
   await loginAdmin(page)

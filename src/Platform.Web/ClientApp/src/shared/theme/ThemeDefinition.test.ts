@@ -56,17 +56,20 @@ it('默认主题以浅色选中项区分导航和实心主操作，自定义品�
     const day = scheme === 'light'
     const tokens = defaults[scheme]
     expect(tokens['--app-page-surface']).toBe(day ? '#FFFFFF' : '#2B2E32')
-    expect(tokens['--app-nav-surface']).toBe(day ? '#F4F5F6' : '#24272B')
-    expect(tokens['--app-page-field']).toBe(day ? '#F1F2F3' : '#3B4045')
-    expect(tokens['--app-list-header-bg']).toBe(day ? '#ECEEF0' : '#363B40')
-    expect(tokens['--app-nav-active-bg']).toBe(day ? 'rgb(219, 237, 235)' : 'rgb(47, 76, 75)')
+    expect(tokens['--app-nav-surface']).toBe(day ? '#EFF8FB' : '#24272B')
+    expect(tokens['--app-page-field']).toBe(day ? '#F2F8FC' : '#3B4045')
+    expect(tokens['--app-input-surface']).toBe(day ? tokens['--app-page-surface'] : tokens['--app-page-field'])
+    expect(tokens['--app-input-border']).toBe(day ? '#C3D5E1' : 'transparent')
+    expect(tokens['--app-list-header-bg']).toBe(day ? '#EAF4FA' : '#363B40')
+    expect(tokens['--app-nav-active-bg']).toBe(day ? '#D9F3ED' : 'rgb(47, 76, 75)')
     expect(tokens['--app-nav-active-color']).toBe(day ? '#006456' : '#7BD8C7')
     expect(tokens['--mantine-color-default']).not.toBe(tokens['--app-page-surface'])
     expect(tokens['--mantine-color-default-border']).toBe('transparent')
     expect(custom[scheme]['--app-nav-active-bg']).not.toBe(tokens['--app-nav-active-bg'])
     for (const key of [
       '--app-page-surface', '--app-nav-surface', '--app-page-field', '--app-list-header-bg',
-      '--app-control-hover', '--app-picker-surface', '--mantine-color-text', '--mantine-color-dimmed',
+      '--app-control-hover', '--app-picker-surface', '--app-input-surface', '--app-input-border',
+      '--mantine-color-text', '--mantine-color-dimmed', '--mantine-color-placeholder',
     ] as const) {
       expect(custom[scheme][key]).toBe(tokens[key])
     }
@@ -148,7 +151,7 @@ it.each(brands)('品牌 %s：按实际日夜表面检查链接、辅助按钮、
     }
     const page = css['--app-page-surface']
     const panel = day ? theme.white : dark[6]
-    const hover = composite(page, css['--mantine-color-text'], 0.07)
+    const hover = day ? css['--app-control-hover'] : composite(page, css['--mantine-color-text'], 0.07)
     const tint = css[`${prefix}-light`]
     for (const surface of [page, panel, hover, css['--app-page-field'], css['--app-control-hover'], css['--app-nav-surface']]) {
       check('--mantine-color-text', surface)
@@ -177,8 +180,8 @@ it.each(brands)('品牌 %s：按实际日夜表面检查链接、辅助按钮、
     }
     check('--app-filled-foreground', css[`${prefix}-filled`])
     check('--app-filled-hover-foreground', css[`${prefix}-filled-hover`])
-    check('--mantine-color-placeholder', css['--app-page-field'])
-    check('--mantine-color-placeholder', css['--app-control-hover'])
+    check('--mantine-color-placeholder', css['--app-input-surface'])
+    check('--mantine-color-placeholder', day ? css['--app-page-field'] : css['--app-control-hover'])
     check('--app-tab-active-color', css['--app-tab-active-bg'])
     check('--app-tree-active-color', css['--app-tree-active-bg'])
     check('--app-nav-active-color', css['--app-nav-active-bg'])
