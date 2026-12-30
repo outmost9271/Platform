@@ -67,9 +67,7 @@ export async function readSalesOrders(scope, batch, includeContracts = false) {
     is_warranty_period_exist__c: '是否有质保', warranty_period__c: '质保期', service_deadline__c: '服务截止日期',
     field_Vlbo9__c: '金牌预付款余额', gold_medal_deduction_amoun__c: '金牌扣款金额',
   }
-  const result = []
-  for (const key of batch) {
-    await sleep()
+  async function detail(key) {
     const { data: row, objectDescribeExt: description } = await post('WebDetail', {
       objectDataId: key.id, objectDescribeApiName: 'SalesOrderObj', fromRecycleBin: false,
       management: false, serializeEmpty: false, describeVersionMap: {}, layoutVersion: '',
@@ -132,7 +130,7 @@ export async function readSalesOrders(scope, batch, includeContracts = false) {
     const status = select('order_status') ?? select('sales_order_status')
     const currency = text(row.currency_unit) ? (fields.currency_unit?.options?.length ? select('currency_unit') : text(row.currency_unit))
       : fields.currency?.options?.length ? select('currency') : text(row.currency)
-    result.push({ ...record, ...(includeContracts ? { resources } : {}), tenantId: row.tenant_id, departmentId: row.owner_department_id,
+    return { ...record, ...(includeContracts ? { resources } : {}), tenantId: row.tenant_id, departmentId: row.owner_department_id,
       department: row.owner_department, ownerName: person.nickname || person.name,
       number: text(row.name), customer: reference('account_id'), project, unresolvedProjectId,
       amount: money('field_s6ne4__c'), remark: text(row.remark), date: day('order_time'),
@@ -154,7 +152,17 @@ export async function readSalesOrders(scope, batch, includeContracts = false) {
         serviceDeadline: day('service_deadline__c'), goldAdvanceBalance: money('field_Vlbo9__c'),
         goldDeduction: money('gold_medal_deduction_amoun__c'),
       },
-    })
+    }
+  }
+  // Keep the list order. On a failed group, never start another group or retry throttled requests.
+  const result = []
+  for (let i = 0; i < batch.length; i += 4) {
+    await sleep()
+    const group = await Promise.allSettled(batch.slice(i, i + 4).map(detail))
+    for (const item of group) {
+      if (item.status === 'rejected') throw item.reason
+      result.push(item.value)
+    }
   }
   return result
 }

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PassThrough } from 'node:stream'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { contractProgress } from './progress.mjs'
 import { createHash } from 'node:crypto'
 import { sendContracts, splitContracts } from './contracts.mjs'
 import { runInNewContext } from 'node:vm'
@@ -27,7 +30,7 @@ const labels = {
   is_warranty_period_exist__c: '是否有质保', warranty_period__c: '质保期', service_deadline__c: '服务截止日期',
   field_Vlbo9__c: '金牌预付款余额', gold_medal_deduction_amoun__c: '金牌扣款金额',
 }
-function setup() {
+function setup(beforeDetail = async () => {}) {
   const fields = Object.fromEntries(Object.entries(labels).map(([key, label]) => [key, { label }]))
   fields.virtual_order__c.options = [{ value: 'no', label: '否' }]
   const page = { limit: 100, offset: 0, total: 1, dataList: [sample] }
@@ -36,19 +39,64 @@ function setup() {
   const load = runInNewContext(`(${readSalesOrders.toString()})`, {
     location: new URL('https://www.fxiaoke.com/XV/UI/Home#paasapp/list/=/appId_CRM/SalesOrderObj'),
     AbortSignal, setTimeout: callback => callback(),
-    fetch(url, init) {
+    async fetch(url, init) {
       assert.equal(init.mode, 'same-origin')
       assert.equal(init.redirect, 'error')
       const request = JSON.parse(init.body)
       const list = url.endsWith('/List')
       assert.equal(url, '/FHH/EM1HNCRM/API/v1/object/SalesOrderObj/controller/' + (list ? 'List' : 'WebDetail'))
       if (list) assert.deepEqual(JSON.parse(request.search_query_info).filters, [{ field_name: 'owner_department', operator: 'IN', field_values: ['31'] }])
-      else assert.equal(request.objectDataId, sample._id)
+      else {
+        assert.equal(request.objectDataId, sample._id)
+        await beforeDetail()
+      }
       return { ok: true, json: () => ({ Result: { StatusCode: 0, UserInfo }, Value: list ? page : detail }) }
     },
   })
   return { read: (batch, include) => load(scope, batch, include), page, detail, UserInfo }
 }
+
+test('每批最多四笔详情并发；拒绝时停止后续分组', async () => {
+  let active = 0, peak = 0, calls = 0
+  const { read } = setup(async () => {
+    calls++
+    peak = Math.max(peak, ++active)
+    await Promise.resolve()
+    active--
+    if (calls > 4) throw new Error('stop')
+  })
+  const [key] = await read(null)
+  await assert.rejects(read(Array(12).fill(key)), /stop/)
+  assert.equal(peak, 4)
+  assert.equal(calls, 8)
+})
+
+test('六路合同传输按完整清单恢复已校验文件，不复用其他身份进度', async () => {
+  const dir = await mkdtemp(`${tmpdir()}/order-resume-`)
+  const ids = Array.from({ length: 10 }, (_, i) => String(i).repeat(64))
+  const tickets = new Map(ids.map(id => [id, { size: 30, link: 'https://img.fxiaoke.com/' }]))
+  const body = Buffer.from('%PDF-'.padEnd(30))
+  let active = 0, peak = 0, calls = 0
+  const get = async () => {
+    calls++
+    peak = Math.max(peak, ++active)
+    await new Promise(resolve => setImmediate(resolve))
+    active--
+    return new Response(body)
+  }
+  try {
+    const first = await contractProgress(dir, scope, [], ids)
+    await sendContracts(new PassThrough(), tickets, ids, get, first)
+    assert.equal(peak, 6)
+    assert.equal(calls, 10)
+    const resume = await contractProgress(dir, scope, [], ids)
+    await sendContracts(new PassThrough(), tickets, ids, get, resume)
+    assert.equal(calls, 10)
+    const other = await contractProgress(dir, { ...scope, employeeId: '99' }, [], ids)
+    assert.equal(await other.load(ids[0], tickets.get(ids[0])), null)
+    await other.clear()
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
 
 test('网页订单只带出核准字段和合同清单，区分空值与零，按业务字段取值', async () => {
   const { read } = setup()

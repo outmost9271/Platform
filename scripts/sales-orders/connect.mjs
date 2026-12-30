@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readSalesOrders } from './web.mjs'
 import { sendContracts, splitContracts } from './contracts.mjs'
+import { contractProgress } from './progress.mjs'
 
 // Run explicitly under agent-browser-workflow run. Never take a URL or a script from the app.
 const root = fileURLToPath(new URL('../../', import.meta.url)).replace(/\/$/, '')
@@ -64,9 +65,10 @@ function frame(data) {
 async function collect(socket, lines, apply) {
   const keys = read(null)
   const orders = []
-  for (let i = 0; i < keys.length; i += 5) {
+  for (let i = 0; i < keys.length; i += 12) {
     if (socket.destroyed) return
-    orders.push(...read(keys.slice(i, i + 5)))
+    orders.push(...read(keys.slice(i, i + 12)))
+    if (orders.length % 60 === 0) console.log(`已核对 ${orders.length}/${keys.length} 笔订单详情。`)
     await new Promise(resolve => setImmediate(resolve))
   }
   if (socket.destroyed) return
@@ -82,9 +84,11 @@ async function collect(socket, lines, apply) {
   socket.setTimeout(0)
   if (request.done || socket.destroyed) return
   const ids = JSON.parse(request.value)
-  await sendContracts(socket, tickets, ids)
+  const progress = await contractProgress(dir, scope, keys, ids)
+  await sendContracts(socket, tickets, ids, fetch, progress)
   if (ids.length && !current()) throw new Error('revision')
   socket.end('OK')
+  await progress.clear()
   console.log('传输已完成。提交结果请在平台核对。')
 }
 

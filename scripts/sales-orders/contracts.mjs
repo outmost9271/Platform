@@ -63,7 +63,7 @@ async function original({ link, size, jpeg }, signal, get) {
 
 // Each frame carries the expected ID, digest, actual byte length (big endian) and body.
 // Limit network and memory independently of the number of orders and honor socket backpressure.
-export async function sendContracts(socket, tickets, ids, get = fetch) {
+export async function sendContracts(socket, tickets, ids, get = fetch, progress = null) {
   if (!Array.isArray(ids) || new Set(ids).size !== ids.length || ids.some(id => !tickets.has(id))) throw new Error('manifest')
   const abort = new AbortController()
   const stop = () => abort.abort()
@@ -75,24 +75,36 @@ export async function sendContracts(socket, tickets, ids, get = fetch) {
     while (next < ids.length && !abort.signal.aborted) {
       const id = ids[next++]
       const ticket = tickets.get(id)
-      const bytes = await original(ticket, abort.signal, get)
-      if (ticket.jpeg && bytes.length !== ticket.size) {
+      const cached = await progress?.load(id, ticket)
+      const bytes = cached ?? await original(ticket, abort.signal, get)
+      if (!cached && ticket.jpeg && bytes.length !== ticket.size) {
         const repeat = await original(ticket, abort.signal, get)
         if (!bytes.equals(repeat)) throw new Error('inconsistent')
         corrected++
       }
       if (abort.signal.aborted) return
       // Keep each header and payload together even when other workers are ready.
+      const hash = digest(bytes)
+      if (progress && !cached) await progress.save(id, bytes, hash)
+      if (abort.signal.aborted) return
       const length = Buffer.alloc(4)
       length.writeUInt32BE(bytes.length)
-      socket.write(Buffer.concat([Buffer.from(id, 'hex'), digest(bytes), length]))
+      socket.write(Buffer.concat([Buffer.from(id, 'hex'), hash, length]))
       if (!socket.write(bytes)) await once(socket, 'drain', { signal: abort.signal })
       sent++
       if (sent % 100 === 0 || sent === ids.length) console.log(`已传输 ${sent}/${ids.length} 个合同原件。`)
     }
   }
   try {
-    await Promise.all(Array.from({ length: Math.min(3, ids.length) }, worker))
+    // Bound memory for batches with very large files. Six simultaneous network reads
+    // share a single framed channel; the application commits only a complete batch.
+    const width = ids.some(id => tickets.get(id).size > 32 * 1024 * 1024) ? 3 : 6
+    const tasks = Array.from({ length: Math.min(width, ids.length) }, worker)
+    try { await Promise.all(tasks) } catch (error) {
+      stop()
+      await Promise.allSettled(tasks)
+      throw error
+    }
     if (sent !== ids.length) throw new Error('transfer')
     if (corrected) console.log(`已双读核对 ${corrected} 个与来源标注大小不同的 JPEG 下载文件。`)
   } finally {
