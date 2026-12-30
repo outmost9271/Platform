@@ -65,10 +65,13 @@ public sealed class SalesOrdersController(AppDbContext db) : ControllerBase
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Details(Guid id, CancellationToken token)
     {
+        var admin = await ContextHelper.HasAdmin(HttpContext);
+        var history = HttpContext.RequestServices.GetRequiredService<SyncHistory>();
         var order = await ActiveOrders.Where(o => o.Id == id).Select(o => new
         {
             o.Id, o.SourceId, o.Number, o.Name, o.OwnerId, o.OwnerName, o.CustomerName, o.Amount, o.Currency,
-            o.OrderDate, o.Status, o.ProjectName, o.Remark, sourceModifiedAt = Iso(o.SourceModifiedAt), syncedAt = Iso(o.SyncedAt)
+            o.OrderDate, o.Status, o.ProjectName, o.Remark, sourceModifiedAt = Iso(o.SourceModifiedAt), syncedAt = Iso(o.SyncedAt),
+            webFields = SalesOrder.ReadWebFields(history, admin ? o.WebFields : null)
         }).SingleOrDefaultAsync(token);
         return order == null ? NotFound() : Ok(order);
     }

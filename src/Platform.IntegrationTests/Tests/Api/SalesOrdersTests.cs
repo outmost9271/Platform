@@ -31,6 +31,24 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
         Active = true, RunId = run.Id, SyncedAt = Start
     };
 
+    private static Dictionary<string, string?> WebFields(string? cost = null, string? contracts = null)
+    {
+        var fields = SalesOrderWebFields.Labels.Keys.ToDictionary(key => key, _ => (string?)null, StringComparer.Ordinal);
+        fields["purchaseCost"] = cost;
+        fields["contracts"] = contracts;
+        return fields;
+    }
+
+    private static async Task<SyncEntry> Reconcile(AppDbContext db, SyncHistory history, SalesOrderSnapshot source, string mode = "apply")
+    {
+        var run = Run(1, mode: mode);
+        var entry = Assert.Single(await new SalesOrderPlan(db, history, source, run).BuildAsync(Token));
+        db.AddRange(run, entry);
+        await db.SaveChangesAsync(Token);
+        db.ChangeTracker.Clear();
+        return entry;
+    }
+
     [Fact]
     public async Task SnapshotPreviewReconcileAndRemovalAreScopedAndTransactional()
     {
@@ -41,16 +59,7 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
         var source = new SalesOrderSnapshot("test", new() { ["FSUID_test"] = "测试负责人" },
             [JsonSerializer.SerializeToElement(new { _id = "so1", name = "示例订单", owner = "FSUID_test", amount = 0.01m })],
             new() { ["amount"] = "amount" }, []);
-        async Task<string> Execute(string mode)
-        {
-            var run = Run(1, mode: mode);
-            db.Add(run);
-            var entries = await new SalesOrderPlan(db, history, source, run).BuildAsync(Token);
-            db.AddRange(entries);
-            await db.SaveChangesAsync(Token);
-            db.ChangeTracker.Clear();
-            return Assert.Single(entries).Action;
-        }
+        async Task<string> Execute(string mode) => (await Reconcile(db, history, source, mode)).Action;
         Assert.Equal("created", await Execute("preview"));
         Assert.False(await db.Set<SalesOrder>().AnyAsync(Token));
         Assert.Equal("created", await Execute("apply"));
@@ -71,6 +80,115 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
     }
 
     [Fact]
+    public async Task WebSnapshotUsesSourceNamesAndAuditsIndividualChangesWithoutRewritingUnchangedOrders()
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var history = scope.ServiceProvider.GetRequiredService<SyncHistory>();
+        await using var transaction = await db.Database.BeginTransactionAsync(Token);
+        Task<SalesOrder> Current() => db.Set<SalesOrder>().AsNoTracking().SingleAsync(Token);
+        const string firstFile = "test-contract.pdf [test-id-1]";
+        const string nextFile = "test-contract.pdf [test-id-2]";
+        var fields = WebFields("0.01", firstFile);
+        var detail = new SalesOrderWebDetail("网页测试客户", "网页测试项目", fields);
+        var details = new Dictionary<string, SalesOrderWebDetail> { ["so1"] = detail };
+        var source = new SalesOrderSnapshot("test", new() { ["FSUID_test"] = "测试负责人" },
+            [JsonSerializer.SerializeToElement(new { _id = "so1", name = "测试订单", owner = "FSUID_test",
+                customer = "unmapped", projectName = "列表测试项目" })],
+            new() { ["customer"] = "customer", ["projectName"] = "projectName" }, [])
+        {
+            WebDetails = details
+        };
+        Assert.Equal("created", (await Reconcile(db, history, source, "preview")).Action);
+        Assert.False(await db.Set<SalesOrder>().AnyAsync(Token));
+        var created = await Reconcile(db, history, source);
+        Assert.Equal("created", created.Action);
+        Assert.False(created.Issue);
+        var initial = await Current();
+        Assert.Equal(detail.CustomerName, initial.CustomerName);
+        Assert.Equal(detail.ProjectName, initial.ProjectName);
+        Assert.NotNull(initial.WebFields);
+        Assert.DoesNotContain(firstFile, initial.WebFields);
+        Assert.Equal(fields, history.Read<Dictionary<string, string?>>(initial.WebFields));
+
+        var reversed = fields.Reverse().ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+        details["so1"] = detail with { Fields = reversed };
+        var unchanged = await Reconcile(db, history, source);
+        Assert.Equal("unchanged", unchanged.Action);
+        Assert.Null(unchanged.Changes);
+        Assert.Equal(initial.RunId, (await Current()).RunId);
+
+        reversed["contracts"] = nextFile;
+        reversed["purchaseCost"] = null;
+        reversed["grossProfit"] = "0.00";
+        FieldChange[] expected = [
+            new(SalesOrderWebFields.Labels["contracts"], firstFile, nextFile),
+            new(SalesOrderWebFields.Labels["grossProfit"], null, "0.00"),
+            new(SalesOrderWebFields.Labels["purchaseCost"], "0.01", null)
+        ];
+        var preview = await Reconcile(db, history, source, "preview");
+        Assert.Equal("updated", preview.Action);
+        Assert.Equal(expected, history.Read<FieldChange[]>(preview.Changes!));
+        Assert.Equal(initial.WebFields, (await Current()).WebFields);
+        var applied = await Reconcile(db, history, source);
+        Assert.Equal("updated", applied.Action);
+        Assert.Equal(expected, history.Read<FieldChange[]>(applied.Changes!));
+        var updated = await Current();
+        Assert.Equal(initial.Id, updated.Id);
+        Assert.Equal(reversed, history.Read<Dictionary<string, string?>>(updated.WebFields!));
+        Assert.Equal("unchanged", (await Reconcile(db, history, source)).Action);
+
+        details["so1"] = new(null, null, WebFields());
+        var cleared = await Reconcile(db, history, source);
+        Assert.False(cleared.Issue);
+        Assert.Contains(new FieldChange(SalesOrderWebFields.Labels["contracts"], nextFile, null),
+            history.Read<FieldChange[]>(cleared.Changes!));
+        var empty = await Current();
+        Assert.Null(empty.CustomerName);
+        Assert.Null(empty.ProjectName);
+        Assert.Equal(WebFields(), history.Read<Dictionary<string, string?>>(empty.WebFields!));
+        await transaction.RollbackAsync(Token);
+    }
+
+    [Fact]
+    public async Task WebBatchRequiresMatchingCompleteDetailsAndDistinguishesLegacyOrdersFromEmptySnapshots()
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var history = scope.ServiceProvider.GetRequiredService<SyncHistory>();
+        await using var transaction = await db.Database.BeginTransactionAsync(Token);
+        Task<string?> Stored() => db.Set<SalesOrder>().Select(o => o.WebFields).SingleAsync(Token);
+        var source = new SalesOrderSnapshot("test", new() { ["FSUID_test"] = "测试负责人" },
+            [JsonSerializer.SerializeToElement(new { _id = "so1", name = "测试订单", owner = "FSUID_test" })], [], []);
+        await Reconcile(db, history, source);
+        var detail = new SalesOrderWebDetail(null, null, WebFields());
+        var details = new Dictionary<string, SalesOrderWebDetail> { ["other"] = detail };
+        var web = source with { WebDetails = details };
+        await Assert.ThrowsAsync<SyncGuardException>(() => Reconcile(db, history, web));
+        details.Clear();
+        await Assert.ThrowsAsync<SyncGuardException>(() => Reconcile(db, history, web, "preview"));
+        var invalid = WebFields();
+        invalid.Remove("contracts");
+        invalid["unexpected"] = "test-only";
+        details["so1"] = detail with { Fields = invalid };
+        await Assert.ThrowsAsync<SyncGuardException>(() => Reconcile(db, history, web));
+        Assert.Null(await Stored());
+
+        details["so1"] = detail;
+        Assert.Equal("updated", (await Reconcile(db, history, web, "preview")).Action);
+        Assert.Null(await Stored());
+        Assert.Equal("updated", (await Reconcile(db, history, web)).Action);
+        var stored = await Stored();
+        Assert.NotNull(stored);
+        Assert.Equal(detail.Fields, history.Read<Dictionary<string, string?>>(stored));
+        Assert.Equal("unchanged", (await Reconcile(db, history, web)).Action);
+        source.Rows[0] = JsonSerializer.SerializeToElement(new { _id = "so1", name = "测试订单变更", owner = "FSUID_test" });
+        Assert.Equal("updated", (await Reconcile(db, history, source)).Action);
+        Assert.Equal(stored, await Stored());
+        await transaction.RollbackAsync(Token);
+    }
+
+    [Fact]
     public async Task SalesOrderAccessIsReadOnlyIndependentOfProjectsAndRevokedImmediately()
     {
         using var anonymous = factory.CreateClient();
@@ -82,6 +200,8 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var run = Run(1);
         var order = Order(run, "101");
+        var fields = WebFields("0.01", "test-only-contract.pdf");
+        order.WebFields = scope.ServiceProvider.GetRequiredService<SyncHistory>().Protect(fields);
         db.AddRange(run, order);
         await db.SaveChangesAsync(Token);
         var detail = $"{Url}/{order.Id}";
@@ -94,9 +214,24 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
             if (status != HttpStatusCode.OK) return;
             var page = await list.Content.ReadFromJsonAsync<JsonElement>(Token);
             Assert.Equal(run.FinishedAt, page.GetProperty("lastSyncedAt").GetDateTimeOffset());
+            Assert.False(Assert.Single(page.GetProperty("items").EnumerateArray()).TryGetProperty("webFields", out _));
+            Assert.DoesNotContain("test-only-contract", page.GetRawText());
+            var search = await caller.GetFromJsonAsync<JsonElement>($"{Url}?search=test-only-contract", Token);
+            Assert.Equal(0, search.GetProperty("total").GetInt32());
             var result = await item.Content.ReadFromJsonAsync<JsonElement>(Token);
             Assert.Equal(order.Id, result.GetProperty("id").GetGuid());
             Assert.Equal(JsonValueKind.Null, result.GetProperty("remark").ValueKind);
+            var web = result.GetProperty("webFields");
+            if (caller == admin)
+            {
+                Assert.Equal(29, web.EnumerateObject().Count());
+                Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(fields), web));
+            }
+            else
+            {
+                Assert.Equal(JsonValueKind.Null, web.ValueKind);
+                Assert.DoesNotContain("test-only-contract", result.GetRawText());
+            }
         }
 
         try
@@ -187,7 +322,8 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
             string[] fields = ["id", "sourceId", "number", "name", "ownerId", "ownerName", "customerName", "amount", "currency",
                 "orderDate", "status", "projectName", "sourceModifiedAt", "syncedAt"];
             Assert.Equal(fields.Order(), item.EnumerateObject().Select(p => p.Name).Order());
-            Assert.Equal(fields.Append("remark").Order(), detail.EnumerateObject().Select(p => p.Name).Order());
+            Assert.Equal(fields.Append("remark").Append("webFields").Order(), detail.EnumerateObject().Select(p => p.Name).Order());
+            Assert.Equal(JsonValueKind.Null, detail.GetProperty("webFields").ValueKind);
             foreach (var field in fields) Assert.True(JsonElement.DeepEquals(item.GetProperty(field), detail.GetProperty(field)), field);
             Assert.Equal(order.Remark, detail.GetProperty("remark").GetString());
             Assert.Equal(order.Amount, item.GetProperty("amount").GetDecimal());
