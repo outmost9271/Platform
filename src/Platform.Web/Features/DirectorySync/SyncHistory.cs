@@ -22,6 +22,7 @@ internal sealed class SyncRun
     internal const string Organization = "organization-v1";
     // Archive-only previews do not authorize writes into native project management.
     internal const string Projects = "projects-v2";
+    internal const string SalesOrders = "sales-orders-v1";
     public string? OwnerSet { get; set; }
     public string Rules { get; set; } = Directory;
 }

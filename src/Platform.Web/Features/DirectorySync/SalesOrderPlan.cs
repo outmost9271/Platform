@@ -1,0 +1,135 @@
+using System.Globalization;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Platform.Web.Features.SalesOrders;
+
+namespace Platform.Web.Features.DirectorySync;
+
+// A read-only projection, not a local order workflow. Preview never mutates tracked entities.
+internal sealed class SalesOrderPlan(AppDbContext db, SyncHistory history, SalesOrderSnapshot source, SyncRun run)
+{
+    internal async Task<List<SyncEntry>> BuildAsync(CancellationToken ct)
+    {
+        var apply = run.Mode == "apply";
+        if (await db.Set<SalesOrder>().AnyAsync(x => x.Tenant != source.Tenant, ct))
+            throw new SyncGuardException("已有其他企业的销售订单，拒绝跨企业同步。");
+        var existing = await db.Set<SalesOrder>().ToDictionaryAsync(x => x.SourceId, ct);
+        var customers = await (from l in db.Set<SyncLink>()
+                               join c in db.Customers on l.TargetId equals c.Id
+                               where l.Tenant == source.Tenant && l.Kind == "customer"
+                               select new { l.SourceId, c.FullName }).ToDictionaryAsync(x => x.SourceId, x => x.FullName, ct);
+        var projects = await db.Set<ImportedProject>().Where(p => p.Tenant == source.Tenant && p.Active)
+            .ToDictionaryAsync(p => p.SourceId, p => p.Name, ct);
+        var entries = new List<SyncEntry>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var now = DateTimeOffset.UtcNow;
+        foreach (var row in source.Rows)
+        {
+            ct.ThrowIfCancellationRequested();
+            var id = Value(row, "_id") ?? throw new SyncGuardException("缺少销售订单标识。");
+            if (!seen.Add(id)) throw new SyncGuardException("重复的销售订单标识。");
+            existing.Remove(id, out var prior);
+            var issues = new List<string>();
+            var order = Project(source, row, id, customers, projects, issues, run.Id, now);
+            if (prior != null) order.Id = prior.Id;
+            var before = prior == null ? [] : Fields(prior);
+            var changes = Fields(order).Where(p => p.Value != before.GetValueOrDefault(p.Key))
+                .Select(p => new FieldChange(p.Key, before.GetValueOrDefault(p.Key), p.Value)).ToArray();
+            var action = prior == null ? "created" : changes.Length > 0 ? "updated" : "unchanged";
+            if (apply && action != "unchanged")
+            {
+                if (prior == null) db.Add(order);
+                else db.Entry(prior).CurrentValues.SetValues(order);
+            }
+            entries.Add(new SyncEntry
+            {
+                RunId = run.Id, Kind = "salesOrder", SourceId = id, SourceCode = order.Number,
+                Name = order.Name ?? order.Number ?? id, TargetId = apply ? order.Id : prior?.Id,
+                Action = action, Issue = issues.Count > 0, Reason = string.Join('；', issues),
+                SourceModifiedAt = order.SourceModifiedAt, Changes = changes.Length == 0 ? null : history.Protect(changes)
+            });
+        }
+        foreach (var old in existing.Values.Where(x => x.Active))
+        {
+            entries.Add(new SyncEntry
+            {
+                RunId = run.Id, Kind = "salesOrder", SourceId = old.SourceId, SourceCode = old.Number,
+                TargetId = old.Id, Name = old.Name ?? old.Number ?? old.SourceId, Action = "missing", Issue = true,
+                Reason = "本次销售部范围未返回，正式执行后不再展示，请核对转交、删除或可见范围。",
+                Changes = history.Protect(new[] { new FieldChange("当前范围", "是", "否") })
+            });
+            if (!apply) continue;
+            old.Active = false;
+            old.RunId = run.Id;
+            old.SyncedAt = now;
+        }
+        return entries;
+    }
+
+    internal static SalesOrder Project(SalesOrderSnapshot data, JsonElement row, string id,
+        Dictionary<string, string> customers, Dictionary<string, string> projects, List<string> issues, Guid runId, DateTimeOffset now)
+    {
+        var owner = FxReader.OrderOwner(row);
+        if (!data.Owners.TryGetValue(owner, out var ownerName)) throw new SyncGuardException("订单负责人不属于销售部。");
+        string? Get(string field) => data.Columns.TryGetValue(field, out var key) ? Value(row, key) : null;
+        string? Label(string field) => Get(field) is { } code ? data.Options.GetValueOrDefault(data.Columns[field])?.GetValueOrDefault(code) ?? code : null;
+        string? Resolve(string field, Dictionary<string, string> names, string kind)
+        {
+            if (Get(field) is not { } reference) return null;
+            if (names.TryGetValue(reference, out var name)) return name;
+            issues.Add($"{kind}来源编号未匹配");
+            return null;
+        }
+        decimal? amount = null;
+        if (Get("amount") is { } text)
+        {
+            if (decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture, out var number)) amount = number;
+            else issues.Add("订单金额格式异常，未填零");
+        }
+        DateOnly? date = null;
+        if (Get("date") is { } raw)
+        {
+            if (ProjectValues.SigningDate(raw) is { } day) date = DateOnly.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+            else issues.Add("订单日期格式异常");
+        }
+        var life = Value(row, "life_status");
+        var status = Label("status");
+        if (life != null && (life != "normal" || status == null))
+            status = data.Options.GetValueOrDefault("life_status")?.GetValueOrDefault(life) ?? (life == "normal" ? "正常" : life);
+        var name = Value(row, "name");
+        var code = Get("number");
+        if (data.Columns.GetValueOrDefault("number") == "name") name = null;
+        if (code == null && name == null) issues.Add("缺少单号及名称");
+        return new SalesOrder
+        {
+            Id = Guid.NewGuid(), Tenant = data.Tenant, SourceId = id, OwnerId = owner, OwnerName = ownerName,
+            Name = name, Number = code, CustomerName = Resolve("customer", customers, "客户"),
+            ProjectName = Get("projectName") ?? Resolve("project", projects, "项目"), Amount = amount, Currency = Label("currency"),
+            Status = status, OrderDate = date, Remark = Get("remark"), Active = true, RunId = runId,
+            SyncedAt = now, SourceModifiedAt = ProjectValues.Timestamp(Value(row, "last_modified_time"))
+        };
+    }
+
+    private static string? Value(JsonElement row, string field)
+    {
+        if (!row.TryGetProperty(field, out var value) || value.ValueKind == JsonValueKind.Null) return null;
+        if (value.ValueKind == JsonValueKind.Array && value.GetArrayLength() == 0) return null;
+        if (value.ValueKind == JsonValueKind.Array && value.GetArrayLength() == 1) value = value[0];
+        if (value.ValueKind == JsonValueKind.Object) return Value(value, "_id");
+        if (value.ValueKind is not (JsonValueKind.String or JsonValueKind.Number))
+            throw new SyncGuardException("销售订单字段格式异常，请核实对象定义。");
+        var text = value.ToString().Trim();
+        if (text.Contains('\0')) throw new SyncGuardException("销售订单字段含无效字符。");
+        return text.Length == 0 ? null : text;
+    }
+
+    private static Dictionary<string, string?> Fields(SalesOrder order) => new()
+    {
+        ["当前范围"] = order.Active ? "是" : "否", ["订单编号"] = order.Number, ["订单名称"] = order.Name,
+        ["客户"] = order.CustomerName, ["项目"] = order.ProjectName, ["负责人标识"] = order.OwnerId,
+        ["负责人"] = order.OwnerName, ["金额"] = order.Amount?.ToString("G29", CultureInfo.InvariantCulture),
+        ["币种"] = order.Currency, ["订单日期"] = order.OrderDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        ["状态"] = order.Status, ["备注"] = order.Remark, ["来源修改时间"] = order.SourceModifiedAt?.ToString("O")
+    };
+}

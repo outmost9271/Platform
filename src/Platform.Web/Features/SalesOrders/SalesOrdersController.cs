@@ -56,7 +56,7 @@ public sealed class SalesOrdersController(AppDbContext db) : ControllerBase
         var statuses = await ActiveOrders.Where(o => o.Status != null && o.Status != "").Select(o => o.Status)
             .Distinct().OrderBy(s => s).ToArrayAsync(token);
         var lastSyncedAt = await db.Set<SyncRun>()
-            .Where(r => r.Rules == "sales-orders-v1" && r.Mode == "apply" && (r.Status == "succeeded" || r.Status == "warning"))
+            .Where(r => r.Rules == SyncRun.SalesOrders && r.Mode == "apply" && (r.Status == "succeeded" || r.Status == "warning"))
             .MaxAsync(r => r.FinishedAt, token);
         await snapshot.CommitAsync(token);
         return Ok(new { items, page, pageSize = PageSize, total, owners, statuses, lastSyncedAt = Iso(lastSyncedAt) });

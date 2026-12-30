@@ -86,11 +86,16 @@ internal sealed partial class FxReader
         return IsCrmEmployeeId(id) ? id! : throw new SyncGuardException("纷享销客项目负责人缺失、无效或不唯一。");
     }
 
-    private static JsonElement ScopedProjectRow(JsonElement row, string field, string[] ids, string[] projection)
+    private static JsonElement ScopedRow(string apiName, JsonElement row, string field, string[] ids, string[] projection)
     {
-        var reference = field == "owner" ? ProjectOwner(row) : Text(row, field);
+        var reference = apiName switch
+        {
+            SalesOrders => OrderOwner(row),
+            Projects => ProjectOwner(row),
+            _ => Text(row, field)
+        };
         if (reference == null || !ids.Contains(reference, StringComparer.Ordinal))
-            throw new SyncGuardException("纷享销客项目或联系人关系不在本次授权查询范围内。");
+            throw new SyncGuardException($"纷享销客 {apiName} 记录不在本次授权查询范围内。");
 
         // The server may include implicit fields even with fieldProjection. Retain only the approved ones.
         if (row.EnumerateObject().All(p => projection.Contains(p.Name)))

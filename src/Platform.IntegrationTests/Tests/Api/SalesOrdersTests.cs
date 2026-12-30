@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.IntegrationTests.Base;
 using Platform.Web.Features.Account.Models;
@@ -21,14 +22,53 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
     private static CancellationToken Token => TestContext.Current.CancellationToken;
     private static readonly DateTimeOffset Start = new(2026, 4, 1, 1, 0, 0, TimeSpan.Zero);
 
-    private static SyncRun Run(int minutes, string status = "succeeded", string mode = "apply", string rules = "sales-orders-v1") =>
+    private static SyncRun Run(int minutes, string status = "succeeded", string mode = "apply", string rules = SyncRun.SalesOrders) =>
         new() { Rules = rules, Mode = mode, Status = status, StartedAt = Start, FinishedAt = Start.AddMinutes(minutes) };
 
     private static SalesOrder Order(SyncRun run, string sourceId) => new()
     {
-        Tenant = run.Id.ToString("N"), SourceId = sourceId, OwnerId = "9007199254740993", OwnerName = "陈经理",
+        Tenant = run.Id.ToString("N"), SourceId = sourceId, OwnerId = "FSUID_9007199254740993", OwnerName = "陈经理",
         Active = true, RunId = run.Id, SyncedAt = Start
     };
+
+    [Fact]
+    public async Task SnapshotPreviewReconcileAndRemovalAreScopedAndTransactional()
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var history = scope.ServiceProvider.GetRequiredService<SyncHistory>();
+        await using var transaction = await db.Database.BeginTransactionAsync(Token);
+        var source = new SalesOrderSnapshot("test", new() { ["FSUID_test"] = "测试负责人" },
+            [JsonSerializer.SerializeToElement(new { _id = "so1", name = "示例订单", owner = "FSUID_test", amount = 0.01m })],
+            new() { ["amount"] = "amount" }, []);
+        async Task<string> Execute(string mode)
+        {
+            var run = Run(1, mode: mode);
+            db.Add(run);
+            var entries = await new SalesOrderPlan(db, history, source, run).BuildAsync(Token);
+            db.AddRange(entries);
+            await db.SaveChangesAsync(Token);
+            db.ChangeTracker.Clear();
+            return Assert.Single(entries).Action;
+        }
+        Assert.Equal("created", await Execute("preview"));
+        Assert.False(await db.Set<SalesOrder>().AnyAsync(Token));
+        Assert.Equal("created", await Execute("apply"));
+        var id = (await db.Set<SalesOrder>().SingleAsync(Token)).Id;
+        Assert.Equal("unchanged", await Execute("apply"));
+        source.Rows.Clear();
+        Assert.Equal("missing", await Execute("preview"));
+        Assert.True((await db.Set<SalesOrder>().SingleAsync(Token)).Active);
+        Assert.Equal("missing", await Execute("apply"));
+        Assert.False((await db.Set<SalesOrder>().SingleAsync(Token)).Active);
+        source.Rows.Add(JsonSerializer.SerializeToElement(new { _id = "so1", owner = "FSUID_test", amount = 3.14m }));
+        Assert.Equal("updated", await Execute("apply"));
+        var current = await db.Set<SalesOrder>().SingleAsync(Token);
+        Assert.True(current.Active);
+        Assert.Equal(id, current.Id);
+        Assert.Equal(3.14m, current.Amount);
+        await transaction.RollbackAsync(Token);
+    }
 
     [Fact]
     public async Task SalesOrderAccessIsReadOnlyIndependentOfProjectsAndRevokedImmediately()
@@ -118,11 +158,11 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
         order.Remark = "仅详情可见";
         order.SourceModifiedAt = Start.AddDays(-1);
         var other = Order(run, "source-102");
-        other.OwnerId = "202";
+        other.OwnerId = "FSUID_202";
         other.OwnerName = "李经理";
         other.Status = "pending";
         var hidden = Order(run, "source-103");
-        hidden.OwnerId = "303";
+        hidden.OwnerId = "FSUID_303";
         hidden.Status = "hidden";
         hidden.Active = false;
         db.AddRange(runs);
@@ -163,7 +203,7 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
             Assert.Equal(2, beyond.GetProperty("page").GetInt32());
             Assert.Equal(2, beyond.GetProperty("total").GetInt32());
             Assert.Empty(beyond.GetProperty("items").EnumerateArray());
-            Assert.Empty((await Read("?search=%25&ownerId=202")).GetProperty("items").EnumerateArray());
+            Assert.Empty((await Read("?search=%25&ownerId=FSUID_202")).GetProperty("items").EnumerateArray());
             Assert.Empty((await Read($"?ownerId={order.OwnerId}&status=pending")).GetProperty("items").EnumerateArray());
             using var missing = await client.GetAsync($"{Url}/{hidden.Id}", Token);
             Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);

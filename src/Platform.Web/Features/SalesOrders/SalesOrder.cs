@@ -27,7 +27,7 @@ internal sealed class SalesOrder
     internal static void Configure(ModelBuilder model)
     {
         var orders = model.Entity<SalesOrder>();
-        orders.ToTable("SalesOrders", table => table.HasCheckConstraint("CK_SalesOrders_OwnerId", "\"OwnerId\" ~ '^[0-9]+$'"));
+        orders.ToTable("SalesOrders", table => table.HasCheckConstraint("CK_SalesOrders_OwnerId", "\"OwnerId\" ~ '^(FSUID_[!-~]+|[1-9][0-9]*)$'"));
         orders.Property(o => o.Amount).HasColumnType("numeric");
         orders.HasIndex(o => new { o.Tenant, o.SourceId }).IsUnique();
         orders.HasIndex(o => new { o.OwnerId, o.SyncedAt }).HasFilter("\"Active\"");

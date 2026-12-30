@@ -29,7 +29,7 @@ export function SalesOrderRecords({ items, onError }: { items: OrderRow[]; onErr
   return <div className={table.wide}>
     <BusinessTable variant="clickable" aria-label={t('common.tab.sales_orders')} layout="fixed" tabularNums stickyHeader>
       <Table.Thead><Table.Tr>
-        <Table.Th scope="col">{t('salesOrders.order')}</Table.Th>
+        <Table.Th scope="col">{t(items.some((item) => item.name) ? 'salesOrders.order' : 'salesOrders.number')}</Table.Th>
         <Table.Th scope="col" w="18%">{customer}</Table.Th>
         <Table.Th scope="col" w="16%">{project}</Table.Th>
         <Table.Th scope="col" w="10%">{owner}</Table.Th>
@@ -58,8 +58,8 @@ export function SalesOrderRecords({ items, onError }: { items: OrderRow[]; onErr
       </Table.Tr>)}</Table.Tbody>
     </BusinessTable>
     {selected && <RecordDialog title={t('salesOrders.detail')} onClose={close} fields={detail ? [
-      { label: t('salesOrders.name'), value: detail.name },
       { label: t('salesOrders.number'), value: detail.number },
+      ...(detail.name ? [{ label: t('salesOrders.name'), value: detail.name }] : []),
       { label: customer, value: detail.customerName },
       { label: project, value: detail.projectName },
       { label: owner, value: detail.ownerName },

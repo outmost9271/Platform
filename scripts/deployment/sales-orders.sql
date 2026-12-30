@@ -8,7 +8,7 @@ CREATE TABLE "SalesOrders" (
     "Amount" numeric, "Currency" text, "OrderDate" date, "Status" text, "ProjectName" text, "Remark" text,
     "SourceModifiedAt" timestamptz, "SyncedAt" timestamptz NOT NULL, "Active" boolean NOT NULL,
     "RunId" uuid NOT NULL,
-    CONSTRAINT "CK_SalesOrders_OwnerId" CHECK ("OwnerId" ~ '^[0-9]+$'),
+    CONSTRAINT "CK_SalesOrders_OwnerId" CHECK ("OwnerId" ~ '^(FSUID_[!-~]+|[1-9][0-9]*)$'),
     CONSTRAINT "FK_SalesOrders_DirectorySyncRuns_RunId" FOREIGN KEY ("RunId") REFERENCES "DirectorySyncRuns" ("Id") ON DELETE RESTRICT
 );
 CREATE UNIQUE INDEX "IX_SalesOrders_Tenant_SourceId" ON "SalesOrders" ("Tenant", "SourceId");
