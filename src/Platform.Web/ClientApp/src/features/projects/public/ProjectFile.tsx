@@ -220,12 +220,6 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
         <ProjectFacts project={project} canReadChannels={meta.canReadChannels} />
       </WorkspaceToolbar>}
       {feedback}
-      {view === 'stage' && project.content.events.some(event => event.type === 'manualHistory') && (
-        <Alert color="orange" role="note">
-          {text('手动处理｜AI 助手：历史阶段的补勾依据项目进度推定，不代表当时已逐项核实。处理依据见操作记录。',
-            'Manual entry by AI assistant. Historical checkmarks were inferred from progress, not verified at the time. See activity for details.')}
-        </Alert>
-      )}
       <div inert={refreshing || undefined} aria-busy={refreshing}>
         {view === 'quote' ? bid :
           view === 'follow-ups' ? <FollowUpList records={project.content.followUps} canReadChannels={meta.canReadChannels && project.channels !== null}

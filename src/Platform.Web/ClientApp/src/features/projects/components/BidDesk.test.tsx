@@ -46,8 +46,8 @@ function renderView(view: ReactNode) {
     {view}
   </ModalsProvider></MantineProvider></LanguageProvider></I18nextProvider></MemoryRouter>)
 }
-function render(quote = draft, actor = meta, detail = project) {
-  return renderView(<BidDesk meta={actor} project={{ ...detail, content: { ...detail.content, quotes: [quote] } }} quoteId={quote.id}
+function render(quote = draft, actor = meta, detail = project, ...others: ProjectQuote[]) {
+  return renderView(<BidDesk meta={actor} project={{ ...detail, content: { ...detail.content, quotes: [quote, ...others] } }} quoteId={quote.id}
     listPosition={null} rememberList={() => {}} backLink={null} refresh={null}
     onSelect={() => {}} onChange={() => {}} onHandled={() => {}} onLock={() => {}} />)
 }
@@ -151,12 +151,34 @@ describe('独立报价单', () => {
     }
   })
 
-  it('历史简易单显示补录说明和核价去向，管理员兼当前审批人也无普通操作', () => {
-    const html = render({ ...pending, historicalReview: true, note: '按留存的成交记录补录' }, { ...meta, canApprove: true, isAdmin: true })
-    expect(html).toContain('AI 助手手动补录')
-    expect(html).toContain('按留存的成交记录补录')
-    expect(html).toContain('请管理员到「报价审批」核价确认')
-    expect(html).not.toMatch(/撤回报价|复制报价|待我审批|审批意见|提交审批|驳回/)
+  it('未记录提交人的简易单正常显示审批轨迹，报价详情和其他草稿提示相同的撤回条件', () => {
+    const approved: ProjectQuote = {
+      ...pending, id: 'q2', code: 'BJ0002', status: 'approved', submittedBy: null, submittedByName: '占位账号', allowSelfApproval: false,
+      steps: [{ ...pending.steps[0], status: 'approved', opinion: '同意出货', decidedAt: 1700000200000 }],
+    }
+    const html = render(approved)
+    expect(html).toContain('审批轨迹')
+    expect(html).toContain('同意出货')
+    expect(html).toContain('复制报价')
+    expect(html).toContain('撤回报价')
+    expect(html).not.toMatch(/占位账号|待我审批|审批意见|提交审批/)
+    const blocked = render(simple, meta, project, approved)
+    expect(blocked).toContain('BJ0002 已通过')
+    expect(blocked).not.toContain('>提交审批<')
+    for (const view of [html, blocked]) {
+      expect(view).toContain('实际批准人')
+      expect(view).toContain('项目负责人或管理员')
+      expect(view).not.toContain('原提交人')
+    }
+    const later = render(approved, meta, { ...project, stage: 5 })
+    expect(later).toContain('回退项目阶段')
+    expect(later).not.toContain('撤回报价')
+    const withdrawn = render({
+      ...approved, status: 'withdrawn', withdrawnBy: meta.userId, withdrawnByName: project.ownerName, withdrawnAt: 1700000300000,
+    })
+    expect(withdrawn).toContain('同意出货')
+    expect(withdrawn).toContain('撤回人')
+    expect(withdrawn).not.toContain('撤回报价')
   })
 
   it('编制中直接编辑，概览置于明细和计价区之前，保留保存、复制、删除与审批操作', () => {

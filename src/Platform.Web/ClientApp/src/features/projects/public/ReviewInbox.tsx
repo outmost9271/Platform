@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import useSWR from 'swr'
-import { Alert, Badge, Button, Center, Group, Loader, SegmentedControl, Stack, Table, Text } from '@mantine/core'
+import { Alert, Badge, Center, Group, Loader, SegmentedControl, Stack, Table, Text } from '@mantine/core'
 import { useListReturn } from '@App/navigation/useListReturn'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { BusinessTable } from '@Shared/ui/BusinessTable'
@@ -19,24 +19,9 @@ import { type PagedResponse } from '@Shared/api/moduleApi'
 import { formatDateTime } from '@Shared/utils/businessDate'
 import { formatMoney } from '@Shared/utils/currency'
 import { isResourceUnavailable } from '@Shared/api/httpError'
-import { HistoricalReview } from '../components/HistoricalReview'
-import { useQuoteLabels } from '../model/projectLabels'
+import { quoteSubmitterLabel, useQuoteLabels } from '../model/projectLabels'
 
 const lastReviewPage = (total: number) => Math.max(1, Math.ceil(total / projectsPageSize))
-
-function HistoricalReviewAction({ token, refreshInbox }: { token: string; refreshInbox: () => void }) {
-  const text = useBilingualText()
-  const trigger = useRef<HTMLButtonElement>(null)
-  const [opened, setOpened] = useState(false)
-  return <>
-    <Button ref={trigger} type="button" variant="light" h="var(--app-toolbar-field-size)" aria-haspopup="dialog"
-      onClick={() => setOpened(true)}>{text('历史核价', 'Historical review')}</Button>
-    {opened && <HistoricalReview token={token} refreshInbox={refreshInbox} onClose={() => {
-      setOpened(false)
-      requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }))
-    }} />}
-  </>
-}
 
 export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
   const text = useBilingualText()
@@ -76,7 +61,6 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
     }
   )
   const denied = !allowed || isResourceUnavailable(error)
-  const canReviewHistory = meta.isAdmin && !denied
   const lastPage = lastReviewPage(data?.total ?? 0)
   const outside = Boolean(data && page > lastPage)
   // Only a confirmed total for this exact query can move us off the requested page.
@@ -110,7 +94,7 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
     const [status, color] = statuses[quote.status]
     const fields = [
       { label: submission, value: <div>
-        {quote.submittedByName}
+        {quoteSubmitterLabel(quote)}
         <Text size="xs" c="dimmed" mt={4}>{formatDateTime(quote.submittedAt)}</Text>
       </div> },
       { label: level, value: step ? <div>
@@ -132,21 +116,19 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
         </Text>}
       </div> },
     ]
-    const historical = canReviewHistory && !handled && 'historicalReview' in quote && quote.historicalReview === true
     const key = `${id}:${quote.id}`
     return (
       <Table.Tr key={key}>
         <Table.Td className={`${table.primary} ${table.full}`}>
           <Group gap="xs" wrap="nowrap" align="flex-start">
             <Text size="sm" c="dimmed" ff="monospace" flex="none">{quote.code}</Text>
-            <Link className={records.trigger} aria-label={`${historical ? text('查看', 'View') : action} ${quote.projectName} ${quote.code}`}
+            <Link className={records.trigger} aria-label={`${action} ${quote.projectName} ${quote.code}`}
               ref={key === returnRow ? returnLink : undefined} {...detailLink(key)}
               to={`/projects/${encodeURIComponent(id)}?view=quote&quoteId=${encodeURIComponent(quote.id)}&${source}`}>
               <Text span inherit lineClamp={2}>{quote.projectName}</Text>
             </Link>
           </Group>
           <Text size="xs" c="dimmed" mt={4} lineClamp={2}>{code} · {quote.customerName}</Text>
-          {historical && <Text size="xs" fw={600} mt={4}>{text('请在「历史核价」中核对并批准', 'Check and approve in Historical review')}</Text>}
         </Table.Td>
         <Table.Td data-label={amount} ta="end"><Text size="sm" fw={600}>{formatMoney(quote.total)}</Text></Table.Td>
         {fields.map(({ label, value }, index) => (
@@ -160,7 +142,7 @@ export default function ReviewInbox({ meta }: { meta: ProjectMetadata }) {
 
   return (
     <Stack gap="md">
-      <WorkspaceToolbar actions={canReviewHistory && <HistoricalReviewAction token={meta.requestToken} refreshInbox={refresh} />}>
+      <WorkspaceToolbar>
         <SegmentedControl
           ref={scope}
           aria-label={text('审批范围', 'Review queue')}

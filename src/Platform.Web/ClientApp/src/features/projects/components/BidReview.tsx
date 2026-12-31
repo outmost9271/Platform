@@ -174,7 +174,6 @@ interface ReviewProps {
 
 export function BidReview({ meta, quote, preview, decision }: ReviewProps) {
   const text = useBilingualText()
-  if (quote.historicalReview && (quote.status === 'pending' || !quote.steps.length)) return null
   const draft = quote.status === 'draft'
   const title = draft ? text('审批预览', 'Reviewers') : text('审批轨迹', 'Approval history')
   return (
@@ -191,7 +190,7 @@ export function BidReview({ meta, quote, preview, decision }: ReviewProps) {
             </Stack>}
           </Stack>
         )}
-        {decision && !quote.historicalReview && <Decision {...decision} />}
+        {decision && <Decision {...decision} />}
       </Stack>
     </section>
   )

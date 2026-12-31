@@ -350,6 +350,7 @@ const reviewer = { userId: 'b', isAdmin: false, canApprove: true }
 const readOnly = { canCreate: false, canCopy: false, canEdit: false, canSubmit: false, canWithdraw: false, decisionStep: null }
 const another = { ...quote, id: 'another', code: 'BJ0003' }
 const approved: ProjectQuote = { ...current, status: 'approved', steps: current.steps.map((step) => ({ ...step, status: 'approved', decidedAt: 2 })) }
+const withoutSubmitter: ProjectQuote = { ...approved, kind: 'simple', total: 120, submittedBy: null, submittedByName: '', steps: [first] }
 const withQuotes = (...quotes: ProjectQuote[]) => ({ ...project, content: { quotes } })
 
 describe('独立报价单与审批权限', () => {
@@ -405,7 +406,7 @@ describe('独立报价单与审批权限', () => {
     }
   })
 
-  it('审批中原提交人、新负责人或管理员可撤，通过后仅原提交人可撤，非引导采购均不能撤', () => {
+  it('审批中原提交人、新负责人或管理员可撤，已记录提交人的通过单仅原提交人可撤，非引导采购均不能撤', () => {
     const newOwner = { ...owner, userId: 'new-owner' }
     for (const submitted of [current, approved]) {
       const reassigned = { ...withQuotes(submitted, another), ownerId: newOwner.userId }
@@ -456,12 +457,30 @@ describe('独立报价单与审批权限', () => {
     expect(selectBid(withQuotes(later), actor, own.id).decisionStep).toBeNull()
   })
 
-  it('历史补录单只走管理员核价，不可普通审批、撤回、复制或以另一单绕过', () => {
-    const historical: ProjectQuote = { ...current, kind: 'simple', historicalReview: true, allowSelfApproval: true }
-    const bids = withQuotes(historical, quote)
-    for (const actor of [owner, admin, reviewer]) {
-      expect(selectBid(bids, actor, historical.id)).toMatchObject({ canCopy: false, canWithdraw: false, decisionStep: null })
-      expect(selectBid(bids, actor, quote.id).canSubmit).toBe(false)
+  it('未记录提交人的已通过报价仅限实际批准人兼项目负责人或管理员在引导采购阶段撤回', () => {
+    const bid = withoutSubmitter
+    const bids = withQuotes(bid, quote)
+    const approver = { ...reviewer, userId: first.userId }
+    const managed = { ...bids, ownerId: approver.userId }
+    const approvingAdmin = { ...approver, isAdmin: true }
+    expect(selectBid(managed, { ...approver, canApprove: false }, bid.id)).toMatchObject({ canWithdraw: true, decisionStep: null })
+    expect(selectBid(bids, approvingAdmin, bid.id).canWithdraw).toBe(true)
+    for (const actor of [owner, admin, approver]) expect(selectBid(bids, actor, bid.id).canWithdraw).toBe(false)
+    expect(selectBid(bids, owner, bid.id).canCopy).toBe(true)
+    expect(selectBid(bids, owner, quote.id).canSubmit).toBe(false)
+    for (const stage of [3, 5, 6]) expect(selectBid({ ...bids, stage }, approvingAdmin, bid.id).canWithdraw).toBe(false)
+    expect(selectBid({ ...bids, stage: 7, result: 'won' }, approvingAdmin, bid.id)).toMatchObject(readOnly)
+  })
+
+  it('批准人有管理权也不能代替已有提交人撤回，缺少唯一已决定的通过节点时不授予撤回权', () => {
+    const actor = { ...admin, userId: first.userId }
+    for (const change of [
+      { submittedBy: owner.userId }, { submittedBy: '' }, { steps: [] }, { steps: approved.steps },
+      { steps: [{ ...first, decidedAt: null }] }, { steps: [{ ...first, status: 'rejected' as const }] },
+      { status: 'withdrawn' as const },
+    ]) {
+      const bid = { ...withoutSubmitter, ...change }
+      expect(selectBid(withQuotes(bid), actor, bid.id).canWithdraw).toBe(false)
     }
   })
 
