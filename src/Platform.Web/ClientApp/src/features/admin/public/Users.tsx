@@ -446,7 +446,7 @@ const Users: FC = () => {
           ]}
           actions={<>
             <RowAction action="edit" label={t('admin.button.users.edit')} onClick={() => userEditor.open(selected.user)} />
-            <ConfirmRowAction action="reset"
+            <ConfirmRowAction action="reset" disabled={selected.user.isBuiltInAdministrator && selected.user.id !== localAdminId}
               label={t('admin.content.users.reset.title', { name: selected.identity })}
               message={t('admin.content.users.reset.message', { name: selected.identity })}
               onConfirm={() => onResetPassword(selected.user, selected.identity)} />

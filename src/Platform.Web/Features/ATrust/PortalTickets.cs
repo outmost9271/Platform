@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
 using Platform.Web.Features.Account.Models;
 using StackExchange.Redis;
+using Role = Platform.Web.Shared.Role;
 
 namespace Platform.Web.Features.ATrust;
 
