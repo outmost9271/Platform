@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import type { ProjectDetail, ProjectIdentity, ProjectMetadata, ProjectQuote } from '../../src/features/projects/public/contracts'
+import type { ProjectDetail, ProjectIdentity, ProjectMetadata, ProjectQuote, ProjectSalesOrder } from '../../src/features/projects/public/contracts'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
 import { loginAdmin } from './helpers'
 
@@ -15,6 +15,10 @@ const channelContacts: Record<string, typeof contacts> = {
 }
 const date = '2026-12-10'
 const serverClosingDate = '2026-12-11'
+const orders: ProjectSalesOrder[] = [
+  { id: 'o1', number: 'SO-001', name: '设备增购', projectName: '机房升级', orderDate: '2026-12-08', amount: '98.90', currency: 'CNY', status: '已审核' },
+  { id: 'o2', number: 'SO-002', name: '维保服务', projectName: null, orderDate: null, amount: '1.1030', currency: 'CNY', status: null },
+]
 
 function boardForecast(sprintCount: number, amount: number, riskCount = 0) {
   const zero = { count: 0, amount: 0 }
@@ -60,11 +64,12 @@ const stages = [
   { number: 6, name: '项目完结', fields: ['项目结果'], tasks: [] },
 ]
 
-function stageReady({ stage, content }: ProjectDetail) {
+function stageReady({ stage, content, salesOrders }: ProjectDetail) {
   const saved = content.stages[stage]
   if (stage === 6) {
-    const outcomes = content.earlyClosingFrom == null ? ['won', 'lost', 'invalid'] : ['lost', 'invalid']
-    return !!saved && outcomes.includes(saved.fields.项目结果)
+    if (saved?.fields.项目结果 === 'won') return content.earlyClosingFrom == null && !!saved.salesOrderIds?.length &&
+      saved.salesOrderIds.every(id => salesOrders?.some(order => order.id === id))
+    return !!saved && ['lost', 'invalid'].includes(saved.fields.项目结果)
   }
   return !!saved && (stage !== 1 || !!(content.requirement.trim() && content.budget.trim())) &&
     (stage !== 4 || content.quotes.some(quote => quote.status === 'approved' && quote.withdrawnAt === null && quote.lines.length > 0)) &&
@@ -84,7 +89,7 @@ async function setup(page: Page, stage = 1) {
     stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: stage === 1 ? ['initialContact', 'other', 'under100k', 'renewal'] : ['initialContact', 'other'],
     createdAt: Date.parse(`${date}T02:00:00Z`), updatedAt: Date.parse(`${date}T02:00:00Z`), ownerId, ownerName: '王晓', customerId,
     customerName: '回归验证客户', contacts: [{ id: 'contact', name: '客户代表' }], contactsUnknown: false, channels: [], completedDate: null,
-    version: 4, stageReady: false, canComplete: false,
+    version: 4, stageReady: false, canComplete: false, salesOrders: [],
     content: { requirement: '', budget: '', stages: {}, quotes: stage === 1 ? [] : [stage > 4 ? approvedQuote() : savedQuote()],
       followUps: [], events: [], completedBy: null },
   }
@@ -100,6 +105,7 @@ async function setup(page: Page, stage = 1) {
   }
   const writes: { action: string; input: Record<string, unknown> }[] = []
   const channelReads: (string | null)[] = []
+  const orderReads: number[] = []
   let conflict = false
   await page.route(`**${api}**`, async (route) => {
     const request = route.request()
@@ -122,6 +128,14 @@ async function setup(page: Page, stage = 1) {
       if (action === '/channels') {
         channelReads.push(url.searchParams.get('customerId'))
         return route.fulfill({ json: url.searchParams.get('customerId') === customerId ? channels : [] })
+      }
+      if (action === `/${project.id}/sales-order-options`) {
+        expect(project.stage).toBe(6)
+        expect(project.content.earlyClosingFrom).toBeUndefined()
+        expect(project.salesOrders).not.toBeNull()
+        expect(url.search).toBe('')
+        orderReads.push(project.version)
+        return route.fulfill({ json: orders })
       }
       if (action === `/${project.id}/follow-up-options`) return route.fulfill({ json: {
         version: project.version,
@@ -150,7 +164,18 @@ async function setup(page: Page, stage = 1) {
         return route.fulfill({ status: 409, json: { message: '已更新' } })
       }
       if (action.endsWith('/stage')) {
-        project.content.stages[project.stage] = { fields: input.fields, completedTasks: input.completedTasks }
+        expect(request.method()).toBe('PUT')
+        const salesOrderIds: string[] | undefined = input.salesOrderIds
+        if (project.stage === 6 && input.fields.项目结果 === 'won') {
+          expect(project.content.earlyClosingFrom).toBeUndefined()
+          expect(project.salesOrders).not.toBeNull()
+          expect(salesOrderIds?.length).toBeGreaterThan(0)
+        } else expect(input).not.toHaveProperty('salesOrderIds')
+        if (project.stage === 6 && project.salesOrders) {
+          project.salesOrders = (salesOrderIds ?? []).flatMap(id => orders.filter(order => order.id === id))
+          expect(project.salesOrders).toHaveLength(salesOrderIds?.length ?? 0)
+        }
+        project.content.stages[project.stage] = { fields: input.fields, completedTasks: input.completedTasks, ...(salesOrderIds && { salesOrderIds }) }
         if (project.stage === 1) {
           project.content.requirement = input.requirement
           project.content.budget = input.budget
@@ -188,6 +213,8 @@ async function setup(page: Page, stage = 1) {
         project.canComplete = false
       } else if (action.endsWith('/basic')) saveIdentity(input.input)
       else if (action.endsWith('/complete')) {
+        expect(request.method()).toBe('POST')
+        expect(input).toEqual({ version: project.version - 1 })
         expect(project.canComplete).toBe(true)
         expect(project.stage).toBe(6)
         project.stage = 7
@@ -200,7 +227,7 @@ async function setup(page: Page, stage = 1) {
     }
     throw new Error(`意外请求：${request.method()} ${url.pathname}`)
   })
-  return { project, metadata, channelReads, writes, conflictNextWrite: () => { conflict = true } }
+  return { project, metadata, channelReads, orderReads, writes, conflictNextWrite: () => { conflict = true } }
 }
 
 async function refreshWithSavedQuote(page: Page, project: ProjectDetail) {
@@ -468,6 +495,7 @@ test('closed-project', { tag: '@只读展示正式结果，有完结日期时展
   await page.goto(`/projects/${project.id}`)
   await expect(page.getByRole('heading', { name: '项目已完结' })).toBeVisible()
   await expect(page.getByText('赢单', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '关联销售订单' }).locator('..')).toContainText('未关联')
   const closingDate = page.getByRole('heading', { name: '完结日期' })
   await expect(closingDate.locator('..').locator('p')).toHaveText(date)
   project.completedDate = null
@@ -1337,7 +1365,8 @@ for (const [id, mode] of [['stage', '阶段'], ['details', '资料'], ['completi
 test('early-closing', { tag: '@需求识别未填完且无报价可提前进入完结，忽略旧赢单草稿，保存无效并确认后才只读' }, async ({ page }) => {
   const { project, metadata, writes } = await setup(page)
   metadata.isAdmin = false
-  project.content.stages[6] = { fields: { 项目结果: 'won' }, completedTasks: [] }
+  project.content.stages[6] = { fields: { 项目结果: 'won' }, completedTasks: [], salesOrderIds: ['o1'] }
+  project.salesOrders = [orders[0]]
   await page.clock.setFixedTime(new Date('2026-12-11T06:00:00Z'))
   await page.goto(`/projects/${projectId}`)
   const early = page.getByRole('button', { name: '提前完结' })
@@ -1358,6 +1387,8 @@ test('early-closing', { tag: '@需求识别未填完且无报价可提前进入�
   await expect(early).toHaveCount(0)
   await expect(timeline.getByRole('group', { name: '项目完结确认事项' })).toHaveCount(0)
   await expect(page.getByRole('radio')).toHaveCount(2)
+  await expect(page.getByRole('combobox', { name: /关联销售订单/ })).toHaveCount(0)
+  await expect(page.getByText(/SO-001/)).toHaveCount(0)
   await expect(page.getByRole('radio', { name: '输单' })).not.toBeChecked()
   await expect(page.getByRole('radio', { name: '无效' })).not.toBeChecked()
   await expect(page.getByLabel('实际签约金额')).toHaveCount(0)
@@ -1473,8 +1504,12 @@ test('early-closing-conflict', { tag: '@提前完结冲突后关闭弹窗仍锁�
   expect(writes).toEqual([4, 6].map(version => ({ action: `/${projectId}/early-closing`, input: { version } })))
 })
 
-test('stage-scope', { tag: '@缺少历史阶段和报价时，投标策略保存齐全可进入完结，只选赢单并由服务端登记日期' }, async ({ page }) => {
-  const { project, writes } = await setup(page, 5)
+test('stage-scope', { tag: '@缺少历史和报价仍可正常推进，赢单须搜索关联同客户订单，确认后由服务端登记日期' }, async ({ page }) => {
+  const { project, writes, orderReads, metadata } = await setup(page, 5)
+  metadata.isAdmin = false
+  await page.route('**/api/account/profile', route => route.fulfill({ json: {
+    userId: ownerId, role: 'User', permissions: ['projects.access', 'salesOrders.access'],
+  } }))
   project.content.quotes = []
   await page.clock.setFixedTime(new Date(`${date}T06:00:00Z`))
   await page.goto(`/projects/${projectId}`)
@@ -1485,22 +1520,117 @@ test('stage-scope', { tag: '@缺少历史阶段和报价时，投标策略保存
   await expect(next).toBeDisabled()
   await save.click()
   await next.click()
-  await page.getByRole('radio', { name: '赢单' }).check()
+  const win = page.getByRole('radio', { name: '赢单' })
+  await expect(win).toBeEnabled()
+  expect(orderReads).toHaveLength(0)
+  await win.check()
   await expect(page.getByLabel(/实际签约金额|实际签约日期|完结日期|项目总结/)).toHaveCount(0)
   await expect(page.getByRole('group', { name: '项目完结确认事项' })).toHaveCount(0)
   const complete = page.getByRole('button', { name: '确认完结' })
   await expect(complete).toBeDisabled()
+  await expect(page.getByText(/赢单需至少关联一张销售订单/)).toBeVisible()
+  await expect(save).toBeDisabled()
+  const field = page.getByRole('combobox', { name: /关联销售订单/ })
+  await field.fill('机房')
+  await expect(page.getByRole('option')).toHaveCount(1)
+  await page.getByRole('option', { name: /SO-001/ }).click()
+  await field.fill('SO-002')
+  await page.getByRole('option', { name: /维保服务/ }).click()
+  await field.press('Escape')
+  const rows = page.getByRole('table', { name: '销售订单明细' })
+  await expect(rows).toContainText('2026-12-08')
+  await expect(rows).toContainText('1.1030 CNY')
+  await expect(page.getByText('合计：100.0030 CNY')).toBeVisible()
+  await expect(complete).toBeDisabled()
   await save.click()
+  await expect(complete).toBeEnabled()
+  await expect(rows.getByRole('link')).toHaveText(['SO-001', 'SO-002'])
   await complete.click()
   const dialog = page.getByRole('dialog', { name: '确认完结' })
   await expect(dialog).toContainText('赢单')
+  await expect(dialog).toContainText('SO-001')
+  await expect(dialog).toContainText('SO-002')
+  await expect(dialog).toContainText('合计：100.0030 CNY')
   await expect(dialog).not.toContainText(/\d{4}-\d{2}-\d{2}|NaN/)
   await dialog.getByRole('button', { name: '确认完结' }).click()
   await expect(page.getByRole('heading', { name: '项目已完结' })).toBeVisible()
   expect(writes.map(({ action }) => action)).toEqual(['stage', 'advance', 'stage', 'complete'].map(action => `/${projectId}/${action}`))
-  expect(writes[2].input).toEqual({ version: 6, stage: 6, fields: { 项目结果: 'won' }, completedTasks: [] })
+  expect(writes[2].input).toEqual({ version: 6, stage: 6, fields: { 项目结果: 'won' }, completedTasks: [], salesOrderIds: ['o1', 'o2'] })
+  expect(writes[3].input).toEqual({ version: 7 })
+  await expect(field).toHaveCount(0)
+  await expect(rows.getByRole('link')).toHaveText(['SO-001', 'SO-002'])
+  await expect(rows.getByRole('link', { name: 'SO-001' })).toHaveAttribute('href', '/sales-orders?orderId=o1')
   expect(project).toMatchObject({ result: 'won', completedDate: serverClosingDate })
   await expect(page.getByRole('heading', { name: '完结日期' }).locator('..').locator('p')).toHaveText(serverClosingDate)
+})
+
+test('win-order-permission', { tag: '@无订单权限不能沿用赢单草稿，不请求订单且仍可改为无效并完结' }, async ({ page }) => {
+  const { project, metadata, orderReads, writes } = await setup(page, 6)
+  metadata.isAdmin = false
+  project.salesOrders = null
+  project.content.stages[6] = { fields: { 项目结果: 'won' }, completedTasks: [] }
+  await page.route('**/api/account/profile', route => route.fulfill({ json: {
+    userId: ownerId, role: 'User', permissions: ['projects.access'],
+  } }))
+  await page.goto(`/projects/${projectId}`)
+  await expect(page.getByRole('radio', { name: '赢单' })).toBeDisabled()
+  await expect(page.getByText(/赢单需要销售订单查看权限/)).toBeVisible()
+  await expect(page.getByRole('combobox', { name: /关联销售订单/ })).toHaveCount(0)
+  const complete = page.getByRole('button', { name: '确认完结' })
+  await expect(complete).toBeDisabled()
+  await page.getByRole('radio', { name: '无效' }).check()
+  await page.getByRole('button', { name: '保存阶段' }).click()
+  await complete.click()
+  await page.getByRole('dialog').getByRole('button', { name: '确认完结' }).click()
+  await expect(page.getByRole('heading', { name: '项目已完结' })).toBeVisible()
+  expect(orderReads).toHaveLength(0)
+  expect(writes.map(write => write.input)).toEqual([
+    { version: 4, stage: 6, fields: { 项目结果: 'invalid' }, completedTasks: [] }, { version: 5 },
+  ])
+})
+
+test('win-order-draft', { tag: '@候选读取失败保留草稿，移除失效项后可保存，冲突重载新订单而不重写' }, async ({ page }) => {
+  const { project, writes, conflictNextWrite } = await setup(page, 6)
+  const saved = { fields: { 项目结果: 'won' }, completedTasks: [], salesOrderIds: ['o1', 'expired'] }
+  project.content.stages[6] = saved
+  project.salesOrders = [orders[0]]
+  await page.route(`**${api}/${projectId}/sales-order-options`, route => route.fulfill({ status: 503 }), { times: 1 })
+  await page.goto(`/projects/${projectId}`)
+  const save = page.getByRole('button', { name: '保存阶段' })
+  const complete = page.getByRole('button', { name: '确认完结' })
+  const field = page.getByRole('combobox', { name: /关联销售订单/ })
+  const rows = page.getByRole('table', { name: '销售订单明细' })
+  await expect(rows.getByRole('link')).toHaveText('SO-001')
+  await expect(field).toBeDisabled()
+  await page.getByRole('button', { name: '重试', exact: true }).click()
+  await expect(page.getByText(/请移除已失效的销售订单/)).toBeVisible()
+  await field.click()
+  await expect(page.getByRole('option', { name: /已失效/ })).toHaveCount(0)
+  await page.getByRole('option', { name: /SO-002/ }).click()
+  await field.press('Escape')
+  await expect(save).toBeDisabled()
+  await expect(complete).toBeDisabled()
+  await page.getByRole('button', { name: /移除「订单 2 .*已失效/ }).click()
+  await expect(save).toBeEnabled()
+  await page.getByRole('button', { name: '清除选择', exact: true }).click()
+  await expect(save).toBeDisabled()
+  await selectAllOptions(field, 'SO-001', 'SO-002')
+  conflictNextWrite()
+  await save.click()
+  await expect(page.getByRole('button', { name: '刷新最新数据' })).toBeVisible()
+  await expect(save).toBeDisabled()
+  await expect(rows.getByRole('link')).toHaveText(['SO-001', 'SO-002'])
+  project.salesOrders = [{ ...orders[1], amount: '1.00' }]
+  project.content.stages[6] = { ...saved, salesOrderIds: ['o2'] }
+  project.stageReady = project.canComplete = true
+  await page.getByRole('button', { name: '刷新最新数据' }).click()
+  await expect(complete).toBeEnabled()
+  await expect(rows.getByRole('link')).toHaveText('SO-002')
+  await expect(rows).toContainText('1.1030 CNY')
+  await complete.click()
+  await expect(page.getByRole('dialog', { name: '确认完结' })).toContainText('1.1030 CNY')
+  expect(writes).toEqual([{ action: `/${project.id}/stage`, input: { version: 4, stage: 6, fields: saved.fields,
+    completedTasks: [], salesOrderIds: ['o1', 'o2'] } }])
 })
 
 test('completion-dark', { tag: '@最小桌面宽度夜间切换结果、保存和确认，完结后历史只读' }, async ({ page }) => {
@@ -1525,6 +1655,14 @@ test('completion-dark', { tag: '@最小桌面宽度夜间切换结果、保存�
   await page.getByRole('radio', { name: '赢单' }).check()
   await expect(page.getByRole('checkbox')).toHaveCount(0)
   await expect(page.getByRole('textbox')).toHaveCount(0)
+  const ordersField = page.getByRole('combobox', { name: /关联销售订单/ })
+  await selectAllOptions(ordersField, 'SO-001', 'SO-002')
+  await page.getByRole('radio', { name: '输单' }).check()
+  await expect(ordersField).toHaveCount(0)
+  await page.getByRole('radio', { name: '赢单' }).check()
+  await expect(ordersField).toBeEnabled()
+  await expect(page.getByRole('table', { name: '销售订单明细' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '保存阶段' })).toBeDisabled()
   await page.getByRole('radio', { name: '输单' }).check()
   await expect(page.getByRole('checkbox')).toHaveCount(0)
   const submit = page.getByRole('button', { name: '确认完结' })

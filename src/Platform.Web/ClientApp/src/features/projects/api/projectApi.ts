@@ -73,6 +73,19 @@ export interface Discovery {
 export interface StageData {
   fields: Record<string, string>
   completedTasks: string[]
+  /** A saved win can still reference orders that are no longer selectable. */
+  salesOrderIds?: string[]
+}
+
+export interface ProjectSalesOrder {
+  id: string
+  number: string | null
+  name: string | null
+  projectName: string | null
+  orderDate: string | null
+  amount: string | null
+  currency: string | null
+  status: string | null
 }
 
 export type QuoteCategory = 'gateway' | 'cloud' | 'service'
@@ -218,6 +231,8 @@ export interface ProjectDetail extends ProjectSummary {
   allowedProjectTypes: ProjectType[]
   stageReady: boolean
   canComplete: boolean
+  /** Valid draft or linked orders; null when the viewer lacks sales-order access. */
+  salesOrders: ProjectSalesOrder[] | null
   content: {
     /** Stage ID before early closing, not its display position; cleared on rollback. */
     earlyClosingFrom?: number

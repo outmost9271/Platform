@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Group, Stack, Text, Title } from '@mantine/core'
+import { Badge, Button, Group, Stack, Text, Title } from '@mantine/core'
 import {
   mdiAccountNetworkOutline, mdiAccountTieOutline, mdiCalendarClockOutline, mdiCardAccountDetailsOutline, mdiCashMultiple,
   mdiFileChartOutline, mdiFileDocumentOutline, mdiHistory, mdiNoteTextOutline, mdiOfficeBuildingOutline, mdiPencilOutline, mdiPlus, mdiPound,
@@ -8,14 +8,12 @@ import { Icon } from '@mdi/react'
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { DetailBackLink } from '@Shared/ui/DetailBackLink'
-import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { Empty } from '@Shared/ui/Empty'
 import { IconTabs } from '@App/layout/IconTabs'
-import { closingStage } from '../model/workflow'
+import { usePermission } from '@App/session/useUser'
 import { estimatedMargin } from '../model/quoteMath'
 import { customerReturn } from '@Features/customers/public/customerLinks'
 import { planReturn } from '@Features/marketing/public/planLinks'
-import { FormActions } from '@Shared/ui/FormActions'
 import { RecordList, RecordListItem } from '@Shared/ui/RecordList'
 import { RefreshButton } from '@Shared/ui/RefreshButton'
 import BidDesk from '../components/BidDesk'
@@ -25,42 +23,14 @@ import ProjectEntry from '../components/ProjectEntry'
 import { ProjectName } from '../components/ProjectName'
 import { AddFollowUp, FollowUpList } from '../components/ProjectFollowUps'
 import ProjectJourney from '../components/ProjectJourney'
-import { formatOpportunityAmount, projectContactsLabel, useProjectLabels, useProjectResults } from '../model/projectLabels'
-import { useProjectMutation } from '../hooks/useProjectMutation'
+import { formatOpportunityAmount, projectContactsLabel, useProjectLabels } from '../model/projectLabels'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
-import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import { formatDateTime } from '@Shared/utils/businessDate'
 import { isForbiddenError, isNotFoundError, isResourceUnavailable } from '@Shared/api/httpError'
-import { loadProjectsData, projectsBaseUrl, writeProjects, type ProjectDetail, type ProjectMetadata } from '../api/projectApi'
+import { loadProjectsData, projectsBaseUrl, type ProjectDetail, type ProjectMetadata } from '../api/projectApi'
 import css from '../components/Journey.module.css'
-
-type Props = { meta: ProjectMetadata; project: ProjectDetail; onChange: (next: ProjectDetail) => void }
-
-function CloseProject({ meta, project, onChange, dismiss }: Props & { dismiss: () => void }) {
-  const text = useBilingualText()
-  const results = useProjectResults()
-  const { fields } = project.content.stages[closingStage]
-  const { run, busy, feedback, conflict } = useProjectMutation(project, onChange)
-  useWorkspaceGuard(conflict, busy)
-  return <DraggableModal opened onClose={dismiss} title={text('确认完结', 'Confirm closure')} busy={busy} size="md">
-    <Stack gap="md">
-      <Text fw={600}>{project.name}</Text>
-      <Group gap="sm">
-        <Text size="sm">{text('项目结果', 'Outcome')}</Text>
-        <Badge color={fields.项目结果 === 'won' ? 'teal' : 'gray'}>{results[fields.项目结果]}</Badge>
-      </Group>
-      <Alert color="orange">{text('确认后项目及相关单据将永久只读，无法撤销。', 'Closing permanently locks this project and its documents. This cannot be undone.')}</Alert>
-      {feedback}
-      <FormActions cancelLabel={text('取消', 'Cancel')} submitLabel={text('确认完结', 'Confirm closure')} onCancel={dismiss}
-        saving={busy} cancelDisabled={busy} submitDisabled={conflict || !project.canComplete}
-        onSubmitClick={() => void run(async () => {
-          onChange(await writeProjects<ProjectDetail>(`/${project.id}/complete`, { version: project.version }, meta.requestToken))
-        })} />
-    </Stack>
-  </DraggableModal>
-}
 
 function ProjectFacts({ project, canReadChannels }: { project: ProjectDetail; canReadChannels: boolean }) {
   const text = useBilingualText()
@@ -126,12 +96,13 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
   const back = plan ?? (approvals ? `/projects/approvals${reviewQuery.size ? `?${reviewQuery}` : ''}`
     : grouped ? '/projects' : '/projects?view=list')
   const requested = params.get('view')
+  const canReadOrders = usePermission().allows('salesOrders.access')
   const [project, setProject] = useState<ProjectDetail>()
   const [error, setError] = useState<unknown>()
   const [refreshing, setRefreshing] = useState(true)
   const [refreshId, setRefreshId] = useState(0)
   const [locked, setLocked] = useState(false)
-  const [editor, setEditor] = useState<'identity' | 'follow-up' | 'close' | null>(null)
+  const [editor, setEditor] = useState<'identity' | 'follow-up' | null>(null)
   useEffect(() => {
     if (!refreshing) return
     let active = true
@@ -231,12 +202,11 @@ export default function ProjectFile({ id, meta }: { id: string; meta: ProjectMet
               content: { ...current.content, events: [...current.content.events, event] } }))} /> :
           view === 'history' ? <EventLog project={project} /> :
             <ProjectJourney {...props} key={project.version} onQuote={(selected) => changeView('quote', selected)}
-              onCloseProject={() => setEditor('close')} />}
+              project={canReadOrders ? project : { ...project, salesOrders: null }} />}
       </div>
     </IconTabs>
     {editor === 'identity' && <ProjectEntry mode="edit" project={project} meta={meta} onClose={() => setEditor(null)} onChange={finish} />}
     {editor === 'follow-up' && editable && <AddFollowUp project={project} meta={meta} onClose={() => setEditor(null)} onChange={finish}
       onHideChannels={() => setProject({ ...project, channels: null })} onUnavailable={followUpUnavailable} />}
-    {editor === 'close' && <CloseProject project={project} meta={meta} dismiss={() => setEditor(null)} onChange={finish} />}
   </Stack>
 }
