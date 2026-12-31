@@ -635,9 +635,8 @@ public sealed class SalesProjectRulesTests
         quote.AllowSelfApproval = false;
         Assert.False(SalesProjectRules.CanDecide(quote, author, 1));
         quote.AllowSelfApproval = true;
-        quote.HistoricalReview = true;
+        quote.SubmittedBy = null;
         Assert.False(SalesProjectRules.CanDecide(quote, author, 1));
-        Assert.False(SalesProjectRules.CanWithdraw(quote, author, true));
     }
 
     [Fact]

@@ -102,9 +102,7 @@ public static class SalesProjectRules
         if (tasks.Length > 0) actions.Add("勾选：" + string.Join('、', tasks));
         if (stage.Number == ClosingStage && ClosingError(data, content.EarlyClosingFrom.HasValue) is { } invalid) actions.Add(invalid);
         if (actions.Count > 0) actions.Add("保存阶段");
-        if (content.Quotes.Any(q => q.HistoricalReview && q.Status == "pending"))
-            actions.Add("请由指定管理员在报价审批中完成历史核价");
-        else if (stage.Number == QuoteStage && !QuoteApproved(content))
+        if (stage.Number == QuoteStage && !QuoteApproved(content))
             actions.Add(content.Quotes.Any(q => q.Status == "pending") ? "等待报价审批通过" : "在「报价单」中提交报价并通过全部审批");
         return actions.Count == 0 ? null : $"「{stage.Name}」：{string.Join('；', actions)}";
     }
@@ -141,7 +139,7 @@ public static class SalesProjectRules
     // Use the frozen route, not the current settings. No other step may be pending or out of sequence.
     internal static bool CanDecide(ProjectQuote quote, Guid actorId, int index)
     {
-        if (quote.HistoricalReview || quote.Status != "pending" || quote.WithdrawnAt != null ||
+        if (quote.Status != "pending" || quote.WithdrawnAt != null ||
             quote.SubmittedBy is not Guid submitter || submitter == Guid.Empty ||
             quote.Steps is not { Count: >= 1 and <= 10 } steps || index < 0 || index >= steps.Count ||
             steps[index]?.UserId != actorId) return false;
@@ -155,8 +153,12 @@ public static class SalesProjectRules
         return true;
     }
 
-    internal static bool CanWithdraw(ProjectQuote quote, Guid actorId, bool canManage) => !quote.HistoricalReview && quote.Status switch
+    internal static bool CanWithdraw(ProjectQuote quote, Guid actorId, bool canManage) => quote.Status switch
     {
+        // A recorded submitter never delegates withdrawal. For an unattributed submission,
+        // require both management rights and a unique, recorded approval by this actor.
+        "approved" when quote.SubmittedBy == null => canManage && actorId != Guid.Empty &&
+            quote.Steps is [{ Status: "approved", DecidedAt: not null } step] && step.UserId == actorId,
         "approved" => quote.SubmittedBy == actorId,
         "pending" => quote.SubmittedBy == actorId || canManage,
         _ => false

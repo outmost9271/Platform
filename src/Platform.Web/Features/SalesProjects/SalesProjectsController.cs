@@ -477,9 +477,6 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
     public Task<IActionResult> EarlyClosing(Guid id, SalesEarlyClosingInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
         if (p.Stage is < 1 or >= SalesProjectRules.ClosingStage) return Task.FromResult<string?>("项目已进入完结阶段");
 
-        if (content.Quotes.Any(q => q.HistoricalReview && q.Status == "pending"))
-            return Task.FromResult<string?>("请先在报价审批中完成历史核价");
-
         // A pending review cannot be processed outside procurement. Never withdraw it implicitly.
         var pending = content.Quotes.FindAll(q => q.Status == "pending");
         if (pending.Count > 0 || input.WithdrawQuoteId != null) {
@@ -552,7 +549,7 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
     public Task<IActionResult> DeleteQuote(Guid id, Guid quoteId, [FromBody] SalesVersionInput input, CancellationToken token) =>
         Change(id, input.Version, token, (_, content, actor) => {
             var quote = content.Quotes.Find(q => q.Id == quoteId);
-            if (quote is not { Status: "draft", SubmittedAt: null, HistoricalReview: false }) return Task.FromResult<string?>("仅可删除未提交的报价单");
+            if (quote is not { Status: "draft", SubmittedAt: null }) return Task.FromResult<string?>("仅可删除未提交的报价单");
             content.Quotes.Remove(quote);
             Audit(content, actor, "quote", $"删除报价单 {quote.Code}");
             return Task.FromResult<string?>(null);
@@ -587,7 +584,7 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
     [HttpPut("{id:guid}/quotes/{quoteId:guid}")]
     public Task<IActionResult> SaveQuote(Guid id, Guid quoteId, SalesQuoteInput input, CancellationToken token) => ChangeCore(id, input.Version, async (_, content, actor) => {
         var quote = content.Quotes.Find(q => q.Id == quoteId);
-        if (quote is not { Status: "draft", SubmittedAt: null, HistoricalReview: false, Kind: "standard" })
+        if (quote is not { Status: "draft", SubmittedAt: null, Kind: "standard" })
             return BadRequest(Error("仅可编辑未提交的标准报价单"));
         if (input.Partners == null || input.Partners.Any(p => p == null)) return BadRequest(Error("请提供有效的下游渠道列表"));
         var previous = quote.Partners;
@@ -614,7 +611,7 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
     public Task<IActionResult> SaveSimpleQuote(Guid id, Guid quoteId, SalesSimpleQuoteInput input, CancellationToken token) =>
         Change(id, input.Version, token, (_, content, actor) => {
             var quote = content.Quotes.Find(q => q.Id == quoteId);
-            if (quote is not { Status: "draft", SubmittedAt: null, HistoricalReview: false, Kind: "simple" })
+            if (quote is not { Status: "draft", SubmittedAt: null, Kind: "simple" })
                 return Task.FromResult<string?>("仅可编辑未提交的简易报价单");
             quote.Total = input.Total;
             quote.CostTotal = input.CostTotal;
@@ -639,7 +636,7 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
         if (p.Stage != SalesProjectRules.QuoteStage) return BadRequest(Error(p.Stage < SalesProjectRules.QuoteStage
             ? "请先推进到「引导采购」阶段再提交报价审批" : "请先回退到「引导采购」阶段再提交报价审批"));
         var quote = content.Quotes.Find(q => q.Id == quoteId);
-        if (quote is not { Status: "draft", SubmittedAt: null, HistoricalReview: false }) return BadRequest(Error("仅可提交编制中的报价单"));
+        if (quote is not { Status: "draft", SubmittedAt: null }) return BadRequest(Error("仅可提交编制中的报价单"));
         if (content.Quotes.Any(SalesProjectRules.BlocksSubmission))
             return BadRequest(Error("项目已有审批中或已通过的报价单，请先处理或撤回原单"));
         // Keep the preview check and route snapshot on the same configuration until the project commits.
@@ -731,14 +728,12 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
         var candidates = db.SalesProjects.FromSql($"""
             SELECT * FROM "SalesProjects" WHERE "Content"::jsonb @> jsonb_build_object('quotes', jsonb_build_array({match}::jsonb))
             """).AsNoTracking();
-        if (!handled) candidates = candidates.Where(p => p.Stage == SalesProjectRules.QuoteStage || p.Stage == 5 || p.Stage == SalesProjectRules.ClosedStage);
+        if (!handled) candidates = candidates.Where(p => p.Stage == SalesProjectRules.QuoteStage);
         var projects = await candidates.OrderByDescending(p => p.UpdatedAt).ToListAsync(token);
         var canReadChannels = await CanReadChannels(token);
         var items = projects.SelectMany(p => ReadForResponse(p, canReadChannels).Quotes.Where(q => handled
             ? q.Steps.Any(s => s.UserId == uid && s.DecidedAt != null)
-            : q.Status == "pending" && (q.HistoricalReview
-                ? q.Kind == "simple" && p.Stage is 5 or SalesProjectRules.ClosedStage
-                : p.Stage == SalesProjectRules.QuoteStage) && q.Steps.Any(s => s.UserId == uid && s.Status == "pending"))
+            : q.Status == "pending" && q.Steps.Any(s => s.UserId == uid && s.Status == "pending"))
             .Select(q => new { p.Id, Name = q.ProjectName, p.Code, p.Version, quote = q })).ToList();
         return Ok(new { items = items.Skip((page - 1) * 20).Take(20), total = items.Count });
     }

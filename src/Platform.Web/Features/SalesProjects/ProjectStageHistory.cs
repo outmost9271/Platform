@@ -40,8 +40,8 @@ internal static class ProjectStageHistory
         if (end >= today)
         {
             if (project.Stage != SalesProjectRules.ClosedStage) return (project.Stage, CurrentPath(), rolledBack, null);
-            // The result is known today; the period it belongs to is not. Never backdate a pending decision.
-            return project.CompletedDate == null && content.ClosingReview != null && SalesProjectRules.IsCompletionResult(project.Result)
+            // Undated outcomes are known now, but cannot establish a past period's result.
+            return project.CompletedDate == null && SalesProjectRules.IsCompletionResult(project.Result)
                 ? (project.Stage, CurrentPath(), rolledBack, project.Result) : unknown;
         }
 

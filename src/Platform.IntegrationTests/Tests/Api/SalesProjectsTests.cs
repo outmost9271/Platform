@@ -1979,7 +1979,7 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         var root = $"/api/sales-projects/{project.Id}/quotes";
         var version = project.Version;
         await BadRequest(client, root, new { version, kind = "unknown" });
-        await BadRequest(client, root, new { version, kind = "simple", historicalReview = true });
+        await BadRequest(client, root, new { version, kind = "simple", status = "approved" });
         var p = await Send(client, root, new { version });
         AssertDraft(Quotes(p)[0]);
         var standard = QuotePath(p);
@@ -2055,48 +2055,51 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
     }
 
     [Fact]
-    public async Task HistoricalSimpleQuotesAppearOnlyForTheirReviewerAndCannotBeProcessedAsOrdinaryQuotes()
+    public async Task ApprovedSimpleQuoteWithoutSubmitterNeedsItsSoleApproverAndManagementRightsToWithdraw()
     {
         var admin = await Login(); using var client = admin.Client;
         var other = await Login(); using var o = other.Client;
         var input = await Input(admin);
-        SalesProject Pending(int stage, bool historical = true)
+        SalesProject Approved(int stage, Guid reviewer)
         {
             var row = ProjectRow(input, stage, stage == 7 ? "won" : "open");
             var content = row.Read();
             var quote = content.CreateQuote(kind: "simple");
             quote.Total = 15;
             quote.CostTotal = 8;
-            quote.Status = "pending";
-            quote.HistoricalReview = historical;
-            quote.SubmittedBy = historical ? Guid.Empty : other.UserId;
-            quote.SubmittedByName = historical ? "手动处理｜AI 助手" : "销售";
+            quote.Status = "approved";
             quote.SubmittedAt = DateTimeOffset.UtcNow;
-            quote.Steps = [new() { UserId = admin.UserId, Status = "pending" }];
+            quote.Steps = [new() { UserId = reviewer, Status = "approved", DecidedAt = DateTimeOffset.UtcNow }];
+            if (stage == 7) {
+                row.CompletedDate = null;
+                content.Events.Add(new(DateTimeOffset.UtcNow, reviewer, "管理员", "undatedClose", "原记录缺少完结日期"));
+            }
             row.Write(content);
             return row;
         }
-        var bidding = Pending(5);
-        var closed = Pending(7);
-        await SaveBoardRows(bidding, closed, Pending(5, false));
+        var member = await Login(Role.User); using var m = member.Client;
+        await GrantProjectAccess(admin, member);
+        var bidding = Approved(5, admin.UserId);
+        var closed = Approved(7, admin.UserId);
+        var procurement = Approved(4, member.UserId);
+        await SaveBoardRows(bidding, closed, procurement);
         const string inbox = "/api/sales-projects/approvals";
-        var items = (await Read(client, inbox)).GetProperty("items");
-        Assert.Equal(new[] { bidding.Id, closed.Id }.Order(), OptionIds(items));
-        Assert.All(items.EnumerateArray(), item => Assert.True(item.GetProperty("quote").GetProperty("historicalReview").GetBoolean()));
-        Assert.Empty((await Read(o, inbox)).GetProperty("items").EnumerateArray());
-        foreach (var row in new[] { bidding, closed }) {
-            var p = await Detail(admin, row.Id);
-            var path = QuotePath(p);
-            var expected = row.Stage == 7 ? HttpStatusCode.Conflict : HttpStatusCode.BadRequest;
-            await ExpectStatus(client, HttpMethod.Post, path + "/decision", new SalesDecisionInput(Version(p), 0, true, "确认"), expected);
-            await ExpectStatus(client, HttpMethod.Post, path + "/withdraw", new SalesVersionInput(Version(p)), expected);
-            await ExpectStatus(client, HttpMethod.Put, path + "/simple", new SalesSimpleQuoteInput(Version(p), 1, 0), expected);
-            if (row.Stage == 5) {
-                var copy = await Send(client, path + "/copy", new SalesVersionInput(Version(p)));
-                AssertDraft(Quotes(copy)[1], Quotes(p)[0]);
-                Assert.True(JsonElement.DeepEquals(Quotes(p)[0], Quotes(copy)[0]));
-            }
-        }
+        Assert.Empty((await Read(client, inbox)).GetProperty("items").EnumerateArray());
+        var handled = (await Read(client, inbox + "?handled=true")).GetProperty("items");
+        Assert.Equal(new[] { bidding.Id, closed.Id }.Order(), OptionIds(handled));
+        var archived = await Detail(admin, closed.Id);
+        Assert.Equal(JsonValueKind.Null, archived.GetProperty("completedDate").ValueKind);
+        await ExpectStatus(client, HttpMethod.Post, QuotePath(archived) + "/withdraw", new SalesVersionInput(closed.Version), HttpStatusCode.Conflict);
+        var p = await Detail(admin, bidding.Id);
+        var path = QuotePath(p) + "/withdraw";
+        await BadRequest(client, path, new SalesVersionInput(Version(p)));
+        p = await Send(client, $"/api/sales-projects/{bidding.Id}/rollback", new SalesRollbackInput(Version(p), 4));
+        await ExpectStatus(o, HttpMethod.Post, path, new SalesVersionInput(Version(p)), HttpStatusCode.Forbidden);
+        await ExpectStatus(m, HttpMethod.Post, QuotePath(await Detail(admin, procurement.Id)) + "/withdraw",
+            new SalesVersionInput(procurement.Version), HttpStatusCode.Forbidden);
+        var withdrawn = await Send(client, path, new SalesVersionInput(Version(p)));
+        Assert.Equal("withdrawn", Quotes(withdrawn)[0].GetProperty("status").GetString());
+        Assert.True(JsonElement.DeepEquals(Quotes(p)[0].GetProperty("steps"), Quotes(withdrawn)[0].GetProperty("steps")));
     }
 
     [Fact]
