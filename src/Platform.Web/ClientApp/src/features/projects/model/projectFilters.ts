@@ -1,6 +1,7 @@
 import { wanNumber } from '@Shared/utils/currency'
+import { dateRanges as projectPeriods, type DateRange } from '@Shared/utils/dateRanges'
 import { closedStage, projectAmount, projectAmountError, type AmountUnit } from './workflow'
-export { dateRanges as projectPeriods } from '@Shared/utils/dateRanges'
+export { projectPeriods }
 
 export const selectionKeys = ['ownerId', 'stage', 'projectType', 'projectStatus', 'result'] as const
 export type Selection = typeof selectionKeys[number]
@@ -19,6 +20,27 @@ export type ProjectFilters = Record<Selection, string[]> & {
 export const emptyFilters: ProjectFilters = {
   mine: false, starred: false, ownerId: [], stage: [], projectType: [], projectStatus: [], result: [],
   dateField: 'expectedSigningDate', from: '', to: '', amountUnit: 'yuan', minAmount: '', maxAmount: '',
+}
+
+export const projectQuarters = ['Q1', 'Q2', 'Q3', 'Q4'] as const
+export type ProjectPeriod = 'year' | typeof projectQuarters[number]
+
+export function quarterOf(day: string) {
+  return projectQuarters[Math.floor((Number(day.slice(5, 7)) - 1) / 3)]
+}
+
+export function periodRange(year: string, period: ProjectPeriod): DateRange {
+  if (period === 'year') return { from: `${year}-01-01`, to: `${year}-12-31` }
+  const month = String(projectQuarters.indexOf(period) * 3 + 1).padStart(2, '0')
+  return projectPeriods(`${year}-${month}-01`).quarter
+}
+
+// Derive the buttons from the applied range, including changes made in the filter dialog.
+export function selectedPeriod({ from, to }: DateRange): ProjectPeriod | null {
+  if (!from || !to || from.slice(0, 4) !== to.slice(0, 4)) return null
+  const { quarter, year } = projectPeriods(from)
+  if (from === year.from && to === year.to) return 'year'
+  return from === quarter.from && to === quarter.to ? quarterOf(from) : null
 }
 
 function matchesStage(stages: string[], outcome: string) {

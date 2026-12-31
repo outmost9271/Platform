@@ -8,10 +8,12 @@ import { AppMultiSelect, AppSelect } from '@Shared/ui/AppSelect'
 import { DraggableModal } from '@Shared/ui/DraggableModal'
 import { FormActions } from '@Shared/ui/FormActions'
 import { getBusinessToday } from '@Shared/utils/businessDate'
+import { YearField } from '@Shared/ui/DateField'
 import { DateRangeDialog, DateRangeTrigger } from '@Shared/ui/DateRangeField'
 import type { ProjectMetadata } from '../api/projectApi'
 import {
-  convertFilterAmounts, emptyFilters, filterErrors, projectPeriods, selectionKeys, type ProjectDate, type ProjectFilters, type Selection,
+  convertFilterAmounts, emptyFilters, filterErrors, periodRange, projectPeriods, projectQuarters, quarterOf, selectedPeriod,
+  selectionKeys, type ProjectDate, type ProjectFilters, type ProjectPeriod, type Selection,
 } from '../model/projectFilters'
 import { useProjectLabels } from '../model/projectLabels'
 import { projectChoices } from '../model/workflow'
@@ -140,7 +142,10 @@ export function PortfolioToolbar(props: Props) {
     const selected = filters[key].map(value => data.find(option => option.value === value)?.label ?? text('已停用', 'Inactive'))
     active.push({ label, value: selected.join(text('、', ', ')), clear: { [key]: [] } })
   }
-  if (filters.from) active.push({ label: dates[filters.dateField], value: `${filters.from} – ${filters.to}`, clear: { from: '', to: '' } })
+  const today = getBusinessToday()
+  const period = selectedPeriod(filters)
+  const year = filters.from.slice(0, 4)
+  if (filters.from && !period) active.push({ label: dates[filters.dateField], value: `${filters.from} – ${filters.to}`, clear: { from: '', to: '' } })
   if (filters.minAmount || filters.maxAmount) {
     const wan = filters.amountUnit === 'wan'
     const amount = (value: string) => Number(value).toLocaleString('zh-CN', { maximumFractionDigits: wan ? 6 : 2 })
@@ -150,7 +155,8 @@ export function PortfolioToolbar(props: Props) {
       value: min && max ? `${min} – ${max}` : min ? `≥ ${min}` : `≤ ${max}`,
       clear: { minAmount: '', maxAmount: '' } })
   }
-  const month = projectPeriods(getBusinessToday()).month
+  const { month, quarter } = projectPeriods(today)
+  const thisQuarter = filters.from === quarter.from && filters.to === quarter.to
   const thisMonth = filters.dateField === 'expectedSigningDate' && filters.from === month.from && filters.to === month.to
   const highRisk = filters.projectStatus.length === 1 && filters.projectStatus[0] === 'highRisk'
   return <Stack gap="xs">
@@ -185,15 +191,32 @@ export function PortfolioToolbar(props: Props) {
       {refresh}
       {filtered && <Button variant="subtle" px="xs" h="var(--app-toolbar-field-size)" onClick={reset}>{text('清空筛选', 'Clear filters')}</Button>}
     </WorkspaceToolbar>
-    {active.length > 0 && <Group gap="xs" aria-label={text('已选条件', 'Applied filters')} role="group">
-      <Text size="sm" fw={500} role="status">{text(`匹配 ${props.total ?? '—'} 个项目`, `${props.total ?? '—'} matching projects`)}</Text>
-      {active.map(({ label, value, clear }) => <Pill key={label} title={`${label} · ${value}`} maw="100%" size="md" radius="sm"
-        bg="var(--app-page-field)" withRemoveButton removeButtonProps={{ 'aria-hidden': false, tabIndex: 0,
-          'aria-label': text(`移除${label}筛选`, `Remove ${label} filter`) }} onRemove={() => {
-          apply({ ...filters, ...clear })
-          trigger.current?.focus({ preventScroll: true })
-        }}>{label} · {value}</Pill>)}
-    </Group>}
+    <Group gap="sm">
+      <Group gap={8} role="group" aria-label={text('时间筛选', 'Time filter')}>
+        <Text size="sm" fw={500}>{dates[filters.dateField]}</Text>
+        <YearField appearance="toolbar" w="9rem" aria-label={text('项目年度', 'Project year')}
+          value={period ? `${year}-01-01` : null} maxDate="9998-12-31" allowDeselect={false} clearable
+          clearButtonProps={{ 'aria-label': text('清除年度筛选', 'Clear year filter') }}
+          placeholder={filters.from ? text('选择年度', 'Choose year') : text('全部时间', 'All time')}
+          onChange={day => apply({ ...filters, ...(day ? periodRange(day.slice(0, 4), quarterOf(today)) : { from: '', to: '' }) })} />
+        {period && <SegmentedControl<ProjectPeriod> h="var(--app-toolbar-field-size)" aria-label={text('项目季度', 'Project quarter')}
+          data={[{ value: 'year', label: text('全年', 'Full year') }, ...projectQuarters.map(value => ({ value, label: value }))]}
+          value={period} onChange={value => apply({ ...filters, ...periodRange(year, value) })} />}
+        {!thisQuarter && <Button variant="subtle" px="xs" h="var(--app-toolbar-field-size)" onClick={() => apply({ ...filters, ...quarter })}>
+          {text('本季度', 'This quarter')}
+        </Button>}
+      </Group>
+      {period && <Text size="sm" c="dimmed">{filters.from} – {filters.to}</Text>}
+      {(period || active.length > 0) && <Group gap="xs" aria-label={text('已选条件', 'Applied filters')} role="group">
+        <Text size="sm" fw={500} role="status">{text(`匹配 ${props.total ?? '—'} 个项目`, `${props.total ?? '—'} matching projects`)}</Text>
+        {active.map(({ label, value, clear }) => <Pill key={label} title={`${label} · ${value}`} maw="100%" size="md" radius="sm"
+          bg="var(--app-page-field)" withRemoveButton removeButtonProps={{ 'aria-hidden': false, tabIndex: 0,
+            'aria-label': text(`移除${label}筛选`, `Remove ${label} filter`) }} onRemove={() => {
+            apply({ ...filters, ...clear })
+            trigger.current?.focus({ preventScroll: true })
+          }}>{label} · {value}</Pill>)}
+      </Group>}
+    </Group>
     {opened && <FilterDialog filters={filters} userId={props.meta.userId} fields={fields} dates={dates} apply={apply} close={() => setOpened(false)} />}
   </Stack>
 }

@@ -1,12 +1,28 @@
 import { describe, expect, it } from 'vitest'
 import { isProjectBoard, laneQuery, leadingSigningMonths, selectSigningMonth } from './projectBoard'
-import { emptyFilters, projectQuery } from './projectFilters'
+import { emptyFilters, periodRange, projectQuarters, projectQuery, quarterOf, selectedPeriod } from './projectFilters'
 
 describe('项目看板', () => {
   it('默认打开看板，只有指定列表才显示列表', () => {
     expect(isProjectBoard(new URLSearchParams())).toBe(true)
     expect(isProjectBoard(new URLSearchParams('view=grouped'))).toBe(true)
     expect(isProjectBoard(new URLSearchParams('view=list'))).toBe(false)
+  })
+  it('按年度切换自然季度，覆盖闰日、季度边界和全年，非整季区间不误选', () => {
+    const ranges = projectQuarters.map(q => periodRange('2028', q))
+    expect(ranges).toEqual([
+      { from: '2028-01-01', to: '2028-03-31' }, { from: '2028-04-01', to: '2028-06-30' },
+      { from: '2028-07-01', to: '2028-09-30' }, { from: '2028-10-01', to: '2028-12-31' },
+    ])
+    expect(ranges.map(selectedPeriod)).toEqual(projectQuarters)
+    expect(quarterOf('2028-02-29')).toBe('Q1')
+    expect(quarterOf('2028-04-01')).toBe('Q2')
+    expect(quarterOf('2028-12-31')).toBe('Q4')
+    expect(periodRange('2028', 'year')).toEqual({ from: '2028-01-01', to: '2028-12-31' })
+    expect(selectedPeriod(periodRange('2028', 'year'))).toBe('year')
+    expect(selectedPeriod({ from: '2028-01-01', to: '2028-03-30' })).toBeNull()
+    expect(selectedPeriod({ from: '2028-10-01', to: '2029-03-31' })).toBeNull()
+    expect(selectedPeriod(emptyFilters)).toBeNull()
   })
   it('只看星标叠加搜索及其他筛选，列表、汇总与分栏共用，清空后不限制', () => {
     const filters = { ...emptyFilters, starred: true, mine: true, stage: ['4'], projectType: ['other'],

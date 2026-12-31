@@ -255,7 +255,17 @@ test('team-filters', { tag: '@项目阶段按团队统计，筛选和分页在�
 test('project-views', { tag: '@默认项目看板；只看星标与阶段筛选在列表、看板和详情返回时保留' }, async ({ page }) => {
   const { project } = await setup(page)
   project.isImportant = true
+  await page.clock.setFixedTime(new Date('2026-03-31T16:00:00Z'))
   await page.goto('/projects')
+  const quarters = page.getByRole('radiogroup', { name: '项目季度' })
+  await expect(quarters.getByRole('radio', { name: 'Q2' })).toBeChecked()
+  await page.getByRole('button', { name: '项目年度', exact: true }).click()
+  await page.locator('[data-dates-dropdown]').getByRole('button', { name: '2025', exact: true }).click()
+  await expect(page.getByText('2025-04-01 – 2025-06-30')).toBeVisible()
+  await quarters.getByText('全年', { exact: true }).click()
+  await expect(page.getByText('2025-01-01 – 2025-12-31')).toBeVisible()
+  await quarters.getByText('Q4', { exact: true }).click()
+  await expect(page.getByText('2025-10-01 – 2025-12-31')).toBeVisible()
   const board = page.getByRole('region', { name: '项目看板', exact: true })
   const starred = page.getByRole('button', { name: '只看星标' })
   await expect(board.getByRole('region', { name: '冲刺项目' }).getByRole('img', { name: '重要项目' })).toBeVisible()
@@ -280,12 +290,16 @@ test('project-views', { tag: '@默认项目看板；只看星标与阶段筛选�
   })
   await page.getByRole('button', { name: '项目看板', exact: true }).click()
   await expect(page).toHaveURL('/projects')
-  expect(Object.fromEntries(new URL((await summary).url()).searchParams)).toEqual({ starred: 'true', stage: '1' })
+  expect(Object.fromEntries(new URL((await summary).url()).searchParams)).toEqual({
+    starred: 'true', stage: '1', dateField: 'expectedSigningDate', from: '2025-10-01', to: '2025-12-31',
+  })
   await board.getByRole('link', { name: /回归验证项目/ }).click()
   await page.getByRole('link', { name: '返回项目看板' }).click()
   await expect(starred).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('group', { name: '已选条件' })).toContainText('需求识别')
+  await expect(quarters.getByRole('radio', { name: 'Q4' })).toBeChecked()
   await page.getByRole('button', { name: '清空筛选' }).click()
+  await expect(quarters).toHaveCount(0)
   await expect(starred).toHaveAttribute('aria-pressed', 'false')
 })
 

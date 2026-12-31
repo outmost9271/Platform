@@ -15,13 +15,14 @@ import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
 import { PortfolioToolbar } from '../components/PortfolioToolbar'
 import { GroupedBoard } from '../components/GroupedBoard'
+import { QuarterForecast } from '../components/QuarterForecast'
 import { useProjectLanes, type GroupedPosition } from '../hooks/useProjectLanes'
 import { isProjectBoard, type ProjectBoardData } from '../model/projectBoard'
 import { getStageName, projectContactsLabel, useProjectLabels, useProjectResults, useStageText } from '../model/projectLabels'
 import ProjectEntry from '../components/ProjectEntry'
 import { ProjectName } from '../components/ProjectName'
-import { emptyFilters, projectQuery, selectStage, type ProjectFilters } from '../model/projectFilters'
-import { formatDateTime } from '@Shared/utils/businessDate'
+import { emptyFilters, projectPeriods, projectQuery, selectedPeriod, selectStage, type ProjectFilters } from '../model/projectFilters'
+import { formatDateTime, getBusinessToday } from '@Shared/utils/businessDate'
 import { isResourceUnavailable } from '@Shared/api/httpError'
 import {
   loadProjectsData, projectsBaseUrl, projectsPageSize, type ProjectListResponse, type ProjectMetadata, type ProjectSummary,
@@ -29,9 +30,11 @@ import {
 import css from './Portfolio.module.css'
 
 interface PortfolioPosition { search: string; filters: ProjectFilters; grouped?: GroupedPosition }
-const defaults: PortfolioPosition = { search: '', filters: emptyFilters }
 
 function usePortfolio(grouped: boolean) {
+  const [defaults] = useState<PortfolioPosition>(() => ({
+    search: '', filters: grouped ? { ...emptyFilters, ...projectPeriods(getBusinessToday()).quarter } : emptyFilters,
+  }))
   const { initial, detailLink, remember, page, setPage, onPageLoaded } = useListReturn(defaults, projectsPageSize)
   const [filters, setFilters] = useState(initial.filters)
   const search = usePagedSearch(initial.search, setPage)
@@ -75,6 +78,7 @@ function usePortfolio(grouped: boolean) {
   const feedback = <>
     {error && <ReadError error={error} retry={refresh} loading={validating} />}
     {phase === 'pending' && <WorkspacePending />}
+    {overview && total === 0 && selectedPeriod(filters) && <QuarterForecast data={overview.forecast} />}
     {total === 0 && <Empty appearance="panel" className={css.empty} iconSize={2.2}
       mdiPath={filtered ? mdiTextSearch : mdiBriefcaseOutline}
       title={filtered ? text('没有符合条件的记录', 'No matching records') : text('还没有项目', 'No projects yet')}

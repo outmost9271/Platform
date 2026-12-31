@@ -6,11 +6,11 @@ import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { BusinessTable } from '@Shared/ui/BusinessTable'
 import { formatMoney, wanNumber } from '@Shared/utils/currency'
 import type { ForecastMetric, ForecastQuarter, ProjectForecast } from '../model/projectBoard'
+import { quarterOf } from '../model/projectFilters'
 import css from './QuarterForecast.module.css'
 
 function quarterLabel(start: string) {
-  const [year, month] = start.split('-').map(Number)
-  return `${year} Q${Math.floor((month - 1) / 3) + 1}`
+  return `${start.slice(0, 4)} ${quarterOf(start)}`
 }
 
 function attainment(amount: number, goal: number | null) {
@@ -85,8 +85,8 @@ export function QuarterForecast({ data }: { data: ProjectForecast }) {
   const momentumItems: { key: string; label: string; metric: ForecastMetric }[] = [
     { key: 'weekNew', label: text('本周商机新增', 'Added this week'), metric: data.weekNew },
     { key: 'monthNew', label: text('本月商机新增', 'Added this month'), metric: data.monthNew },
-    { key: 'createdAndWon', label: text('本季度即创即签', 'Created & won'), metric: data.createdAndWon },
-    { key: 'nextSigning', label: text('下季度预计签约', 'Next quarter signing'), metric: data.nextSigning },
+    { key: 'createdAndWon', label: text(`${currentQ} 即创即签`, `${currentQ} created & won`), metric: data.createdAndWon },
+    { key: 'nextSigning', label: text(`${nextQ} 预计签约`, `${nextQ} expected signing`), metric: data.nextSigning },
   ]
 
   return (
@@ -109,7 +109,9 @@ export function QuarterForecast({ data }: { data: ProjectForecast }) {
           <div className={css.primaryPair}>
             <div className={css.kpiWell}>
               <div className={css.kpiTop}>
-                <span className={css.kpiLabel}>{text('当前完成', 'Closed won')}</span>
+                <span className={css.kpiLabel} title={text('按实际完结日期统计赢单业绩', 'Won sales by closing date')}>
+                  {text('当前完成', 'Closed won')}
+                </span>
                 <span>{current.completed.count} {countUnit}</span>
               </div>
               <div className={css.kpiNumbers}>
@@ -208,7 +210,6 @@ export function QuarterForecast({ data }: { data: ProjectForecast }) {
           <div className={css.sectionHead}>
             <div className={css.headGroup}>
               <h3 className={css.title}>{text('季度商机保有量', 'Quarterly pipeline')}</h3>
-              <span className={css.goalNote}>{currentQ} → {nextQ}</span>
             </div>
             <span className={css.goalNote}>{text('万元 / 个', '10k CNY / count')}</span>
           </div>
@@ -224,8 +225,8 @@ export function QuarterForecast({ data }: { data: ProjectForecast }) {
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th scope="col">{text('构成', 'Segment')}</Table.Th>
-                  <Table.Th scope="col" ta="right">{text('本季度保有', 'This quarter')}</Table.Th>
-                  <Table.Th scope="col" ta="right">{text('下季度保有', 'Next quarter')}</Table.Th>
+                  <Table.Th scope="col" ta="right">{currentQ}</Table.Th>
+                  <Table.Th scope="col" ta="right">{nextQ}</Table.Th>
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
