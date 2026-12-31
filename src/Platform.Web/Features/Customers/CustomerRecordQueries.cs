@@ -30,7 +30,7 @@ internal static class CustomerRecordQueries
         CancellationToken token)
     {
         // Read the current role in the same snapshot, not the user tracked by RequireUser.
-        var role = await context.Users.Where(u => u.Id == actorId && !u.IsDisabled)
+        var role = await ContextHelper.ActiveActor(context, actorId)
             .Select(u => (Role?)u.Role).SingleOrDefaultAsync(token);
         if (role == Role.Admin) return (true, true);
         if (role != Role.User) return (false, false);

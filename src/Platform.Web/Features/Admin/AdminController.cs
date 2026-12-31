@@ -360,8 +360,12 @@ public class AdminController(
             user.IsBuiltInAdministrator && (model.Active is false || model.Role.HasValue && model.Role != user.Role))
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_BuiltInAdministratorProtected)]));
 
-        var currentUser = await userManager.GetUserAsync(User);
-        if (currentUser!.Id == user.Id && model.Role.HasValue && model.Role.Value != user.Role)
+        var currentUser = (await userManager.GetUserAsync(User))!;
+        // Changing the recovery address would let another administrator sign in as the binding owner.
+        if (user.IsBuiltInAdministrator && currentUser.Id != user.Id && model.Email is not null && model.Email != user.Email)
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_BuiltInAdministratorProtected)]));
+
+        if (currentUser.Id == user.Id && model.Role.HasValue && model.Role.Value != user.Role)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Admin_SelfRoleChangeNotAllowed)]));
 
         if (currentUser.Id == user.Id && model.Active is false)
@@ -418,6 +422,9 @@ public class AdminController(
         if (user is null)
             return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Admin_UserNotFound)],
                 StatusCodes.Status404NotFound));
+
+        if (user.IsBuiltInAdministrator && userManager.GetUserId(User) != user.Id.ToString())
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Account_BuiltInAdministratorProtected)]));
 
         var pwd = Codec.RandomPassword(16);
         var code = await userManager.GeneratePasswordResetTokenAsync(user);

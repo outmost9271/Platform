@@ -8,11 +8,10 @@ using Platform.Web.Infrastructure.Logging;
 namespace Platform.Web.Features.ATrust;
 
 internal sealed class ATrustFlow(ATrustPortal settings, PortalTickets tickets, IATrustExchange exchange,
-    AppDbContext db, SignInManager<UserInfo> signIn, ILogger<ATrustFlow> logger)
+    IDirectGrants grants, AppDbContext db, SignInManager<UserInfo> signIn, ILogger<ATrustFlow> logger)
 {
     private const string Prefix = "/sso/atrust";
     private const string Login = "/account/login";
-    private readonly FileGrants _grants = new(settings.ResourceName, "/run/atrust-grants/direct.json", TimeProvider.System);
     private string? _audit;
 
     internal async Task<bool> AuthorizeAsync(HttpContext ctx)
@@ -53,8 +52,10 @@ internal sealed class ATrustFlow(ATrustPortal settings, PortalTickets tickets, I
         var sso = request.Path.StartsWithSegments(Prefix);
         var loginPage = path.Equals(Login, StringComparison.OrdinalIgnoreCase);
         if (sso) ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
-        if (request.Path.StartsWithSegments("/hub") || request.Path.StartsWithSegments("/api/admin") ||
-            endpoint?.ControllerName == "Passkey" || request.Path.StartsWithSegments("/api/passkey") ||
+        if (request.Path.StartsWithSegments("/hub") || request.Path.StartsWithSegments("/admin") ||
+            request.Path.StartsWithSegments("/api/admin") || request.Path.StartsWithSegments("/api/tokens") ||
+            request.Path.StartsWithSegments("/api/captcha") || request.Path.StartsWithSegments("/api/passkey") ||
+            endpoint?.ControllerName is "Passkey" or "ApiToken" ||
             (endpoint?.ControllerName == "Account" || request.Path.StartsWithSegments("/api/account")) &&
             endpoint?.ActionName is not ("Profile" or "LogOut"))
             return Fail(ctx, 403);
@@ -120,13 +121,13 @@ internal sealed class ATrustFlow(ATrustPortal settings, PortalTickets tickets, I
         if ((write || request.Headers.ContainsKey("X-ATrust-View")) && !MatchesView(ctx, ticket))
             return Fail(ctx, 401);
         var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == target.UserId, ctx.RequestAborted);
-        if (user == null || user.IsDisabled || user.Role != Role.User || user.IsBuiltInAdministrator ||
-            user.SecurityStamp != target.Stamp || !await signIn.CanSignInAsync(user)) return Fail(ctx, 401);
+        if (user == null || !target.Matches(user) || !await signIn.CanSignInAsync(user)) return Fail(ctx, 401);
         var principal = await signIn.CreateUserPrincipalAsync(user);
         if (principal.Identity is not ClaimsIdentity identity) return Fail(ctx, 401);
         identity.AddClaim(new Claim(ClaimTypes.AuthenticationMethod, "ATrust"));
         ctx.User = principal;
         view.Version = ticket.Version;
+        view.Selected = target;
         view.ExpiresAt = ticket.ExpiresAt;
         view.CanSwitch = allowed!.Count > 1;
         if (write && endpoint != null) _audit = $"零信任 {ActorLabel(ticket)} {endpoint.ControllerName}.{endpoint.ActionName}";
@@ -185,9 +186,8 @@ internal sealed class ATrustFlow(ATrustPortal settings, PortalTickets tickets, I
     {
         var fresh = await EligibleAsync(actor, grant, ctx.RequestAborted);
         if (!fresh.Any(c => SameAccount(c, target))) return await StopAsync(ctx, "denied");
-        var user = await db.Users.SingleAsync(u => u.Id == target.UserId, ctx.RequestAborted);
-        if (user.Role != Role.User || user.IsDisabled || user.IsBuiltInAdministrator || user.SecurityStamp != target.Stamp ||
-            !await signIn.CanSignInAsync(user)) return await StopAsync(ctx, "denied");
+        var user = await db.Users.SingleOrDefaultAsync(u => u.Id == target.UserId, ctx.RequestAborted);
+        if (user == null || !target.Matches(user) || !await signIn.CanSignInAsync(user)) return await StopAsync(ctx, "denied");
         user.LastSignedInUtc = DateTimeOffset.UtcNow;
         user.UpdateByHttpContext(ctx);
         await db.SaveChangesAsync(ctx.RequestAborted);
@@ -205,22 +205,23 @@ internal sealed class ATrustFlow(ATrustPortal settings, PortalTickets tickets, I
 
     private ValueTask<Guid?> GrantAsync(ATrustIdentity actor, CancellationToken token) =>
         settings.AuthorizationMode == "DirectSnapshot"
-            ? _grants.RevisionAsync(actor.DirectoryName, actor.LoginName, token)
+            ? grants.RevisionAsync(actor.DirectoryName, actor.LoginName, token)
             : ValueTask.FromResult<Guid?>(Guid.Empty);
 
     private async Task<List<PortalTarget>> EligibleAsync(ATrustIdentity actor, Guid? grant, CancellationToken ct)
     {
         if (!settings.Accepts(actor) || grant == null || await GrantAsync(actor, ct) != grant) return [];
-        return await (from b in db.ATrustBindings.AsNoTracking()
+        var candidates = await (from b in db.ATrustBindings.AsNoTracking()
             join u in db.Users on b.UserId equals u.Id
             where b.DirectoryName == actor.DirectoryName && b.LoginName == actor.LoginName && b.Enabled
-                && u.Role == Role.User && !u.IsDisabled && u.EmailConfirmed && u.SecurityStamp != null
-                && u.NormalizedUserName != UserInfo.BuiltInAdministratorName.ToUpperInvariant()
+                && !u.IsDisabled && u.EmailConfirmed && u.SecurityStamp != null && u.SecurityStamp != "" && u.UserName != null
                 && (!u.LockoutEnabled || u.LockoutEnd == null || u.LockoutEnd <= DateTimeOffset.UtcNow)
             orderby u.UserName
-            select new PortalTarget(b.Id, b.Revision, u.Id, u.SecurityStamp!,
-                u.RealName == "" ? u.UserName! : u.RealName + "（" + u.UserName + "）"))
+            select new { b.Id, b.Revision, b.UserId, u.Role, u.UserName, u.NormalizedUserName, u.RealName, u.SecurityStamp })
             .ToListAsync(ct);
+        return candidates.Where(c => ATrustBinding.Supports(c.Role, c.UserName, c.NormalizedUserName))
+            .Select(c => new PortalTarget(c.Id, c.Revision, c.UserId, c.Role, c.SecurityStamp!,
+                c.RealName == "" ? c.UserName! : c.RealName + "（" + c.UserName + "）")).ToList();
     }
 
     private async Task<bool> ConsumeAsync(HttpContext ctx, PortalTicket ticket) =>
@@ -233,7 +234,7 @@ internal sealed class ATrustFlow(ATrustPortal settings, PortalTickets tickets, I
         $"{t.Actor!.DirectoryName}/{t.Actor.LoginName} → 用户 {t.Selected?.UserId}，绑定 {t.Selected?.Id}";
 
     private static bool SameAccount(PortalTarget x, PortalTarget y) => x.Id == y.Id && x.Revision == y.Revision &&
-        x.UserId == y.UserId && x.Stamp == y.Stamp;
+        x.UserId == y.UserId && x.Role == y.Role && x.Stamp == y.Stamp;
 
     private static string SafeTarget(HttpRequest request)
     {

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -15,6 +16,7 @@ internal sealed class ATrustBindingManagementAttribute : Attribute, IAuthorizati
     public int Order => -1;
 
     internal static bool Enabled(HttpContext context) =>
+        !context.FromATrust() &&
         bool.TryParse(context.RequestServices.GetRequiredService<IConfiguration>()["ATrust:ManageBindings"], out var enabled) && enabled;
 
     public void OnAuthorization(AuthorizationFilterContext context)
@@ -101,11 +103,14 @@ public sealed class ATrustBindingsController(AppDbContext db, ILogger<ATrustBind
         TargetError(await db.Users.FromSql($"""SELECT * FROM "AspNetUsers" WHERE "Id" = {userId} FOR SHARE""")
             .AsNoTracking().SingleOrDefaultAsync(token));
 
-    private static IActionResult? TargetError(UserInfo? user)
+    private IActionResult? TargetError(UserInfo? user)
     {
-        if (user is null) return new NotFoundResult();
-        if (user.Role != Role.User || user.IsBuiltInAdministrator)
-            return RequestResponse.Result("仅可为普通用户管理零信任绑定。");
+        if (user is null) return NotFound();
+        if (!ATrustBinding.Supports(user.Role, user.UserName, user.NormalizedUserName))
+            return RequestResponse.Result("该账号不支持零信任绑定。");
+        if (user.IsBuiltInAdministrator &&
+            (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actorId) || actorId != user.Id))
+            return RequestResponse.Result("仅限内置管理员本人管理自己的零信任绑定。", 403);
         return null;
     }
 

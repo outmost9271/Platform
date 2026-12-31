@@ -16,7 +16,7 @@ internal sealed record MarketingAccess(Guid? PrimaryGroupId, bool IsAdmin, bool 
     // Resolve authorization in the same snapshot as the plans and business records.
     public static async Task<MarketingAccess?> ForActor(AppDbContext db, Guid actorId, CancellationToken token)
     {
-        var actor = await ActiveUsers(db).Where(u => u.Id == actorId)
+        var actor = await ContextHelper.ActiveActor(db, actorId).Where(u => u.EmailConfirmed)
             .Select(u => new { u.Role, u.PrimaryDepartmentId }).SingleOrDefaultAsync(token);
         if (actor == null) return null;
         if (actor.Role == Role.Admin) return new(actor.PrimaryDepartmentId, true, true);

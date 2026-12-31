@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 using Platform.Web.Features.Account.Models;
+using Platform.Web.Features.ATrust;
 using Platform.Web.Features.ServiceTickets;
 using Platform.Web.Infrastructure.Logging;
 using Serilog;
@@ -24,6 +25,14 @@ public class RequirePrivilegeAttribute(Role privilege, bool allowToken = false, 
         var logger =
             context.HttpContext.RequestServices.GetRequiredService<ILogger<RequirePrivilegeAttribute>>();
 
+        // Admin-only actions also exist outside /api/admin (tokens, uploads, approval settings, contracts).
+        var portal = context.HttpContext.Features.Get<ATrustRequest>();
+        if (portal != null && (privilege == Role.Admin || allowToken))
+        {
+            context.Result = new Microsoft.AspNetCore.Mvc.StatusCodeResult(StatusCodes.Status403Forbidden);
+            return;
+        }
+
         if (allowToken && await ContextHelper.HasValidToken(context.HttpContext))
             return;
 
@@ -41,7 +50,8 @@ public class RequirePrivilegeAttribute(Role privilege, bool allowToken = false, 
             Guid.TryParse(id, out var guid))
             user = await dbContext.Users.SingleOrDefaultAsync(u => u.Id == guid);
 
-        if (user is null)
+        // Never inherit a new account type between gateway authentication and MVC authorization.
+        if (user is null || portal != null && portal.Selected?.Matches(user) != true)
         {
             context.Result = AccessError(context, StatusCodes.Status401Unauthorized, "login_required", localizer[nameof(Resources.Program.Auth_LoginRequired)]);
             return;
