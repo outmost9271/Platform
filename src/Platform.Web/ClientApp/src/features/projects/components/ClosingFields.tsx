@@ -81,8 +81,11 @@ export function OrderSummary({ orders, confirmation = false }: { orders: Project
         })}</Table.Tbody>
       </BusinessTable>
     </div>
-    <Text size="sm" ta="end" fw={600}>{totals ? text(`合计：${totals.join('、')}`, `Total: ${totals.join(', ')}`)
-      : text('部分订单缺少金额或币种，未计算合计。', 'Total unavailable: an amount or currency is missing.')}</Text>
+    <Text size="sm" ta="end" fw={600}>
+      {totals ? text(`合计：${totals.join('、')}`, `Total: ${totals.join(', ')}`)
+        : text('部分订单缺少金额或币种，未计算合计。', 'Total unavailable: an amount or currency is missing.')}
+      {totals && !orders[0].currency?.trim() && text('（按原值合计，币种未标注）', ' (raw amounts, currency not specified)')}
+    </Text>
   </Stack>
 }
 

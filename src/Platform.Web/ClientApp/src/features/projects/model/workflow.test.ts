@@ -317,13 +317,14 @@ describe('项目建档与阶段边界', () => {
       }
     }
   })
-  it('销售订单按币种和原始精度合计，缺金额或币种不展示残缺的合计', () => {
+  it('销售订单按币种和原始精度合计，币种全部未标注时只合计原值，不混合已知和未知币种', () => {
     const cny = (amount: string | null) => ({ amount, currency: 'CNY' })
     expect(orderTotals([cny('9007199254740993.01'), { currency: 'USD', amount: '0' }, cny('-0.0003')]))
       .toEqual(['9007199254740993.0097 CNY', '0.00 USD'])
     expect(orderTotals([cny('-0.0005'), cny('0.00001')])).toEqual(['-0.00049 CNY'])
     expect(orderTotals([cny('12.5'), cny(null)])).toBeNull()
-    expect(orderTotals([{ amount: '1.89', currency: null }])).toBeNull()
+    expect(orderTotals([cny('1.23'), { amount: '1.89', currency: null }])).toBeNull()
+    expect(orderTotals([{ amount: '1.89', currency: null }, { amount: '2.30', currency: null }])).toEqual(['4.19'])
   })
   it('已完结即使没有阶段草稿或日期，也按正式结果回显且不可回退', () => {
     for (const result of ['won', 'lost', 'invalid'] as const) {

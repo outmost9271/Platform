@@ -201,9 +201,11 @@ export function stageCommand(project: ProjectDetail, draft: StageDraft) {
 /** Align CRM decimal strings within each currency, without floating-point conversion or partial totals. */
 export function orderTotals(orders: readonly Pick<ProjectSalesOrder, 'amount' | 'currency'>[]) {
   const totals = new Map<string, { units: bigint; scale: number }>()
-  for (const { amount, currency } of orders) {
+  const unspecified = orders.every(order => !order.currency?.trim())
+  for (const { amount, currency: rawCurrency } of orders) {
+    const currency = rawCurrency?.trim() ?? ''
     const match = /^(-?\d+)(?:\.(\d+))?$/.exec(amount ?? '')
-    if (!currency?.trim() || !match) return null
+    if ((!currency && !unspecified) || !match) return null
     const [, integer, fraction = ''] = match
     const previous = totals.get(currency) ?? { units: 0n, scale: 2 }
     const scale = Math.max(previous.scale, fraction.length)
@@ -212,7 +214,8 @@ export function orderTotals(orders: readonly Pick<ProjectSalesOrder, 'amount' | 
   }
   return Array.from(totals, ([currency, { units, scale }]) => {
     const digits = (units < 0n ? -units : units).toString().padStart(scale + 1, '0')
-    return `${units < 0n ? '-' : ''}${digits.slice(0, -scale)}.${digits.slice(-scale)} ${currency}`
+    const total = `${units < 0n ? '-' : ''}${digits.slice(0, -scale)}.${digits.slice(-scale)}`
+    return currency ? `${total} ${currency}` : total
   })
 }
 
