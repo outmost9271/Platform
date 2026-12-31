@@ -5,6 +5,7 @@ import type {
   ProjectDetail,
   ProjectMetadata,
   ProjectQuote,
+  ProjectSalesOrder,
 } from '../../src/features/projects/public/contracts'
 import { desktopMinWidth } from '../../src/shared/theme/breakpoints'
 import { expectCenteredRow, loginAdmin } from './helpers'
@@ -46,7 +47,7 @@ function projectFixture(): ProjectDetail {
     stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: ['initialContact', 'other'],
     createdAt: timestamp, updatedAt: timestamp, ownerId: 'owner', ownerName: users[0].name,
     customerId: 'customer', customerName: '报价测试客户', contacts: [{ id: 'contact', name: '客户代表' }], contactsUnknown: false, channels: null,
-    completedDate: null, version: 1, stageReady: false, canComplete: false,
+    completedDate: null, version: 1, stageReady: false, canComplete: false, salesOrders: [],
     content: { requirement: '', budget: '', stages: {}, quotes: [draftQuote(1)],
       followUps: [], events: [], completedBy: null },
   }
@@ -191,7 +192,7 @@ test('reviewer-access', { tag: '@管理员不是指定审批人时不能审批�
   await expect(page.getByRole('button', { name: /^(驳回|通过)$/ })).toHaveCount(0)
 })
 
-test('short-procurement', { tag: '@简化流程的第二步等待审批，通过后先推进到项目完结' }, async ({ page }) => {
+test('short-procurement', { tag: '@简化流程第二步等待审批，通过后进入完结，赢单须关联订单但金额不必与报价一致' }, async ({ page }) => {
   const project = await setup(page, 'owner')
   project.projectType = 'renewal'
   project.stagePath = [1, 4, 6]
@@ -216,13 +217,37 @@ test('short-procurement', { tag: '@简化流程的第二步等待审批，通过
     project.version++
     return route.fulfill({ json: project })
   })
+  const order: ProjectSalesOrder = { id: 'sale', number: 'SO-040', name: '增值服务', projectName: null, orderDate: '2026-11-30',
+    amount: '999.8765432109876543210', currency: 'CNY', status: '已审核' }
+  await page.route(`**${api}/${project.id}/sales-order-options`, route => route.fulfill({ json: [order] }))
   await close.click()
   await expect(page.getByRole('heading', { name: '项目完结' })).toBeVisible()
   await page.getByRole('radio', { name: '赢单' }).check()
   await expect(page.getByLabel('实际签约金额')).toHaveCount(0)
   await expect(page.getByRole('group', { name: '项目完结确认事项' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '保存阶段' })).toBeEnabled()
-  await expect(page.getByRole('button', { name: '确认完结' })).toBeDisabled()
+  const save = page.getByRole('button', { name: '保存阶段' })
+  const confirm = page.getByRole('button', { name: '确认完结' })
+  await expect(save).toBeDisabled()
+  await page.getByRole('combobox', { name: /关联销售订单/ }).click()
+  await page.getByRole('option', { name: /SO-040/ }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('table', { name: '销售订单明细' })).toContainText('999.8765432109876543210 CNY')
+  await expect(save).toBeEnabled()
+  await expect(confirm).toBeDisabled()
+  await page.route(`**${api}/${project.id}/stage`, route => {
+    const saved = { fields: { 项目结果: 'won' }, completedTasks: [], salesOrderIds: [order.id] }
+    expect(route.request().method()).toBe('PUT')
+    expect(route.request().postDataJSON()).toEqual({ version: project.version, stage: 6, ...saved })
+    project.content.stages[6] = saved
+    project.salesOrders = [order]
+    project.stageReady = project.canComplete = true
+    project.version++
+    return route.fulfill({ json: project })
+  })
+  await save.click()
+  await expect(confirm).toBeEnabled()
+  await confirm.click()
+  await expect(page.getByRole('dialog', { name: '确认完结' })).toContainText('SO-040')
 })
 
 test('procurement-gate', { tag: '@审批通过后单独推进，投标策略阶段仍可编辑报价，回退不生成新单' }, async ({ page }) => {

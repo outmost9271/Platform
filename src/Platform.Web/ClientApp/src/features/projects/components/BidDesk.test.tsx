@@ -5,9 +5,10 @@ import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { MemoryRouter } from 'react-router'
+import { SWRConfig, unstable_serialize } from 'swr'
 import { describe, expect, it } from 'vitest'
 import { LanguageProvider } from '@Shared/i18n/I18n'
-import type { ProjectDetail, ProjectMetadata, ProjectQuote } from '../api/projectApi'
+import type { ProjectDetail, ProjectMetadata, ProjectQuote, ProjectSalesOrder } from '../api/projectApi'
 import BidDesk from './BidDesk'
 import ProjectJourney from './ProjectJourney'
 
@@ -38,7 +39,7 @@ const project: ProjectDetail = {
   contacts: [{ id: 'ct1', name: '张经理' }], contactsUnknown: false, channels: null, ownerId: 'sales', ownerName: '销售甲', projectStatus: 'committed', isImportant: false, isLowRisk: false,
   projectType: 'initialContact', opportunityAmount: 50000, estimatedGrossProfit: 10, expectedSigningDate: '2026-12-31', stage: 4, stagePath: [1, 2, 3, 4, 5, 6],
   result: 'open', completedDate: null, createdAt: 1700000000000, updatedAt: 1700000000000, version: 1,
-  allowedProjectTypes: ['initialContact', 'other'], stageReady: false, canComplete: false,
+  allowedProjectTypes: ['initialContact', 'other'], stageReady: false, canComplete: false, salesOrders: [],
   content: { requirement: '', budget: '', stages: {}, quotes: [draft], followUps: [], events: [], completedBy: null },
 }
 function renderView(view: ReactNode) {
@@ -51,9 +52,12 @@ function render(quote = draft, actor = meta, detail = project, ...others: Projec
     listPosition={null} rememberList={() => {}} backLink={null} refresh={null}
     onSelect={() => {}} onChange={() => {}} onHandled={() => {}} onLock={() => {}} />)
 }
-function journey(detail: ProjectDetail) {
-  return renderView(<ProjectJourney meta={meta} project={detail}
-    onChange={() => {}} onLock={() => {}} onQuote={() => {}} onCloseProject={() => {}} />)
+function journey(detail: ProjectDetail, options?: ProjectSalesOrder[]) {
+  const view = <ProjectJourney meta={meta} project={detail}
+    onChange={() => {}} onLock={() => {}} onQuote={() => {}} />
+  if (!options) return renderView(view)
+  const key = unstable_serialize([`/api/sales-projects/${detail.id}/sales-order-options`, meta.userId, detail.version])
+  return renderView(<SWRConfig value={{ revalidateOnMount: false, fallback: { [key]: options } }}>{view}</SWRConfig>)
 }
 function button(html: string, label: string) {
   const match = html.match(/<button\b.*?<\/button>/gs)?.find(tag => tag.includes(`>${label}<`))
@@ -104,14 +108,28 @@ describe('项目推进与报价提交', () => {
     expect(button(stage, '回退项目阶段')).toContain('aria-disabled="false"')
   })
 
-  it('完结只需选择并保存结果，无报价也可确认赢单，提前完结不能沿用赢单', () => {
+  const order: ProjectSalesOrder = { id: 'o+1', number: 'SO-101', name: '年度服务', projectName: '续费项目',
+    amount: '9007199254740993.01000', currency: 'CNY', orderDate: '2026-12-01', status: '已审核' }
+
+  it('赢单须核对已保存订单，不要求生效报价；无权限、缺单、订单失效和提前完结均不可确认赢单', () => {
     const stage = journey({ ...unquoted, stage: 6 })
     expect(stage).toContain('请选择项目结果')
     expect(stage).not.toMatch(/报价审批|生效报价|项目完结确认事项|实际签约|项目总结/)
     expect(button(stage, '确认完结')).toContain(' disabled=')
-    const saved = { fields: { 项目结果: 'won' }, completedTasks: [] }
-    const ready = { ...unquoted, stage: 6, stageReady: true, canComplete: true, content: { ...unquoted.content, stages: { 6: saved } } }
-    expect(button(journey(ready), '确认完结')).not.toContain(' disabled=')
+    const saved = { fields: { 项目结果: 'won' }, completedTasks: [], salesOrderIds: [order.id] }
+    const ready = { ...unquoted, stage: 6, salesOrders: [order], stageReady: true, canComplete: true, content: { ...unquoted.content, stages: { 6: saved } } }
+    expect(button(journey(ready, [order]), '确认完结')).not.toContain(' disabled=')
+    expect(button(journey(ready), '确认完结')).toContain(' disabled=')
+    const stale = journey(ready, [])
+    expect(stale).toContain('请移除已失效的销售订单')
+    expect(button(stale, '确认完结')).toContain(' disabled=')
+    const missing = journey({ ...ready, salesOrders: [], content: { ...ready.content, stages: { 6: { ...saved, salesOrderIds: [] } } } }, [order])
+    expect(missing).toContain('赢单需至少关联一张销售订单')
+    expect(button(missing, '确认完结')).toContain(' disabled=')
+    const denied = journey({ ...ready, salesOrders: null })
+    expect(denied).toContain('赢单需要销售订单查看权限')
+    expect(denied).not.toContain(order.number)
+    expect(button(denied, '确认完结')).toContain(' disabled=')
     const early = journey({ ...ready, content: { ...ready.content, earlyClosingFrom: 1 } })
     expect(button(early, '确认完结')).toContain(' disabled=')
     expect(early).not.toContain('value="won"')
@@ -121,10 +139,19 @@ describe('项目推进与报价提交', () => {
     const closed = { ...unquoted, stage: 7, result: 'won' as const }
     const undated = journey(closed)
     expect(undated).toContain('赢单')
+    expect(undated).toContain('未关联')
     expect(undated).not.toMatch(/完结日期|实际签约日期|Invalid Date|确认完结|\d{4}-\d{2}-\d{2}/)
     const dated = journey({ ...closed, completedDate: '2026-12-10' })
     expect(dated).toContain('完结日期')
     expect(dated).toContain('2026-12-10')
+    const linked = journey({ ...closed, salesOrders: [order, { ...order, id: 'o2', number: 'SO-102', amount: null }] })
+    expect(linked).toContain('/sales-orders?orderId=o%2B1')
+    expect(linked).toContain('9007199254740993.01000 CNY')
+    expect(linked).toContain('部分订单缺少金额或币种，未计算合计')
+    expect(linked).not.toContain('未关联')
+    const hidden = journey({ ...closed, salesOrders: null })
+    expect(hidden).toContain('没有销售订单查看权限')
+    expect(hidden).not.toMatch(/未关联|orderId=/)
   })
 })
 

@@ -29,7 +29,7 @@ async function setup(page: Page, reviewer = false) {
     projectType: 'initialContact', expectedSigningDate: date,
     stagePath: [1, 2, 3, 4, 5, 6], allowedProjectTypes: ['initialContact', 'other'],
     contacts: [{ id: 'contact', name: '联系人' }], contactsUnknown: false, channels: [],
-    completedDate: null, version: 1, stageReady: false, canComplete: false,
+    completedDate: null, version: 1, stageReady: false, canComplete: false, salesOrders: [],
     content: {
       requirement: '安装需求', budget: '预算', stages: {}, completedBy: null,
       quotes: [{

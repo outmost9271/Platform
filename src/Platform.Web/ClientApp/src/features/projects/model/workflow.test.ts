@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   chooseCustomer, chooseProjectStatus, identityFields, initialIdentity, projectChoices, projectContactChoices,
-  projectEstimate, projectInput, projectQuotes, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback,
+  orderTotals, projectEstimate, projectInput, projectQuotes, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback,
 } from './workflow'
 import { convertFilterAmounts, emptyFilters, filterErrors, projectPeriods, projectQuery, selectStage } from './projectFilters'
 import type { ProjectDetail, ProjectMetadata, ProjectQuote } from '../api/projectApi'
@@ -23,7 +23,7 @@ const project: ProjectDetail = {
   ownerId: 'me', ownerName: '我', opportunityAmount: 123, estimatedGrossProfit: 24.6, isImportant: false, isLowRisk: false,
   projectStatus: 'sprint', projectType: 'renewal', expectedSigningDate: '2027-04-01',
   stagePath: [1, 4, 6], allowedProjectTypes: ['initialContact', 'other', 'under100k', 'renewal'],
-  createdAt: 0, updatedAt: 0, completedDate: null, stageReady: false, canComplete: false,
+  createdAt: 0, updatedAt: 0, completedDate: null, stageReady: false, canComplete: false, salesOrders: [],
   content: { requirement: '', budget: '', stages: {}, quotes: [], followUps: [], events: [], completedBy: null },
 }
 
@@ -289,24 +289,41 @@ describe('项目建档与阶段边界', () => {
   })
   it('提前完结忽略原赢单草稿而不改写它，保留输单与无效结果', () => {
     for (const result of ['won', 'lost', 'invalid']) {
-      const content = { ...standard.content, stages: { 6: { fields: { 项目结果: result }, completedTasks: [] } } }
+      const content = { ...standard.content, stages: { 6: { fields: { 项目结果: result }, completedTasks: [], salesOrderIds: ['prior'] } } }
       const current = { ...standard, stage: 6, content: { ...content, earlyClosingFrom: 1 } }
       const draft = stageDraft(current, closing)
       expect(draft.fields).toEqual({ 项目结果: result === 'won' ? '' : result })
       expect(stageGaps(closing, draft).missingFields).toEqual(result === 'won' ? ['项目结果'] : [])
-      expect(stageDraft({ ...current, content }, closing).fields).toEqual({ 项目结果: result })
+      expect(draft.salesOrderIds).toBeUndefined()
+      expect(stageCommand(current, draft)).not.toHaveProperty('salesOrderIds')
+      const normal = stageDraft({ ...current, content }, closing)
+      expect(normal.fields).toEqual({ 项目结果: result })
+      expect(normal.salesOrderIds).toEqual(result === 'won' ? ['prior'] : undefined)
     }
   })
-  it('完结只暂存项目结果，不预选，三种结果都不提交日期和履约信息', () => {
+  it('完结不预选，只有赢单随结果提交订单编号，三种结果都不提交日期和履约信息', () => {
     const current = { ...standard, stage: 6 }
     const draft = stageDraft(current, closing)
     expect(draft.fields).toEqual({ 项目结果: '' })
     expect(stageGaps(closing, draft)).toEqual({ fields: 1, tasks: 0, missingFields: ['项目结果'], missingTasks: [] })
     for (const result of ['won', 'lost', 'invalid']) {
-      const changed = { ...draft, fields: { 项目结果: result } }
+      const salesOrderIds = ['second', 'first']
+      const changed = { ...draft, fields: { 项目结果: result }, salesOrderIds }
       expect(stageGaps(closing, changed)).toEqual({ fields: 0, tasks: 0, missingFields: [], missingTasks: [] })
-      expect(stageCommand(current, changed)).toEqual({ version: current.version, stage: 6, completedTasks: [], fields: { 项目结果: result } })
+      for (const base of [standard, project]) {
+        expect(stageCommand({ ...base, stage: 6 }, changed)).toEqual({ version: base.version, stage: 6, completedTasks: [],
+          fields: { 项目结果: result }, ...(result === 'won' && { salesOrderIds }) })
+        expect(stageCommand(base, changed)).not.toHaveProperty('salesOrderIds')
+      }
     }
+  })
+  it('销售订单按币种和原始精度合计，缺金额或币种不展示残缺的合计', () => {
+    const cny = (amount: string | null) => ({ amount, currency: 'CNY' })
+    expect(orderTotals([cny('9007199254740993.01'), { currency: 'USD', amount: '0' }, cny('-0.0003')]))
+      .toEqual(['9007199254740993.0097 CNY', '0.00 USD'])
+    expect(orderTotals([cny('-0.0005'), cny('0.00001')])).toEqual(['-0.00049 CNY'])
+    expect(orderTotals([cny('12.5'), cny(null)])).toBeNull()
+    expect(orderTotals([{ amount: '1.89', currency: null }])).toBeNull()
   })
   it('已完结即使没有阶段草稿或日期，也按正式结果回显且不可回退', () => {
     for (const result of ['won', 'lost', 'invalid'] as const) {

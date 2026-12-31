@@ -4,7 +4,7 @@ import { maxLevels, minLevels } from './approvalRoutes'
 import { estimatedMargin, estimatedProfitAtMargin } from './quoteMath'
 import {
   projectStatuses, type Choice, type ContactChoice, type Discovery, type ProjectDetail, type ProjectIdentity, type ProjectMetadata,
-  type ProjectQuote, type ProjectStatus, type ProjectType, type StageData, type StageDefinition,
+  type ProjectQuote, type ProjectSalesOrder, type ProjectStatus, type ProjectType, type StageData, type StageDefinition,
 } from '../api/projectApi'
 
 type ProjectContacts = Pick<ProjectDetail, 'contacts' | 'contactsUnknown'>
@@ -183,6 +183,8 @@ export function stageDraft(project: ProjectDetail, stage: StageDefinition): Stag
     completedTasks: stage.tasks.filter((task) => saved?.completedTasks?.includes(task)),
     requirement: project.content.requirement,
     budget: project.content.budget,
+    ...(stage.number === closingStage && project.result === 'open' && fields.项目结果 === 'won' && project.salesOrders !== null &&
+      { salesOrderIds: saved?.salesOrderIds ?? [] }),
   }
 }
 
@@ -191,7 +193,27 @@ export function stageCommand(project: ProjectDetail, draft: StageDraft) {
   return {
     version: project.version, stage: project.stage, fields, completedTasks,
     ...(project.stage === 1 && { requirement, budget }),
+    ...(project.stage === closingStage && project.content.earlyClosingFrom == null && fields.项目结果 === 'won' &&
+      { salesOrderIds: draft.salesOrderIds ?? [] }),
   }
+}
+
+/** Align CRM decimal strings within each currency, without floating-point conversion or partial totals. */
+export function orderTotals(orders: readonly Pick<ProjectSalesOrder, 'amount' | 'currency'>[]) {
+  const totals = new Map<string, { units: bigint; scale: number }>()
+  for (const { amount, currency } of orders) {
+    const match = /^(-?\d+)(?:\.(\d+))?$/.exec(amount ?? '')
+    if (!currency?.trim() || !match) return null
+    const [, integer, fraction = ''] = match
+    const previous = totals.get(currency) ?? { units: 0n, scale: 2 }
+    const scale = Math.max(previous.scale, fraction.length)
+    const units = previous.units * 10n ** BigInt(scale - previous.scale) + BigInt(integer + fraction.padEnd(scale, '0'))
+    totals.set(currency, { units, scale })
+  }
+  return Array.from(totals, ([currency, { units, scale }]) => {
+    const digits = (units < 0n ? -units : units).toString().padStart(scale + 1, '0')
+    return `${units < 0n ? '-' : ''}${digits.slice(0, -scale)}.${digits.slice(-scale)} ${currency}`
+  })
 }
 
 type Journey = Pick<ProjectDetail, 'stage' | 'stagePath' | 'result'> & {

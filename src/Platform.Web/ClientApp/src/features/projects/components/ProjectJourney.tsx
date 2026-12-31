@@ -18,7 +18,7 @@ import { activeBid, approvedWithdrawalHint, quoteStage } from '../model/bidDraft
 import { computeGrossProfit } from '../model/quoteMath'
 import { useProjectMutation } from '../hooks/useProjectMutation'
 import { closingStage, projectQuotes, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback, type StageDraft } from '../model/workflow'
-import { ClosingFields } from './ClosingFields'
+import { ClosingFields, OrderSummary, useClosingOrders } from './ClosingFields'
 import { HorizontalStages } from './HorizontalStages'
 import { writeProjects, type ProjectDetail, type ProjectMetadata, type StageDefinition } from '../api/projectApi'
 import css from './Journey.module.css'
@@ -121,8 +121,8 @@ function RollbackDialog({ project, meta, onChange, current, selected, options, d
   </DraggableModal>
 }
 
-export default function ProjectJourney({ project, meta, onChange, onLock, onQuote, onCloseProject }: DetailActions & {
-  onQuote: (id: string | null) => void; onCloseProject: () => void
+export default function ProjectJourney({ project, meta, onChange, onLock, onQuote }: DetailActions & {
+  onQuote: (id: string | null) => void
 }) {
   const { t } = useTranslation()
   const text = useBilingualText()
@@ -144,7 +144,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   const dirty = JSON.stringify(initial) !== JSON.stringify(draft)
   const { busy, conflict, feedback, run, clearFeedback } = useProjectMutation(project, onChange)
   useWorkspaceGuard(dirty || conflict, busy)
-  const [dialog, setDialog] = useState<StageAction | null>(null)
+  const [dialog, setDialog] = useState<StageAction | 'complete' | null>(null)
   const locked = dirty || busy || conflict || dialog !== null
   useLayoutEffect(() => { onLock(locked); return () => onLock(false) }, [locked, onLock])
   const viewingCurrent = view === current.number
@@ -172,14 +172,16 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   }
   const confirmed = tasks.length - gaps.tasks
   const outcomes = earlyClosing ? ['lost', 'invalid'] : ['won', 'lost', 'invalid']
-  const canComplete = project.canComplete && outcomes.includes(draft.fields.项目结果)
+  const winning = editing && finalStage && !earlyClosing && draft.fields.项目结果 === 'won'
+  const orders = useClosingOrders(project, meta.userId, winning, draft.salesOrderIds)
+  const canComplete = project.canComplete && outcomes.includes(draft.fields.项目结果) && !orders.hint
   const ready = editing && !locked && (finalStage ? canComplete : project.stageReady && !needsApproval)
   const rollback = stageRollback(project, meta)
   const blocked = conflict ? text('请先刷新最新数据', 'Load the latest version first')
     : dirty ? text('请先保存当前阶段的修改', 'Save your current stage changes first') : null
   const rollbackBlocked = blocked ?? (rollback?.pending ? text('报价审批中，审批结束后才能回退', 'Wait for the quote review to finish') : null)
 
-  if (dialog === 'early-closing' && !canStartEarly) setDialog(null)
+  if ((dialog === 'early-closing' && !canStartEarly) || (dialog === 'complete' && !editing)) setDialog(null)
 
   function stageAction(action: StageAction, label: string) {
     const back = action === 'rollback'
@@ -206,7 +208,14 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
     })
   }
 
-  function dismissEarlyClosing() {
+  function complete() {
+    if (dialog !== 'complete' || !canComplete || blocked || busy) return
+    void run(async () => {
+      onChange(await writeProjects<ProjectDetail>(`/${project.id}/complete`, { version: project.version }, meta.requestToken))
+    })
+  }
+
+  function dismissClosing() {
     if (busy) return
     if (!conflict) clearFeedback()
     setDialog(null)
@@ -240,8 +249,9 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
       !editing && text('仅项目负责人或管理员可推进或完结项目。', 'Only the owner or an administrator can advance or close this project.'),
       conflict && text('请先刷新最新数据', 'Load the latest version first'),
       editing && finalStage && gaps.fields > 0 && text('请选择项目结果', 'Select an outcome'),
+      orders.hint,
       approvalHint(),
-      dirty && !conflict && (gaps.fields || gaps.tasks
+      dirty && !conflict && !orders.hint && (gaps.fields || gaps.tasks
         ? text('当前阶段的修改尚未保存。', 'Current stage changes are unsaved.') : text('请先保存阶段信息', 'Save progress first')),
     ].filter((notice): notice is string => !!notice)
     if (!notices.length && !gaps.fields && !gaps.tasks) {
@@ -260,7 +270,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   }
 
   function update(advance: boolean) {
-    if (!editing || conflict || (advance && (!ready || finalStage))) return
+    if (!editing || conflict || orders.hint || (advance && (!ready || finalStage))) return
     void run(async () => {
       const next = await writeProjects<ProjectDetail>(`/${project.id}/${advance ? 'advance' : 'stage'}`,
         advance ? { version: project.version } : stageCommand(project, draft), meta.requestToken, advance ? 'post' : 'put')
@@ -307,8 +317,23 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
       {rollback && rollbackBlocked && !viewingCurrent && <Text size="sm" c="dimmed">{text(`暂不能回退：${rollbackBlocked}`, `Cannot move back: ${rollbackBlocked}`)}</Text>}
       {dialog === 'rollback' && rollback && <RollbackDialog project={project} meta={meta} onChange={onChange} current={current}
         selected={viewingCurrent ? undefined : step} options={rollback} dismiss={() => setDialog(null)} />}
+      {dialog === 'complete' && editing && <DraggableModal opened onClose={dismissClosing} title={text('确认完结', 'Confirm closure')}
+        busy={busy} withCloseButton={!busy} size={winning ? 'lg' : 'md'}>
+        <Stack gap="md">
+          <Text fw={600}>{project.name}</Text>
+          <Group gap="sm">
+            <Text size="sm">{text('项目结果', 'Outcome')}</Text>
+            <Badge color={winning ? 'teal' : 'gray'}>{results[draft.fields.项目结果]}</Badge>
+          </Group>
+          {winning && (orders.hint ? <Text size="sm">{orders.hint}</Text> : <OrderSummary orders={orders.selected} confirmation />)}
+          <Alert color="orange">{text('确认后项目及相关单据将永久只读，无法撤销。', 'Closing permanently locks this project and its documents. This cannot be undone.')}</Alert>
+          {feedback}
+          <FormActions cancelLabel={text('取消', 'Cancel')} submitLabel={text('确认完结', 'Confirm closure')} onCancel={dismissClosing}
+            saving={busy} cancelDisabled={busy} submitDisabled={!!blocked || !canComplete} onSubmitClick={complete} />
+        </Stack>
+      </DraggableModal>}
       {dialog === 'early-closing' && canStartEarly && <DraggableModal opened appearance="compact" size="md"
-        title={text('提前完结', 'Start closing early')} onClose={dismissEarlyClosing} busy={busy} withCloseButton={!busy}>
+        title={text('提前完结', 'Start closing early')} onClose={dismissClosing} busy={busy} withCloseButton={!busy}>
         <Stack gap="md">
           <Text>{text(`从「${stageText(current.name)}」直接进入「项目完结」，项目结果只能选择「${results.lost}」或「${results.invalid}」。`,
             `Go directly from ${stageText(current.name)} to closing. Only ${results.lost} or ${results.invalid} can be selected.`)}</Text>
@@ -318,14 +343,13 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
             `Quote ${pending.code} is in review. Continuing withdraws this quote and ends the review. It cannot be resubmitted.`)}</Alert>}
           {approved && <Text size="sm">{text(`已通过的报价单 ${approved.code} 将保持不变。`, `Approved quote ${approved.code} will not change.`)}</Text>}
           {feedback}
-          <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={dismissEarlyClosing} saving={busy} cancelDisabled={busy}
+          <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={dismissClosing} saving={busy} cancelDisabled={busy}
             submitDisabled={!!blocked} onSubmitClick={startEarlyClosing} submitColor={pending ? 'orange' : undefined}
             submitLabel={pending ? text('撤回报价并进入完结', 'Withdraw quote and start closing') : text('进入项目完结', 'Start closing')} />
         </Stack>
       </DraggableModal>}
       <div className={css.main} inert={busy || undefined} aria-busy={busy}>
-        {view === closingStage ? <ClosingFields result={shown.fields.项目结果} completedDate={project.completedDate} outcomes={outcomes}
-          onChange={editing ? result => patch({ fields: { 项目结果: result } }) : undefined} />
+        {view === closingStage ? <ClosingFields project={project} draft={shown} outcomes={outcomes} orders={orders} edit={editing ? patch : undefined} />
           : <StageFields step={step} draft={shown} edit={editing ? patch : undefined} />}
         <aside className={css.conditions} hidden={view === closingStage && closed && !earlySource && !approved}>
           {!horizontal && tasks.length > 0 && <Stack gap="xs">
@@ -348,8 +372,11 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
             {earlySource && <Text size="sm">{text(`从「${stageText(earlySource.name)}」提前进入项目完结。`,
               `Closing started early from ${stageText(earlySource.name)}.`)}</Text>}
             {!earlyClosing && approved && <AmountRow label={text('生效报价', 'Approved quote')} value={formatMoney(approved.total)} />}
-            {!closed && <Text size="sm" c="dimmed">{text('保存阶段只会暂存结果。确认完结后，系统自动登记完结日期和完结人，项目转为只读。',
-              'Saving keeps the outcome as a draft. Confirming records the closing date and user and makes the project read-only.')}</Text>}
+            {!closed && <Text size="sm" c="dimmed">{winning
+              ? text('保存阶段只会暂存结果和订单。确认完结后，系统正式关联订单，登记完结日期和完结人，项目转为只读。',
+                'Saving keeps the outcome and orders as a draft. Confirming links the orders, records the closing date and user and makes the project read-only.')
+              : text('保存阶段只会暂存结果。确认完结后，系统自动登记完结日期和完结人，项目转为只读。',
+                'Saving keeps the outcome as a draft. Confirming records the closing date and user and makes the project read-only.')}</Text>}
           </Stack>}
           {view <= quoteStage && <Stack className={css.document} gap={6} role="group" aria-label={text('报价单', 'Quotation')}>
             <Group gap="xs">
@@ -370,7 +397,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
           </Stack>}
         </aside>
       </div>
-      {dialog !== 'early-closing' && feedback}
+      {dialog !== 'early-closing' && dialog !== 'complete' && feedback}
       {(hint || editing) && <Group justify="space-between" className={css.commands}>
         {hint && <Group gap={8} id={hintId} role="status" wrap="nowrap" align="flex-start" className={css.hint} data-ready={ready}>
           <Icon path={ready ? mdiCheckCircleOutline : mdiInformationOutline} size={0.8} aria-hidden />
@@ -378,10 +405,10 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
         </Group>}
         {editing && <Group gap="xs" className={css.stageButtons}>
           <Button variant={ready ? 'default' : 'filled'} leftSection={<Icon path={mdiContentSaveOutline} size={0.8} aria-hidden />}
-            onClick={() => update(false)} loading={busy && dirty} disabled={conflict || !dirty}>
+            onClick={() => update(false)} loading={busy && dirty} disabled={conflict || !dirty || !!orders.hint}>
             {text('保存阶段', 'Save progress')}</Button>
           <Button rightSection={<Icon path={finalStage ? mdiFlagOutline : mdiArrowRight} size={0.8} aria-hidden />} disabled={!ready} aria-describedby={hint ? hintId : undefined}
-            loading={busy && !dirty && !dialog} onClick={() => finalStage ? onCloseProject() : update(true)}>
+            loading={busy && !dirty && !dialog} onClick={() => finalStage ? setDialog('complete') : update(true)}>
             {finalStage ? text('确认完结', 'Confirm closure') : enteringClosing ? text('进入项目完结', 'Start closing') : text('进入下一阶段', 'Next stage')}</Button>
         </Group>}
       </Group>}
