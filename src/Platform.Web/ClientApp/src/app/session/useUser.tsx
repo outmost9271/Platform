@@ -9,7 +9,10 @@ import { clearNavigationHistory } from '@App/navigation/navigationHistory'
 import { profileKey, sessionFor } from '@App/session/sessionCache'
 import { aTrustView, confirmATrustLogout, leaveATrust, watchATrustExpiry } from '@App/session/atrust'
 import { clearTicketDrafts, clearTicketOperationReferences } from '@Features/serviceTickets/public/session'
-import api, { type ProfileUserInfoModel, Role } from '@Api'
+import api, { type ProfileUserInfoModel } from '@Api'
+import { sessionAccess } from './access'
+
+export type { PermissionCode } from './access'
 
 type Session = ReturnType<typeof sessionFor>
 
@@ -90,17 +93,10 @@ export const useUserRole = () => {
   return { role: error ? undefined : user?.role, error }
 }
 
-export type PermissionCode = 'channels.access' | 'suppliers.access' | 'projects.access' | 'projects.approve' | 'salesOrders.access' | 'performance.access'
-
 export const usePermission = () => {
   const session = useUser()
   const user = session.status === 'authenticated' ? session.user : undefined
-  return {
-    ...session,
-    role: user?.role,
-    allows: (code: PermissionCode) =>
-      user?.role === Role.Admin || (user?.role === Role.User && (user.permissions?.includes(code) ?? false)),
-  }
+  return { ...session, ...sessionAccess(user) }
 }
 
 export const useLogOut = () => {

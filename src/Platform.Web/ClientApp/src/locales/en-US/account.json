@@ -15,6 +15,7 @@
     "start": "Sign in with Zero Trust",
     "reports": "Return to reports",
     "switch": "Switch platform account",
+    "profile_read_only": "Your profile is read-only when you sign in with Zero Trust. Sign in on the internal network to edit it.",
     "logout": "Sign out of the platform",
     "logout_failed": "We couldn’t confirm sign-out. Refresh the page and try again."
   },
