@@ -2,10 +2,12 @@ import { Alert, Badge, Button, Group, Stack, Table, Text, Title } from '@mantine
 import type { TFunction } from 'i18next'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import useSWR, { useSWRConfig } from 'swr'
+import { Link } from 'react-router'
+import useSWR from 'swr'
 import { Role } from '@Api'
 import { usePermission } from '@App/session/useUser'
 import { isForbiddenError, isNotFoundError, isUnauthorizedError } from '@Shared/api/httpError'
+import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { ReadError, WorkspacePending } from '@Shared/layout/ReadFeedback'
 import table from '@Shared/styles/ResponsiveTable.module.css'
 import records from '@Shared/styles/Table.module.css'
@@ -129,27 +131,12 @@ function orderFields(detail: OrderDetail, t: TFunction, admin: boolean, onError:
 export function SalesOrderRecords({ items, onError }: { items: OrderRow[]; onError: (error: unknown) => void }) {
   const { t } = useTranslation()
   const { selected, select, close } = useRecordSelection(items)
-  const { cache, mutate: updateCache } = useSWRConfig()
-  const { data: detail, error, mutate, isValidating } = useSWR(
-    selected ? orderUrl(selected.id) : null, loadOrder,
-    { keepPreviousData: false, dedupingInterval: 0, refreshInterval: 0, shouldRetryOnError: false, onError }
-  )
-  const admin = usePermission().role === Role.Admin
-  const details = detail ? orderFields(detail, t, admin, onError) : undefined
   const customer = t('salesOrders.customer')
   const project = t('salesOrders.project')
   const owner = t('salesOrders.owner')
   const date = t('salesOrders.date')
   const status = t('salesOrders.status')
   const amount = t('salesOrders.amount')
-
-  function openOrder(id: string) {
-    // Never replay restricted fields while waiting for the current access decision.
-    const url = orderUrl(id)
-    const cached = cache.get(url)?.data
-    if (cached?.webFields || cached?.contractFiles?.length) void updateCache(url, undefined)
-    select(id)
-  }
 
   return <div className={table.wide}>
     <BusinessTable variant="clickable" aria-label={t('common.tab.sales_orders')} layout="fixed" tabularNums stickyHeader>
@@ -164,7 +151,7 @@ export function SalesOrderRecords({ items, onError }: { items: OrderRow[]; onErr
       </Table.Tr></Table.Thead>
       <Table.Tbody>{items.map((item) => <Table.Tr key={item.id}>
         <Table.Td className={`${table.primary} ${table.full}`}>
-          <TableTrigger onClick={() => openOrder(item.id)}>
+          <TableTrigger onClick={() => select(item.id)}>
             {item.name || item.number || `CRM · ${item.sourceId}`}
             {item.name && item.number && <Text span display="block" size="xs" c="dimmed" fw={400} mt={2}>{item.number}</Text>}
           </TableTrigger>
@@ -182,17 +169,38 @@ export function SalesOrderRecords({ items, onError }: { items: OrderRow[]; onErr
         </Table.Td>
       </Table.Tr>)}</Table.Tbody>
     </BusinessTable>
-    {selected && <RecordDialog title={t('salesOrders.detail')} onClose={close} fields={details?.fields}
-      size={details?.sections ? '64rem' : undefined}>
-      {details?.sections?.map(({ title, fields }) => <section key={title} aria-label={title}>
-        <Title order={3} size="md" mb="xs">{title}</Title>
-        <dl className={records.details} style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 26rem), 1fr))' }}>
-          {fields.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-        </dl>
-      </section>)}
-      {error ? <ReadError error={error} loading={isValidating} retry={() => void mutate()} />
-        : detail === null ? <Alert color="orange">{t('salesOrders.missing')}</Alert>
-          : !detail && <WorkspacePending />}
-    </RecordDialog>}
+    {selected && <SalesOrderDialog key={selected.id} id={selected.id} close={close} onError={onError} />}
   </div>
+}
+
+export function SalesOrderDialog({ id, close, onError }: { id: string; close: () => void; onError: (error: unknown) => void }) {
+  const { t } = useTranslation()
+  const text = useBilingualText()
+  const session = usePermission()
+  // Opening from a project need not have a matching row on the current list page.
+  // Never display cached details before this opening's access check has succeeded.
+  const [verified, setVerified] = useState(false)
+  const { data, error, mutate, isValidating } = useSWR(orderUrl(id), loadOrder, {
+    revalidateOnMount: true, dedupingInterval: 0, refreshInterval: 0, shouldRetryOnError: false,
+    onSuccess: () => setVerified(true), onError,
+  })
+  const detail = verified ? data : undefined
+  const details = detail ? orderFields(detail, t, session.role === Role.Admin, onError) : undefined
+  return <RecordDialog title={t('salesOrders.detail')} onClose={close} fields={details?.fields}
+    size={details?.sections ? '64rem' : undefined}
+    actions={detail?.linkedProjectId && session.allows('projects.access') && (
+      <Button component={Link} to={`/projects/${encodeURIComponent(detail.linkedProjectId)}`} variant="light">
+        {text('查看赢单项目', 'View won project')}
+      </Button>
+    )}>
+    {details?.sections?.map(({ title, fields }) => <section key={title} aria-label={title}>
+      <Title order={3} size="md" mb="xs">{title}</Title>
+      <dl className={records.details} style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 26rem), 1fr))' }}>
+        {fields.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+      </dl>
+    </section>)}
+    {error ? <ReadError error={error} loading={isValidating} retry={() => void mutate()} />
+      : detail === null ? <Alert color="orange">{t('salesOrders.missing')}</Alert>
+        : !detail && <WorkspacePending />}
+  </RecordDialog>
 }

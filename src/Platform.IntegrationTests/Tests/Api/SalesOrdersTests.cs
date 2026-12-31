@@ -6,9 +6,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.IntegrationTests.Base;
 using Platform.Web.Features.Account.Models;
+using Platform.Web.Features.Customers.Models;
 using Platform.Web.Features.DirectorySync;
 using Platform.Web.Features.Organization.Models;
 using Platform.Web.Features.SalesOrders;
+using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Infrastructure.Database;
 using Platform.Web.Infrastructure.Storage;
 using Platform.Web.Security;
@@ -324,12 +326,21 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var run = Run(1);
         var order = Order(run, "101");
+        var customer = new Customer { FullName = TestDataSeeder.RandomName() };
+        var project = new SalesProject {
+            CustomerId = customer.Id, Name = "本地成交项目", OwnerId = user.Id, ContactsUnknown = true,
+            ProjectStatus = "committed", ProjectType = "other", OpportunityAmount = 100, EstimatedGrossProfit = 10,
+            ExpectedSigningDate = new(2026, 4, 1), Stage = 7, Result = "won", CompletedDate = new(2026, 4, 1), CreatedAt = Start
+        };
+        order.CustomerName = customer.FullName;
+        order.ProjectName = "来源项目名称";
+        var link = new SalesProjectOrder { ProjectId = project.Id, OrderId = order.Id, LinkedAt = Start };
         var fields = WebFields("0.01", "test-only-contract.pdf");
         var history = scope.ServiceProvider.GetRequiredService<SyncHistory>();
         var contract = new SalesOrderContract(new string('a', 64), "test-only-contract-原件.pdf", 16, new string('b', 64));
         order.WebFields = history.Protect(fields);
         order.ContractFiles = history.Protect(new[] { contract });
-        db.AddRange(run, order);
+        db.AddRange(run, order, customer, project, link);
         await db.SaveChangesAsync(Token);
         var detail = $"{Url}/{order.Id}";
         var download = $"{detail}/contracts/{contract.Id}";
@@ -345,12 +356,15 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
             var summary = Assert.Single(page.GetProperty("items").EnumerateArray());
             Assert.False(summary.TryGetProperty("webFields", out _));
             Assert.False(summary.TryGetProperty("contractFiles", out _));
+            Assert.False(summary.TryGetProperty("linkedProjectId", out _));
             Assert.DoesNotContain("test-only-contract", page.GetRawText());
             var search = await caller.GetFromJsonAsync<JsonElement>($"{Url}?search=test-only-contract", Token);
             Assert.Equal(0, search.GetProperty("total").GetInt32());
             var result = await item.Content.ReadFromJsonAsync<JsonElement>(Token);
             Assert.Equal(order.Id, result.GetProperty("id").GetGuid());
             Assert.Equal(JsonValueKind.Null, result.GetProperty("remark").ValueKind);
+            Assert.Equal(order.ProjectName, result.GetProperty("projectName").GetString());
+            Assert.Equal(caller == admin ? project.Id : (Guid?)null, result.GetProperty("linkedProjectId").Deserialize<Guid?>());
             var web = result.GetProperty("webFields");
             var files = result.GetProperty("contractFiles");
             Assert.DoesNotContain(contract.Sha256, result.GetRawText());
@@ -398,6 +412,13 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
                 Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed);
             }
 
+            using var both = await admin.PutAsJsonAsync($"{roles}/{role.Id}",
+                grant with { permissions = new[] { PermissionCatalog.SalesOrdersAccess, PermissionCatalog.ProjectsAccess } }, Token);
+            both.EnsureSuccessStatusCode();
+            var linked = await client.GetFromJsonAsync<JsonElement>(detail, Token);
+            Assert.Equal(project.Id, linked.GetProperty("linkedProjectId").GetGuid());
+            Assert.Equal(JsonValueKind.Null, linked.GetProperty("contractFiles").ValueKind);
+
             using var changed = await admin.PutAsJsonAsync($"{roles}/{role.Id}",
                 grant with { permissions = new[] { PermissionCatalog.ProjectsAccess } }, Token);
             changed.EnsureSuccessStatusCode();
@@ -405,7 +426,7 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
         }
         finally
         {
-            db.RemoveRange(order, run);
+            db.RemoveRange(link, project, customer, order, run);
             await db.SaveChangesAsync(Token);
         }
     }
@@ -578,8 +599,9 @@ public sealed class SalesOrdersTests(WebApplicationTestFactory factory)
             string[] fields = ["id", "sourceId", "number", "name", "ownerId", "ownerName", "customerName", "amount", "currency",
                 "orderDate", "status", "projectName", "sourceModifiedAt", "syncedAt"];
             Assert.Equal(fields.Order(), item.EnumerateObject().Select(p => p.Name).Order());
-            Assert.Equal(fields.Append("remark").Append("webFields").Append("contractFiles").Order(),
+            Assert.Equal(fields.Append("remark").Append("webFields").Append("contractFiles").Append("linkedProjectId").Order(),
                 detail.EnumerateObject().Select(p => p.Name).Order());
+            Assert.Equal(JsonValueKind.Null, detail.GetProperty("linkedProjectId").ValueKind);
             Assert.Equal(JsonValueKind.Null, detail.GetProperty("webFields").ValueKind);
             Assert.Equal(JsonValueKind.Null, detail.GetProperty("contractFiles").ValueKind);
             foreach (var field in fields) Assert.True(JsonElement.DeepEquals(item.GetProperty(field), detail.GetProperty(field)), field);

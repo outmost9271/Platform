@@ -2,6 +2,7 @@ import { Button, Group, Stack, Text } from '@mantine/core'
 import { mdiMagnify, mdiReceiptTextOutline } from '@mdi/js'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router'
 import useSWR, { useSWRConfig } from 'swr'
 import { isForbiddenError, isUnauthorizedError } from '@Shared/api/httpError'
 import { usePagedSearch } from '@Shared/hooks/usePagedSearch'
@@ -15,12 +16,20 @@ import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { SearchInput } from '@Shared/ui/SearchInput'
 import { formatDateTime } from '@Shared/utils/businessDate'
 import { readPhase } from '@Shared/utils/readPhase'
-import { SalesOrderRecords } from './SalesOrderRecords'
+import { isUuid } from '@Shared/utils/uuid'
+import { SalesOrderDialog, SalesOrderRecords } from './SalesOrderRecords'
 import { loadOrders, ordersRoot, ordersUrl, type OrderOwner } from './salesOrdersApi'
 
 export function SalesOrdersWorkspace({ onDenied }: { onDenied: () => void }) {
   const { t } = useTranslation()
   const { mutate: updateCache } = useSWRConfig()
+  const [params, setParams] = useSearchParams()
+  const orderId = params.get('orderId')?.toLowerCase()
+  const closeLinkedOrder = () => {
+    const next = new URLSearchParams(params)
+    next.delete('orderId')
+    setParams(next, { replace: true })
+  }
   const [page, setPage] = useState(1)
   const [owner, setOwner] = useState<OrderOwner>()
   const [status, setStatus] = useState<string | null>(null)
@@ -93,6 +102,7 @@ export function SalesOrdersWorkspace({ onDenied }: { onDenied: () => void }) {
         }}>{t('salesOrders.clearFilters')}</Button>}
       </Group>
     </WorkspaceToolbar>
+    {orderId && isUuid(orderId) && <SalesOrderDialog key={orderId} id={orderId} close={closeLinkedOrder} onError={handleError} />}
     {phase === 'failed' && <ReadError error={error} retry={refresh} loading={isValidating} />}
     {phase === 'stale' && <RetryNotice appearance="quiet" loading={isValidating} retryLabel={t('common.button.retry')} onRetry={refresh}>
       {t('salesOrders.refreshError')}

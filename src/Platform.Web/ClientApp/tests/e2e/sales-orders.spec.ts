@@ -111,6 +111,29 @@ const sampleOrder = {
   status: '已审核', sourceModifiedAt: null, syncedAt,
 }
 
+test('won-project-order', { tag: '@从赢单直达非当页订单，查看项目需要项目权限，关闭清除直达参数' }, async ({ page }) => {
+  const id = '01900000-0000-7000-8000-000000000021'
+  const linkedProjectId = '01900000-0000-7000-8000-000000000022'
+  const permissions = ['salesOrders.access']
+  await page.route('**/api/account/profile', route => route.fulfill({ json: { userId: 'reader', role: 'User', permissions } }))
+  await page.route('**/api/sales-orders**', route => route.fulfill({ json:
+    new URL(route.request().url()).pathname === `/api/sales-orders/${id}`
+      ? { ...sampleOrder, id, number: 'SO-LINKED', linkedProjectId, remark: null }
+      : { items: [sampleOrder], total: 2, page: 1, pageSize: 1, owners: [], statuses: [], lastSyncedAt: syncedAt },
+  }))
+  await page.goto(`/sales-orders?orderId=${id}`)
+  const detail = page.getByRole('dialog', { name: '销售订单详情' })
+  const link = detail.getByRole('link', { name: '查看赢单项目' })
+  await expect(detail).toContainText('SO-LINKED')
+  await expect(link).toHaveCount(0)
+  permissions.push('projects.access')
+  await page.reload()
+  await expect(link).toHaveAttribute('href', `/projects/${linkedProjectId}`)
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL('/sales-orders')
+  await expect(detail).toHaveCount(0)
+})
+
 test('web-fields', { tag: '@只读详情按顺序分区，保留网页文本与精度，旧合同仅显示清单，关闭归焦，未授权时恢复简版' }, async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 560 })
   const order = sampleOrder

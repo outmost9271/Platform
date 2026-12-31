@@ -24,6 +24,7 @@ export type ContractFile = { id: string; name: string; size: number }
 
 export interface OrderDetail extends OrderRow {
   remark: string | null
+  linkedProjectId: string | null
   webFields?: Record<string, string | null> | null
   contractFiles?: ContractFile[] | null
 }

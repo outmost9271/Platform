@@ -1,5 +1,7 @@
 using Platform.Web.Features.Account.Models;
 using Platform.Web.Features.Channels.Models;
+using Platform.Web.Features.DirectorySync;
+using Platform.Web.Features.SalesOrders;
 using Platform.Web.Features.SalesProjects;
 using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Infrastructure.Database;
@@ -28,6 +30,11 @@ internal static partial class Workbench
 
         var week = today.DayNumber - WeekOf(today).Start.DayNumber;
         var projects = new List<SalesProject>();
+        var orders = new SyncRun {
+            Rules = SyncRun.SalesOrders, Tenant = "workbench", Status = "succeeded", Trigger = "manual",
+            StartedAt = Now, FinishedAt = Now, Message = "工作台虚构销售订单，未连接外部系统。"
+        };
+        db.Add(orders);
         var linkedProjectCount = 0;
         var qiaotong = db.Channels.Local.Single(c => c.FullName == "湖南桥桐系统集成有限公司");
         var senxu = db.Channels.Local.Single(c => c.FullName == "杭州森序数据技术有限公司");
@@ -312,7 +319,7 @@ internal static partial class Workbench
                     3 => [flow, budget, plan],
                     SalesProjectRules.QuoteStage => [method, criterion, $"{expected:yyyy-MM-dd} 前递交响应文件。", papers],
                     5 => [strategy, $"已备齐{papers}，附验收条款：{criterion}"],
-                    // 未确认完结的样例只保存赢单草稿，不登记正式结果和完结日期。
+                    // 未确认的赢单草稿保留选择，但不占用订单。
                     SalesProjectRules.ClosingStage => [outcome ?? "won"],
                     _ => throw new InvalidOperationException($"未配置阶段 {def.Number} 的项目资料。")
                 };
@@ -442,8 +449,29 @@ internal static partial class Workbench
                 SaveAnalysis(analysis, At(saved, 17, 45), archive: analysis != AnalysisProgress.Research);
                 db.SalesProjectAnalyses.Add(record);
             }
+            if (project.Stage == SalesProjectRules.ClosingStage && outcome is null or "won") {
+                var total = SalesProjectRules.ApprovedQuote(content)?.Total ?? throw new InvalidOperationException(project.Name);
+                var first = decimal.Round(total / 2, 2, MidpointRounding.AwayFromZero);
+                decimal[] parts = outcome == null || title == "园区核心网络更新" ? [first, total - first] : [total];
+                var ids = new List<Guid>();
+                foreach (var part in parts) {
+                    var number = $"SO-{projects.Count + 1:D3}-{ids.Count + 1}";
+                    var order = new SalesOrder {
+                        Tenant = orders.Tenant!, RunId = orders.Id, Active = true, SourceId = number, Number = number,
+                        OwnerId = (owner + 1).ToString(), OwnerName = Display(seller), SyncedAt = Now, Status = "正常",
+                        ProjectName = project.Name, CustomerName = customer.FullName, OrderDate = closingDay, Amount = part, Currency = "CNY"
+                    };
+                    db.Add(order);
+                    ids.Add(order.Id);
+                }
+                content.Stages[SalesProjectRules.ClosingStage].SalesOrderIds = [.. ids];
+            }
             if (outcome != null) {
                 if (!SalesProjectRules.CanComplete(project.Stage, content)) throw new InvalidOperationException(project.Name);
+                var closing = content.Stages[SalesProjectRules.ClosingStage];
+                foreach (var id in closing.SalesOrderIds ?? [])
+                    db.Add(new SalesProjectOrder { OrderId = id, ProjectId = project.Id, LinkedAt = At(closingDay, 19), LinkedBy = seller.Id });
+                closing.SalesOrderIds = null;
                 project.Stage = SalesProjectRules.ClosedStage;
                 project.Result = outcome;
                 project.CompletedDate = closingDay;

@@ -71,6 +71,7 @@ internal static partial class Workbench
         }
         foreach (var roleId in new[] {
             AssignableRole(business, "项目销售", PermissionCatalog.ProjectsAccess),
+            AssignableRole(business, "销售订单查看", PermissionCatalog.SalesOrdersAccess),
             AssignableRole(business, "绩效管理", PermissionCatalog.PerformanceAccess),
             AssignableRole(business, "渠道协作", PermissionCatalog.ChannelsAccess) })
             foreach (var team in new[] { sales, partners })

@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Platform.Web.Features.Account.Models;
 using Platform.Web.Features.Organization.Models;
+using Platform.Web.Features.SalesOrders;
 using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Infrastructure.Database;
 using Platform.Web.Shared;
@@ -44,7 +45,7 @@ internal static partial class Workbench
         // Keep normal reads available, but do not mix concurrent edits with initial population.
         await db.Database.ExecuteSqlRawAsync("""
             LOCK TABLE "AspNetUsers", "Departments", "RoleGroups", "AspNetRoles", "SalesApprovalConfigurations",
-                "Customers", "Channels", "Suppliers", "ProductLines", "SalesProjects", "ServiceTickets",
+                "Customers", "Channels", "Suppliers", "ProductLines", "SalesProjects", "SalesOrders", "SalesProjectOrders", "ServiceTickets",
                 "MarketingPlans", "DailyReports", "PerformanceGroups", "PerformanceCycles" IN SHARE ROW EXCLUSIVE MODE NOWAIT
             """);
         if (await db.RoleGroups.AnyAsync(g => g.Id == MarketRolesId))
@@ -60,7 +61,7 @@ internal static partial class Workbench
             await db.RoleGroups.AnyAsync(g => g.Id != RoleGroup.RootId) ||
             await db.Departments.AnyAsync(d => d.Id != Department.HeadquartersId) ||
             await db.Customers.AnyAsync() || await db.Channels.AnyAsync() || await db.Suppliers.AnyAsync() ||
-            await db.ProductLines.AnyAsync() ||
+            await db.ProductLines.AnyAsync() || await db.Set<SalesOrder>().AnyAsync() ||
             await db.SalesProjects.AnyAsync() || await db.ServiceTickets.AnyAsync() || await db.MarketingPlans.AnyAsync() ||
             await db.DailyReports.AnyAsync() || await db.PerformanceGroups.AnyAsync() || await db.PerformanceCycles.AnyAsync() ||
             configurations is not [{ Id: 1, Version: 1 } config] || config.Content != new SalesApprovalConfiguration().Content)
@@ -89,7 +90,7 @@ internal static partial class Workbench
             $"{db.Suppliers.Local.Count} 家供应商，{db.SupplierContacts.Local.Count} 位供应商联系人，" +
             $"{db.CustomerContacts.Local.Count} 位客户联系人，{db.ChannelContacts.Local.Count} 位渠道联系人，{db.CustomerChannels.Local.Count} 条客户渠道关联，" +
             $"{db.CustomerFollowUps.Local.Count} 条客户跟进，" +
-            $"{projects.Length} 个项目，{db.SalesProjectAnalyses.Local.Count} 份项目分析，{db.SalesProjectAnalysisArchives.Local.Count} 份分析存档，" +
+            $"{projects.Length} 个项目，{db.Set<SalesOrder>().Local.Count} 张销售订单，{db.SalesProjectAnalyses.Local.Count} 份项目分析，{db.SalesProjectAnalysisArchives.Local.Count} 份分析存档，" +
             $"{projects.Sum(p => p.Read().FollowUps.Count)} 条项目跟进，" +
             $"{db.ServiceTickets.Local.Count} 张工单，{db.ServiceTicketFollowUps.Local.Count} 条工单跟进，" +
             $"{db.MarketingPlans.Local.Count} 份计划，{db.DailyReports.Local.Count} 份日报，" +

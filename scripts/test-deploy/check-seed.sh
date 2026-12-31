@@ -450,12 +450,22 @@ seed
         ELSE result = $$open$$ AND completed IS NULL AND completed_by IS NULL END) IS TRUE)
     AND (SELECT bool_and((jsonb_array_length(data->$$completedTasks$$) BETWEEN CASE WHEN number::int < coalesce(early_from, stage) THEN 3 ELSE 0 END AND 3) IS TRUE)
         FROM projects, jsonb_each(stages) AS form(number, data) WHERE number::int < 6)
-    -- Only the outcome belongs to stage 6. A saved win remains a draft until confirmation.
+    -- Draft selections are not reservations; confirmed wins use the relation instead.
     AND (SELECT bool_or(stage = 6 AND name = $$麓衡传动生产网接入改造$$ AND fields->>$$项目结果$$ = $$won$$
-            AND approved_total = 146800.50)
+            AND approved_total = 146800.50 AND jsonb_array_length(stages->$$6$$->$$salesOrderIds$$) = 2)
         AND bool_and((tasks = $$[]$$::jsonb
             AND fields = jsonb_build_object($$项目结果$$, CASE WHEN stage = 6 THEN $$won$$ ELSE result END)
-            AND (stage = 6 OR completed BETWEEN created AND (now() AT TIME ZONE $$Asia/Shanghai$$)::date)) IS TRUE) FROM closing)
+            AND (CASE WHEN stage = 6 THEN jsonb_array_length(stages->$$6$$->$$salesOrderIds$$) > 0
+                      ELSE NOT (stages->$$6$$ ? $$salesOrderIds$$) AND completed BETWEEN created AND (now() AT TIME ZONE $$Asia/Shanghai$$)::date END)) IS TRUE) FROM closing)
+    AND NOT EXISTS (SELECT FROM "SalesProjects" p WHERE (p."Result" = $$won$$) IS DISTINCT FROM
+        EXISTS (SELECT FROM "SalesProjectOrders" l WHERE l."ProjectId" = p."Id"))
+    AND NOT EXISTS (SELECT FROM "SalesProjectOrders" l JOIN "SalesProjects" p ON l."ProjectId" = p."Id"
+        JOIN "Customers" c ON p."CustomerId" = c."Id" JOIN "SalesOrders" o ON o."Id" = l."OrderId"
+        WHERE NOT o."Active" OR o."CustomerName" IS DISTINCT FROM c."FullName" OR l."LinkedBy" IS DISTINCT FROM p."OwnerId")
+    AND NOT EXISTS (SELECT FROM "SalesProjects" p JOIN "Customers" c ON c."Id" = p."CustomerId"
+        CROSS JOIN LATERAL jsonb_array_elements_text(p."Content"::jsonb#> $${stages,6,salesOrderIds}$$) a(id)
+        LEFT JOIN "SalesOrders" o ON o."Id" = a.id::uuid LEFT JOIN "SalesProjectOrders" l ON l."OrderId" = o."Id"
+        WHERE p."Stage" <> 6 OR l."OrderId" IS NOT NULL OR NOT o."Active" OR o."CustomerName" IS DISTINCT FROM c."FullName")
     AND bool_and(next_number IS NOT DISTINCT FROM quote_count + 1 AND active <= 1)
     AND bool_and((4 = ANY(saved)) = (quote_count > 0))
     AND bool_or(stage = 4 AND quote_count = 1 AND drafts = 1)
@@ -501,7 +511,7 @@ seed
 # Check visible material, including localized strings encoded inside JSON documents.
 for table in AspNetUsers Departments RoleGroups AspNetRoles Customers CustomerAliases CustomerContacts CustomerFollowUps Channels ChannelContacts \
     Suppliers SupplierContacts ProductLines ServiceTickets ServiceTicketFollowUps ServiceTicketLifecycleEvents SalesProjects \
-    SalesProjectAnalyses SalesProjectAnalysisArchives SalesApprovalConfigurations MarketingPlans DailyReports PerformanceGroups PerformanceCycles; do
+    SalesOrders SalesProjectOrders SalesProjectAnalyses SalesProjectAnalysisArchives SalesApprovalConfigurations MarketingPlans DailyReports PerformanceGroups PerformanceCycles; do
   case $table in
     SalesProjects|SalesProjectAnalyses|SalesProjectAnalysisArchives|SalesApprovalConfigurations|MarketingPlans|PerformanceCycles) text='to_jsonb(t)::text || "Content"::jsonb::text' ;;
     *) text='to_jsonb(t)::text' ;;

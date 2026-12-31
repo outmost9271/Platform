@@ -1,12 +1,14 @@
 using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Net.Mime;
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Platform.Web.Features.DirectorySync;
+using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Infrastructure.Storage;
 using Platform.Web.Security;
 
@@ -71,11 +73,16 @@ public sealed class SalesOrdersController(AppDbContext db) : ControllerBase
     public async Task<IActionResult> Details(Guid id, CancellationToken token)
     {
         var admin = await ContextHelper.HasAdmin(HttpContext);
+        var canReadProjects = admin || await PermissionCatalog.HasGrantAsync(db,
+            Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!), PermissionCatalog.ProjectsAccess, token);
         var history = HttpContext.RequestServices.GetRequiredService<SyncHistory>();
         var order = await ActiveOrders.Where(o => o.Id == id).Select(o => new
         {
             o.Id, o.SourceId, o.Number, o.Name, o.OwnerId, o.OwnerName, o.CustomerName, o.Amount, o.Currency,
             o.OrderDate, o.Status, o.ProjectName, o.Remark, sourceModifiedAt = Iso(o.SourceModifiedAt), syncedAt = Iso(o.SyncedAt),
+            // The source project name is not an identity. Only follow a confirmed local link.
+            linkedProjectId = canReadProjects ? db.Set<SalesProjectOrder>().Where(link => link.OrderId == o.Id)
+                .Select(link => (Guid?)link.ProjectId).SingleOrDefault() : null,
             webFields = ReadProtected<Dictionary<string, string?>>(history, admin ? o.WebFields : null),
             contractFiles = ContractList(history, admin ? o.ContractFiles : null)
         }).SingleOrDefaultAsync(token);
