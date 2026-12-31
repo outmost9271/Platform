@@ -205,6 +205,9 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         var data = content.GetProperty("stages").GetProperty("6");
         AssertJson(data.GetProperty("fields"), input.Fields);
         Assert.Empty(data.GetProperty("completedTasks").EnumerateArray());
+        if (input.SalesOrderIds != null && project.GetProperty("result").GetString() == "open")
+            AssertJson(data.GetProperty("salesOrderIds"), input.SalesOrderIds);
+        else Assert.False(data.TryGetProperty("salesOrderIds", out _));
     }
     private static async Task<JsonElement> MoveToProcurement(Session s, Guid id)
     {
@@ -970,7 +973,7 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         var root = $"/api/sales-projects/{id}";
         bidding = await Send(client, root + "/stage", FilledStage(Version(bidding), 5), true);
         var closing = await AdvanceToClosing(client, root, bidding);
-        var ready = await Send(client, root + "/stage", ClosingInput(Version(closing)), true);
+        var ready = await Send(client, root + "/stage", await WinningInput(closing), true);
         AssertClosing(ready, true);
         var path = root + "/analysis";
         var initial = await Send(client, path, new SalesAnalysisInput(0, new() { ["risks"] = new("保留分析", false) }), true);
@@ -991,6 +994,9 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         project.UpdatedAt = DateTimeOffset.UtcNow;
         project.CompletedDate = BeijingToday;
         content.CompletedBy = sales.UserId;
+        db.Add(new SalesProjectOrder { OrderId = Assert.Single(content.Stages[6].SalesOrderIds!), ProjectId = project.Id,
+            LinkedAt = project.UpdatedAt, LinkedBy = sales.UserId });
+        content.Stages[6].SalesOrderIds = null;
         content.Events.Add(new(project.UpdatedAt, sales.UserId, "销售", "complete", "项目完结：赢单"));
         project.Write(content);
         await db.SaveChangesAsync(Token);
@@ -2734,7 +2740,8 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         AssertClosingData(await Detail(owner, row.Id), partial);
         await BadRequest(client, path + "/complete", new SalesCompletionInput(Version(saved)));
 
-        var won = ClosingInput(Version(saved));
+        var grant = await GrantAccess(admin, PermissionCatalog.SalesOrdersAccess, owner);
+        var won = await WinningInput(saved);
         Task Reject(SalesStageInput input) => BadRequest(client, path + "/stage", input, true);
         await Reject(ClosingInput(Version(saved), "open"));
         await Reject(won with { Fields = new(won.Fields) { ["完结日期"] = BeijingToday.ToString("O") } });
@@ -2748,6 +2755,8 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         var ready = await Send(client, path + "/stage", won, true);
         AssertClosing(ready, true);
         AssertClosingData(ready, won);
+        using var revoke = await manager.DeleteAsync($"/api/admin/roles/users/{owner.UserId}/{grant}", Token);
+        revoke.EnsureSuccessStatusCode();
         var lost = ClosingInput(Version(ready), "lost");
         var changed = await Send(client, path + "/stage", lost, true);
         AssertClosing(changed, true);
@@ -2760,6 +2769,8 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         Assert.InRange(closed.GetProperty("completedDate").Deserialize<DateOnly>(), today, BeijingToday);
         Assert.Equal(admin.UserId, closed.GetProperty("content").GetProperty("completedBy").GetGuid());
         AssertClosingData(await Detail(owner, row.Id), lost);
+        Assert.Empty(closed.GetProperty("salesOrders").EnumerateArray());
+        await AssertNoOrderLinks(row.Id);
     }
 
     [Theory]
@@ -2829,12 +2840,13 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         await BadRequest(c1, path + "/complete", new SalesVersionInput(Version(p)));
         await BadRequest(c1, path + "/advance", new SalesVersionInput(Version(p)));
         p = await Send(c1, path + "/stage", FilledStage(Version(p), 5), true);
-        await BadRequest(c1, path + "/stage", ClosingInput(Version(p), finalResult), true);
+        var resultInput = finalResult == "won" ? await WinningInput(p, 2) : ClosingInput(Version(p), finalResult);
+        await BadRequest(c1, path + "/stage", resultInput, true);
         await BadRequest(c1, path + "/complete", new SalesVersionInput(Version(p)));
         p = await AdvanceToClosing(c1, path, p);
         await BadRequest(c1, path + "/complete", new SalesVersionInput(Version(p)));
         await BadRequest(c1, path + "/stage", FilledStage(Version(p), 5), true);
-        var closing = ClosingInput(Version(p), finalResult);
+        var closing = resultInput with { Version = Version(p) };
         p = await Send(c1, path + "/stage", closing, true);
         AssertClosing(p, true);
         AssertClosingData(await Detail(sales, id), closing);
@@ -2850,6 +2862,7 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         Assert.Equal(sales.UserId, p.GetProperty("content").GetProperty("completedBy").GetGuid());
         Assert.False(p.GetProperty("canComplete").GetBoolean());
         AssertClosingData(p, closing);
+        Assert.Equal((closing.SalesOrderIds ?? []).Order(), OptionIds(p.GetProperty("salesOrders")));
         AssertProjectFields(p, input);
         var closed = new SalesVersionInput(Version(p));
         await ExpectStatus(c1, HttpMethod.Put, path + "/stage", closing with { Version = closed.Version }, HttpStatusCode.Conflict);
@@ -2917,7 +2930,8 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         Assert.True(p.GetProperty("stageReady").GetBoolean());
         Assert.False(p.GetProperty("canComplete").GetBoolean());
         await BadRequest(client, path + "/complete", new SalesVersionInput(Version(p)));
-        await BadRequest(client, path + "/stage", ClosingInput(Version(p)), true);
+        var win = await WinningInput(p);
+        await BadRequest(client, path + "/stage", win, true);
         p = await Send(client, path + "/rollback", new SalesRollbackInput(Version(p), 1));
         Assert.Equal(1, p.GetProperty("stage").GetInt32());
         AssertAllowedTypes(p, "under100k", "renewal");
@@ -2928,7 +2942,7 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         Assert.True(p.GetProperty("stageReady").GetBoolean());
         p = await Draft(sales, id, p);
         p = await AdvanceToClosing(client, path, p);
-        var closing = ClosingInput(Version(p));
+        var closing = win with { Version = Version(p) };
         p = await Send(client, path + "/stage", closing, true);
         AssertClosing(p, true);
         await BadRequest(client, path + "/rollback", new SalesRollbackInput(Version(p), 5));
@@ -2953,6 +2967,8 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
         p = await Send(client, path + "/complete", new SalesVersionInput(Version(p)));
         Assert.Equal(7, p.GetProperty("stage").GetInt32());
         Assert.Equal("won", p.GetProperty("result").GetString());
+        AssertClosingData(p, closing);
+        Assert.Equal(closing.SalesOrderIds!, OptionIds(p.GetProperty("salesOrders")));
         AssertStagePath(p, 1, 4, 6);
     }
 

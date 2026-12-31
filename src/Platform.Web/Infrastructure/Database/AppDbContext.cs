@@ -124,6 +124,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
                 table.HasCheckConstraint("CK_SalesProjects_ExpectedSigningDate", SalesProjectSchema.ExpectedSigningDateCheck);
             });
         });
+        builder.Entity<SalesProjectOrder>(entity =>
+        {
+            entity.ToTable("SalesProjectOrders");
+            entity.HasKey(link => link.OrderId);
+            entity.Property(link => link.OrderId).ValueGeneratedNever();
+            entity.HasIndex(link => link.ProjectId);
+            entity.HasOne<Features.SalesOrders.SalesOrder>().WithMany().HasForeignKey(link => link.OrderId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<SalesProject>().WithMany().HasForeignKey(link => link.ProjectId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<UserInfo>().WithMany().HasForeignKey(link => link.LinkedBy).OnDelete(DeleteBehavior.Restrict);
+        });
         builder.Entity<SalesProjectAnalysis>(entity =>
         {
             entity.HasKey(a => a.ProjectId);

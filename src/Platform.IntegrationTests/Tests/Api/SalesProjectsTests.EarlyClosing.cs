@@ -63,7 +63,7 @@ public sealed partial class SalesProjectsTests
         var path = $"/api/sales-projects/{row.Id}";
         var bidding = await Send(client, path + "/stage", FilledStage(row.Version, 5), true);
         var closing = await AdvanceToClosing(client, path, bidding);
-        var win = ClosingInput(Version(closing));
+        var win = await WinningInput(closing);
         var saved = await Send(client, path + "/stage", win, true);
         AssertClosing(saved, true);
         var rolled = await Send(client, path + "/rollback", new SalesRollbackInput(Version(saved), 2));
@@ -71,6 +71,10 @@ public sealed partial class SalesProjectsTests
         AssertClosing(early, false);
         Assert.False(early.GetProperty("stageReady").GetBoolean());
         await BadRequest(client, path + "/complete", new SalesCompletionInput(Version(early)));
+        await BadRequest(client, path + "/stage", win with { Version = Version(early) }, true);
+        using var options = await client.GetAsync(path + "/sales-order-options", Token);
+        Assert.Equal(HttpStatusCode.BadRequest, options.StatusCode);
+        await AssertNoOrderLinks(row.Id);
         foreach (var skipped in new[] { 3, 4, 5 })
             await BadRequest(client, path + "/rollback", new SalesRollbackInput(Version(early), skipped));
         rolled = await Send(client, path + "/rollback", new SalesRollbackInput(Version(early), 2));
@@ -120,11 +124,12 @@ public sealed partial class SalesProjectsTests
         await BadRequest(client, path + "/early-closing", new SalesEarlyClosingInput(Version(purchase), quoteId));
         var early = await Send(client, path + "/early-closing", new SalesEarlyClosingInput(Version(purchase)));
         Assert.True(JsonElement.DeepEquals(Quotes(bidding), Quotes(early)));
-        await BadRequest(client, path + "/stage", ClosingInput(Version(early)), true);
+        var win = await WinningInput(early);
+        await BadRequest(client, path + "/stage", win, true);
         var rolled = await Send(client, path + "/rollback", new SalesRollbackInput(Version(early), 4));
         bidding = await Send(client, path + "/advance", new SalesVersionInput(Version(rolled)));
         bidding = await Send(client, path + "/stage", FilledStage(Version(bidding), 5), true);
         var normal = await AdvanceToClosing(client, path, bidding);
-        AssertClosing(await Send(client, path + "/stage", ClosingInput(Version(normal)), true), true);
+        AssertClosing(await Send(client, path + "/stage", win with { Version = Version(normal) }, true), true);
     }
 }

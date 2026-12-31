@@ -52,6 +52,15 @@ public sealed class SalesProject
     }
 }
 
+// Only confirmed wins own orders. A draft selection lives in ProjectStageData instead.
+internal sealed class SalesProjectOrder
+{
+    public Guid OrderId { get; init; }
+    public Guid ProjectId { get; init; }
+    public DateTimeOffset LinkedAt { get; init; }
+    public Guid? LinkedBy { get; init; }
+}
+
 public sealed class SalesProjectAnalysis
 {
     public Guid ProjectId { get; set; }
@@ -165,6 +174,8 @@ public sealed class ProjectStageData
 {
     public Dictionary<string, string> Fields { get; set; } = new();
     public List<string> CompletedTasks { get; set; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid[]? SalesOrderIds { get; set; }
 }
 
 public sealed class ProjectQuote

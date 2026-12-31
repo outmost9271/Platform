@@ -668,8 +668,11 @@ public sealed class SalesProjectRulesTests
         foreach (var number in path) {
             var stage = SalesProjectRules.Stages[number - 1];
             var fields = stage.Fields.ToDictionary(f => f, _ => "已确认");
-            if (number == SalesProjectRules.ClosingStage) fields["项目结果"] = "won";
             content.Stages[number] = new() { Fields = fields, CompletedTasks = stage.Tasks.ToList() };
+            if (number == SalesProjectRules.ClosingStage) {
+                fields["项目结果"] = "won";
+                content.Stages[number].SalesOrderIds = [Guid.NewGuid()];
+            }
         }
         return content;
     }
@@ -831,13 +834,39 @@ public sealed class SalesProjectRulesTests
     [InlineData("", false, false)]
     [InlineData("open", false, false)]
     [InlineData("unknown", false, false)]
-    public void ClosingOnlyRequiresAnAllowedSavedOutcome(string result, bool normal, bool early)
+    public void ClosingRequiresAnAllowedSavedOutcomeAndOrdersForWins(string result, bool normal, bool early)
     {
         var content = new ProjectContent();
-        content.Stages[6] = new() { Fields = new() { ["项目结果"] = result } };
+        content.Stages[6] = new() { Fields = new() { ["项目结果"] = result }, SalesOrderIds = result == "won" ? [Guid.NewGuid()] : null };
         Assert.Equal(normal, SalesProjectRules.CanComplete(6, content));
         content.EarlyClosingFrom = 1;
         Assert.Equal(early, SalesProjectRules.CanComplete(6, content));
+    }
+
+    [Fact]
+    public void OnlyWinningDraftsAcceptNonEmptyDistinctOrderIds()
+    {
+        var content = FilledStages(6);
+        var closing = content.Stages[6];
+        var first = Guid.NewGuid();
+        Guid[]?[] invalidSelections = [null, [], [Guid.Empty], [first, first]];
+        foreach (var invalid in invalidSelections) {
+            closing.SalesOrderIds = invalid;
+            Assert.False(SalesProjectRules.CanComplete(6, content));
+        }
+        closing.SalesOrderIds = [first, Guid.NewGuid()];
+        Assert.True(SalesProjectRules.CanComplete(6, content));
+        var project = new SalesProject();
+        project.Write(content);
+        Assert.Equal(closing.SalesOrderIds, project.Read().Stages[6].SalesOrderIds);
+        foreach (var result in new[] { "", "lost", "invalid" }) {
+            closing.Fields["项目结果"] = result;
+            Assert.NotNull(SalesProjectRules.ClosingError(closing, false));
+        }
+        closing.SalesOrderIds = null;
+        project.Write(content);
+        Assert.DoesNotContain("salesOrderIds", project.Content);
+        Assert.True(SalesProjectRules.CanComplete(6, content));
     }
 
     [Theory]

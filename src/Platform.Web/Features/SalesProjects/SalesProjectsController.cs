@@ -4,6 +4,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Platform.Web.Features.Account.Models;
 using Platform.Web.Features.Channels.Models;
 using Platform.Web.Features.Customers;
@@ -20,7 +21,7 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
     private Task<UserInfo> Actor(CancellationToken token) => db.Users.SingleAsync(u => u.Id == ActorId, token);
     private static string UserName(UserInfo u) => string.IsNullOrWhiteSpace(u.RealName) ? u.UserName! : u.RealName;
     private static object Error(string message) => new { message };
-    private async Task<bool> CanReadChannels(CancellationToken token) => (await db.GetCustomerReadAccess(ActorId, token)).Channels;
+    private async Task<bool> CanReadChannels(CancellationToken token) => (await RelatedAccess(token)).Channels;
 
     private static ProjectContactSnapshot[] ContactsFrom(Guid[] ids, string[] names) =>
         [.. ids.Zip(names, (id, name) => new ProjectContactSnapshot(id, name))];
@@ -180,9 +181,11 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
     }
 
     // Only redact a fresh read for this response, never the aggregate used by a write.
-    private static ProjectContent ReadForResponse(SalesProject project, bool canReadChannels)
+    private static ProjectContent ReadForResponse(SalesProject project, bool canReadChannels, bool canReadSalesOrders = false)
     {
         var content = project.Read();
+        if (!canReadSalesOrders)
+            foreach (var stage in content.Stages.Values) stage.SalesOrderIds = null;
         if (!canReadChannels)
         {
             content.FollowUps = [.. content.FollowUps.Select(f => f with { Channels = null })];
@@ -194,13 +197,16 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
 
     private async Task<object> Details(SalesProject p, CancellationToken token)
     {
-        var canReadChannels = await CanReadChannels(token);
-        var content = ReadForResponse(p, canReadChannels);
+        var access = await RelatedAccess(token);
+        var content = ReadForResponse(p, access.Channels, access.SalesOrders);
+        var salesOrders = access.SalesOrders ? await SelectedOrders(p, content, token) : null;
         var stageReady = SalesProjectRules.StageReady(p.Stage, content);
+        if (p.Stage == SalesProjectRules.ClosingStage && content.Stages.GetValueOrDefault(p.Stage)?.SalesOrderIds is { } ids)
+            stageReady &= salesOrders?.Length == ids.Length;
         content.Events = [.. content.Events.Select(e => e.StageChange == null ? e : e with { StageChange = null })];
         return new { p.Id, p.Code, p.Name, p.CustomerId, p.OwnerId, p.Stage, p.Result,
             p.ContactsUnknown, contacts = ContactsFrom(p.ContactIds, p.ContactNames),
-            channels = canReadChannels ? ChannelsFrom(p.ChannelIds, p.ChannelNames) : null,
+            channels = access.Channels ? ChannelsFrom(p.ChannelIds, p.ChannelNames) : null, salesOrders,
             p.OpportunityAmount, p.EstimatedGrossProfit, p.ProjectStatus, p.IsImportant, p.IsLowRisk, p.ProjectType, p.ExpectedSigningDate,
             p.CompletedDate, p.CreatedAt, p.UpdatedAt, p.Version, content,
             customerName = await db.Customers.Where(c => c.Id == p.CustomerId).Select(c => c.FullName).SingleAsync(token),
@@ -213,6 +219,7 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken token)
     {
+        await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         var p = await db.SalesProjects.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, token);
         return p == null ? NotFound() : Ok(await Details(p, token));
     }
@@ -300,7 +307,13 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
         var error = await change(p, content, actor);
         if (error != null) return error;
         p.Version++; p.UpdatedAt = DateTimeOffset.UtcNow; p.Write(content);
-        await db.SaveChangesAsync(token); await tx.CommitAsync(token);
+        try { await db.SaveChangesAsync(token); }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException
+               { SqlState: PostgresErrorCodes.UniqueViolation, TableName: "SalesProjectOrders" })
+        {
+            return BadRequest(Error(SalesOrderTaken));
+        }
+        await tx.CommitAsync(token);
         return Ok(await Details(p, token));
     }
 
@@ -449,30 +462,34 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
     }
 
     [HttpPut("{id:guid}/stage")]
-    public Task<IActionResult> SaveStage(Guid id, SalesStageInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
-        if (input.Stage != p.Stage || input.Fields == null || input.CompletedTasks == null) return Task.FromResult<string?>("仅支持编辑当前阶段");
+    public Task<IActionResult> SaveStage(Guid id, SalesStageInput input, CancellationToken token) => ChangeCore(id, input.Version, async (p, content, actor) => {
+        if (input.Stage != p.Stage || input.Fields == null || input.CompletedTasks == null) return BadRequest(Error("仅支持编辑当前阶段"));
         var definition = SalesProjectRules.Stages[p.Stage - 1];
         if (input.Fields.Any(f => !definition.Fields.Contains(f.Key) || f.Value == null || f.Value.Length > 4000) || input.CompletedTasks.Any(t => !definition.Tasks.Contains(t)))
-            return Task.FromResult<string?>("阶段字段或事项不正确");
+            return BadRequest(Error("阶段字段或事项不正确"));
+        if (p.Stage != SalesProjectRules.ClosingStage && input.SalesOrderIds != null)
+            return BadRequest(Error("仅在项目完结时可以选择销售订单"));
         if (p.Stage == 1) {
-            if (input.Requirement == null || input.Budget == null) return Task.FromResult<string?>("请一并提交客户需求和预算或资金情况");
+            if (input.Requirement == null || input.Budget == null) return BadRequest(Error("请一并提交客户需求和预算或资金情况"));
             content.Requirement = input.Requirement.Trim();
             content.Budget = input.Budget.Trim();
         } else if (input.Requirement != null || input.Budget != null) {
-            return Task.FromResult<string?>("需求识别历史保持只读");
+            return BadRequest(Error("需求识别历史保持只读"));
         }
         var data = new ProjectStageData { Fields = input.Fields, CompletedTasks = [.. input.CompletedTasks.Distinct()] };
         if (p.Stage == SalesProjectRules.ClosingStage) {
             data.Fields = input.Fields.ToDictionary(pair => pair.Key, pair => pair.Value.Trim());
+            data.SalesOrderIds = input.SalesOrderIds;
             if (SalesProjectRules.ClosingError(data, content.EarlyClosingFrom.HasValue) is { } error)
-                return Task.FromResult<string?>(error);
+                return BadRequest(Error(error));
+            if (data.SalesOrderIds is { } ids && await ValidateSalesOrders(p, ids, token) is { } invalid) return invalid;
         }
         var activity = p.Stage == SalesProjectRules.ClosingStage ? "保存项目结果草稿"
             : $"保存{definition.Name}信息与事项（{data.CompletedTasks.Count}/{definition.Tasks.Length}）";
         content.Stages[p.Stage] = data;
         Audit(content, actor, "stage", activity);
-        return Task.FromResult<string?>(null);
-    });
+        return null;
+    }, token);
 
     [HttpPost("{id:guid}/advance")]
     public Task<IActionResult> Advance(Guid id, SalesVersionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
@@ -522,17 +539,25 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
     });
 
     [HttpPost("{id:guid}/complete")]
-    public Task<IActionResult> Complete(Guid id, SalesCompletionInput input, CancellationToken token) => Change(id, input.Version, token, (p, content, actor) => {
+    public Task<IActionResult> Complete(Guid id, SalesCompletionInput input, CancellationToken token) => ChangeCore(id, input.Version, async (p, content, actor) => {
         if (SalesProjectRules.CompletionError(p.Stage, content) is { } incomplete)
-            return Task.FromResult<string?>(incomplete);
+            return BadRequest(Error(incomplete));
         var closing = content.Stages[SalesProjectRules.ClosingStage];
+        if (closing.SalesOrderIds is { } ids) {
+            if (await ValidateSalesOrders(p, ids, token) is { } error) return error;
+            var now = DateTimeOffset.UtcNow;
+            db.Set<SalesProjectOrder>().AddRange(ids.Select(orderId => new SalesProjectOrder {
+                OrderId = orderId, ProjectId = p.Id, LinkedAt = now, LinkedBy = actor.Id
+            }));
+            closing.SalesOrderIds = null;
+        }
         p.Stage = SalesProjectRules.ClosedStage;
         p.Result = closing.Fields["项目结果"];
         p.CompletedDate = BusinessDate.Today;
         content.CompletedBy = actor.Id;
         Audit(content, actor, "complete", $"项目完结：{p.Result switch { "won" => "赢单", "lost" => "输单", _ => "无效" }}", p);
-        return Task.FromResult<string?>(null);
-    });
+        return null;
+    }, token);
 
     [HttpPost("{id:guid}/quotes")]
     public Task<IActionResult> CreateQuote(Guid id, SalesQuoteCreateInput input, CancellationToken token) =>
