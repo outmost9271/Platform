@@ -42,11 +42,15 @@ internal sealed class SalesOrder
         catch (Exception ex) when (ex is CryptographicException or JsonException or FormatException) { return null; }
     }
 
-    internal static decimal GrossProfit(SyncHistory history, string? snapshot)
+    internal static (decimal Profit, decimal Margin) ReadProfitMetrics(SyncHistory history, string? snapshot)
     {
-        var value = ReadForDisplay<Dictionary<string, string?>>(history, snapshot)?.GetValueOrDefault("grossProfit");
-        return decimal.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
-            CultureInfo.InvariantCulture, out var amount) ? amount : 0m;
+        static decimal Number(string? value) => decimal.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+            CultureInfo.InvariantCulture, out var number) ? number : 0m;
+
+        var fields = ReadForDisplay<Dictionary<string, string?>>(history, snapshot);
+        var margin = fields?.GetValueOrDefault("grossMargin");
+        // The source stores the tax-exclusive margin in percentage points, e.g. "18.23%".
+        return (Number(fields?.GetValueOrDefault("grossProfit")), margin?.EndsWith('%') == true ? Number(margin[..^1]) : 0m);
     }
 
     internal static void Configure(ModelBuilder model)

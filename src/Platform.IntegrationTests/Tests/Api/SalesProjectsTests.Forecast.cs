@@ -24,7 +24,7 @@ public sealed partial class SalesProjectsTests
         UserId = owner.UserId, Kind = "quarter", Start = date, PerformanceGoal = performance, GrossProfitGoal = profit, Version = 1
     };
 
-    private async Task LinkForecastOrders(params (SalesProject Project, decimal? Amount, string? Profit)[] values)
+    private async Task LinkForecastOrders(params (SalesProject Project, decimal? Amount, string? Profit, string? Margin)[] values)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -34,8 +34,9 @@ public sealed partial class SalesProjectsTests
             {
                 rows[i].Amount = values[i].Amount;
                 rows[i].Currency = null;
-                rows[i].WebFields = values[i].Profit is { } profit
-                    ? history.Protect(new { grossProfit = profit, targetGrossProfit = "99999", purchaseCost = "12345" }) : null;
+                rows[i].WebFields = values[i].Profit == null && values[i].Margin == null ? null : history.Protect(new {
+                    grossProfit = values[i].Profit, grossMargin = values[i].Margin, targetGrossProfit = "99999", purchaseCost = "12345"
+                });
             }
         });
         for (var i = 0; i < orders.Length; i++)
@@ -78,8 +79,8 @@ public sealed partial class SalesProjectsTests
             BoardRow(input with { OpportunityAmount = 70, ExpectedSigningDate = next }, "lost", BoardQuote(70)),
             BoardRow(input with { ExpectedSigningDate = start.AddDays(-1) }, "open"),
             BoardRow(input with { ExpectedSigningDate = after }, "open"));
-        await LinkForecastOrders((won, 101.12m, "-12.56"), (won, 23.45m, "2.55"), (noQuote, 8.90m, null),
-            (nextWin, 51.19m, "-50.02"));
+        await LinkForecastOrders((won, 101.12m, "-12.56", "-10.00%"), (won, 23.45m, "2.55", "20.00%"),
+            (noQuote, 8.90m, null, null), (nextWin, 51.19m, "-50.02", "-97.715%"));
 
         var board = await Read(client, $"/api/sales-projects/board?mine=true&customerId={input.CustomerId}");
         Assert.Equal(17, board.GetProperty("summary").GetProperty("count").GetInt32());
@@ -89,6 +90,7 @@ public sealed partial class SalesProjectsTests
         AssertJson(forecast.GetProperty("current"), new {
             start, performanceGoal = (decimal?)null, grossProfitGoal = (decimal?)null,
             completed = Metric(133.47m, 4), predicted = Metric(458.58m, 7), important = Metric(400.09m, 2), grossProfit = Metric(-2.99m, 7),
+            completedGrossMargin = -4.06m, // (101.12 × -10 + 23.45 × 20 + 8.90 × 0) / 133.47
             profitBreakdown = new { completed = -10.01m, committed = 2.46m, lowRisk = 4.56m },
             committed = Metric(125.11m, 2), lowRisk = Metric(200, 1), otherSprint = Metric(300, 1), highRisk = Metric(400, 1),
             pipeline = Metric(1025.11m, 5), gap = (decimal?)null
@@ -96,6 +98,7 @@ public sealed partial class SalesProjectsTests
         AssertJson(forecast.GetProperty("next"), new {
             start = next, performanceGoal = (decimal?)null, grossProfitGoal = (decimal?)null,
             completed = Metric(51.19m, 1), predicted = Metric(1351.19m, 3), important = Metric(800, 1), grossProfit = Metric(-47.56m, 3),
+            completedGrossMargin = -97.72m,
             profitBreakdown = new { completed = -50.02m, committed = 1.23m, lowRisk = 1.23m },
             committed = Metric(500, 1), lowRisk = Metric(800, 1), otherSprint = Metric(0, 0), highRisk = Metric(0, 0),
             pipeline = Metric(1300, 2), gap = (decimal?)null
@@ -136,7 +139,8 @@ public sealed partial class SalesProjectsTests
             BoardRow(input with { ExpectedSigningDate = after.AddDays(-1), OpportunityAmount = 57 }, "lost"));
         await db.SaveChangesAsync(Token);
 
-        await LinkForecastOrders((early, 40, null), (late, 24, null), (currentWin, 30, null), (followingWin, 36, null), (excluded, 1000, null));
+        await LinkForecastOrders((early, 40, null, "10%"), (late, 24, null, null), (currentWin, 30, null, "24%"),
+            (followingWin, 36, null, null), (excluded, 1000, null, "90%"));
         var query = $"?mine=true&customerId={input.CustomerId}&starred=true&dateField=expectedSigningDate&from={start:O}&to={next.AddDays(-1):O}";
         var board = await Read(client, "/api/sales-projects/board" + query);
         Assert.InRange(board.GetProperty("today").Deserialize<DateOnly>(), today, BeijingToday);
@@ -161,6 +165,7 @@ public sealed partial class SalesProjectsTests
         Assert.Equal(200m, current.GetProperty("gap").GetDecimal());
         Assert.Equal(1200m, following.GetProperty("gap").GetDecimal());
         AssertJson(current.GetProperty("completed"), Metric(70, 2));
+        Assert.Equal(16m, current.GetProperty("completedGrossMargin").GetDecimal());
         AssertJson(current.GetProperty("predicted"), Metric(170, 3));
         AssertJson(following.GetProperty("completed"), Metric(60, 2));
         AssertJson(following.GetProperty("pipeline"), Metric(200, 1));
@@ -187,7 +192,7 @@ public sealed partial class SalesProjectsTests
         var open = BoardRow(input, "open");
         open.CreatedAt = BeijingMidnight(start);
         await SaveBoardRows(won, open, BoardRow(input with { ExpectedSigningDate = end }, "lost"));
-        await LinkForecastOrders((won, 31, null));
+        await LinkForecastOrders((won, 31, null, null));
 
         async Task<JsonElement> Forecast(string field, DateOnly from, DateOnly to, int count)
         {
@@ -240,6 +245,8 @@ public sealed partial class SalesProjectsTests
         AssertJson(current.GetProperty("predicted"), Metric(12.03m, 2));
         AssertJson(current.GetProperty("grossProfit"), Metric(1.23m, 2));
         AssertJson(current.GetProperty("completed"), Metric(0, 1));
+        Assert.Equal(0m, current.GetProperty("profitBreakdown").GetProperty("completed").GetDecimal());
+        Assert.Equal(0m, current.GetProperty("completedGrossMargin").GetDecimal());
         AssertJson(current.GetProperty("important"), Metric(0, 0));
 
         var overview = (await Read(client, $"/api/customers/{input.CustomerId}/overview")).GetProperty("projects");
@@ -256,10 +263,11 @@ public sealed partial class SalesProjectsTests
         var input = (await Input(admin)) with { OwnerId = viewer.UserId, ExpectedSigningDate = BeijingToday };
         var won = BoardRow(input, "won");
         await SaveBoardRows(won);
-        await LinkForecastOrders((won, 150.09m, "18.01"));
+        await LinkForecastOrders((won, 150.09m, "18.01", "13.26%"));
         async Task<JsonElement> Current() => (await Read(client, $"/api/sales-projects/board?customerId={input.CustomerId}"))
             .GetProperty("forecast").GetProperty("current");
         var restricted = await Current();
+        Assert.Equal(JsonValueKind.Null, restricted.GetProperty("completedGrossMargin").ValueKind);
         foreach (var field in new[] { "completed", "predicted", "grossProfit" })
             Assert.Equal(JsonValueKind.Null, restricted.GetProperty(field).GetProperty("amount").ValueKind);
         await GrantAccess(admin, PermissionCatalog.SalesOrdersAccess, viewer);
@@ -267,6 +275,7 @@ public sealed partial class SalesProjectsTests
         AssertJson(visible.GetProperty("predicted"), Metric(150.09m, 1));
         Assert.Equal(JsonValueKind.Null, visible.GetProperty("grossProfit").GetProperty("amount").ValueKind);
         Assert.Equal(JsonValueKind.Null, visible.GetProperty("profitBreakdown").GetProperty("completed").ValueKind);
+        Assert.Equal(JsonValueKind.Null, visible.GetProperty("completedGrossMargin").ValueKind);
     }
 
     [Theory]

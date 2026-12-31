@@ -57,9 +57,9 @@ internal static partial class SalesProjectBoard
         return await goals.ToDictionaryAsync(g => g.Start, g => new Goals(g.Performance, g.GrossProfit), token);
     }
 
-    private readonly record struct OrderTotals(decimal? Amount, decimal? Profit)
+    private readonly record struct OrderTotals(decimal? Amount, decimal? Profit, decimal? MarginTimesAmount)
     {
-        public static OrderTotals Zero => new(0, 0);
+        public static OrderTotals Zero => new(0, 0, 0);
     }
 
     // Keep the project stream one row per project even when a win owns several orders.
@@ -78,8 +78,11 @@ internal static partial class SalesProjectBoard
         await foreach (var order in orders.AsAsyncEnumerable().WithCancellation(token))
         {
             var prior = totals.GetValueOrDefault(order.Id, OrderTotals.Zero);
-            totals[order.Id] = new(canReadAmounts ? prior.Amount + (order.Amount ?? 0) : null,
-                admin ? prior.Profit + SalesOrder.GrossProfit(history, order.Fields) : null);
+            var amount = order.Amount ?? 0m;
+            var metrics = admin ? SalesOrder.ReadProfitMetrics(history, order.Fields) : default;
+            totals[order.Id] = new(canReadAmounts ? prior.Amount + amount : null,
+                admin ? prior.Profit + metrics.Profit : null,
+                admin ? prior.MarginTimesAmount + amount * metrics.Margin : null);
         }
         return totals;
     }
@@ -99,6 +102,11 @@ internal static partial class SalesProjectBoard
         public decimal? PerformanceGoal => goals?.Performance;
         public decimal? GrossProfitGoal => goals?.GrossProfit;
         public ForecastTotal Completed { get; private set; } = new(0, 0);
+        private decimal? marginTimesAmount = 0;
+        // Weight the source margins across all orders, not per project or by the tax-inclusive profit ratio.
+        public decimal? CompletedGrossMargin => marginTimesAmount is { } sum && Completed.Amount is { } amount
+            ? amount == 0 ? 0m : decimal.Round(sum / amount, 2, MidpointRounding.AwayFromZero)
+            : null;
         public ForecastTotal Predicted => new(Completed.Amount + Committed.Amount + LowRisk.Amount,
             Completed.Count + Committed.Count + LowRisk.Count);
         public AmountCount Important { get; private set; }
@@ -118,6 +126,7 @@ internal static partial class SalesProjectBoard
         {
             Completed = new(Completed.Amount + orders.Amount, Completed.Count + 1);
             ProfitBreakdown.Completed += orders.Profit;
+            marginTimesAmount += orders.MarginTimesAmount;
         }
 
         public void AddOpen(Row row)

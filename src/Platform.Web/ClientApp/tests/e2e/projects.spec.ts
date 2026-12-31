@@ -22,7 +22,7 @@ const orders: ProjectSalesOrder[] = [
 
 function boardForecast(sprintCount: number, amount: number, riskCount = 0) {
   const zero = { count: 0, amount: 0 }
-  const next = { start: '2027-01-01', performanceGoal: null, grossProfitGoal: null, completed: zero, predicted: zero,
+  const next = { start: '2027-01-01', performanceGoal: null, grossProfitGoal: null, completed: zero, completedGrossMargin: 0, predicted: zero,
     important: zero, grossProfit: zero, profitBreakdown: { completed: 0, committed: 0, lowRisk: 0 },
     committed: zero, lowRisk: zero, otherSprint: zero, highRisk: zero, pipeline: zero, gap: null }
   const current = { ...next, start: '2026-10-01', otherSprint: { count: sprintCount, amount: sprintCount * amount },
@@ -295,6 +295,12 @@ test('project-views', { tag: '@默认项目看板；只看星标与阶段筛选�
   await quarters.getByText('Q4', { exact: true }).click()
   await expect(page.getByText('2025-10-01 – 2025-12-31')).toBeVisible()
   const board = page.getByRole('region', { name: '项目看板', exact: true })
+  await board.getByLabel('当前完成毛利明细').hover()
+  await expect(page.getByRole('tooltip')).toContainText('毛利金额')
+  await expect(page.getByRole('tooltip')).toContainText('毛利率（不含税）')
+  await expect(page.getByRole('tooltip')).toContainText('0.00%')
+  await board.getByText('季度业绩预测', { exact: true }).hover()
+  await expect(page.getByRole('tooltip')).toBeHidden()
   for (const label of ['预测完成组成', '预测毛利完成组成']) {
     await board.getByLabel(label, { exact: true }).hover()
     const tip = page.getByRole('tooltip')

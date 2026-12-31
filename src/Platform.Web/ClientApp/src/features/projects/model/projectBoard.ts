@@ -24,6 +24,7 @@ export interface ForecastQuarter {
   performanceGoal: number | null
   grossProfitGoal: number | null
   completed: ForecastTotal
+  completedGrossMargin: number | null
   predicted: ForecastTotal
   important: ForecastMetric
   grossProfit: ForecastTotal

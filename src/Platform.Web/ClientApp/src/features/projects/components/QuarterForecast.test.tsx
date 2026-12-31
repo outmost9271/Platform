@@ -13,14 +13,14 @@ await i18n.init({ lng: 'zh-CN', resources: { 'zh-CN': { translation: {} } } })
 const metric = (amount: number, count: number) => ({ amount, count })
 const current: ForecastQuarter = {
   start: '2026-10-01', performanceGoal: 15000000, grossProfitGoal: 1453000,
-  completed: metric(12728000, 138), predicted: metric(16123000, 172), important: metric(668000, 5),
+  completed: metric(12728000, 138), completedGrossMargin: 15.2, predicted: metric(16123000, 172), important: metric(668000, 5),
   grossProfit: metric(2297000, 172), profitBreakdown: { completed: 1700000, committed: 580000, lowRisk: 17000 },
   committed: metric(3295000, 33), lowRisk: metric(100000, 1),
   otherSprint: metric(347000, 6), highRisk: metric(2497000, 14), pipeline: metric(6239000, 54), gap: 16481000,
 }
 const data: ProjectForecast = {
   current,
-  next: { ...current, start: '2027-01-01', performanceGoal: 0, completed: metric(0, 0), gap: -6239000 },
+  next: { ...current, start: '2027-01-01', performanceGoal: 0, completed: metric(0, 0), completedGrossMargin: 0, gap: -6239000 },
   weekNew: metric(2455000, 15), monthNew: metric(14405000, 60), createdAndWon: metric(983000, 3), nextSigning: metric(49629000, 225),
 }
 
@@ -41,6 +41,13 @@ function render(input: ProjectForecast) {
 }
 
 describe('项目看板季度预测', () => {
+  it('当前完成显示订单毛利额和不含税毛利率，保留精确完成额，无订单时两项均为零', () => {
+    expect(markup(data)).toContain(`毛利金额 ${formatMoney(1700000)} · 毛利率（不含税） 15.20% · 当前完成 ${formatMoney(12728000)}`)
+    const empty = markup({ ...data, current: { ...current, completed: metric(0, 1), completedGrossMargin: 0,
+      profitBreakdown: { ...current.profitBreakdown, completed: 0 } } })
+    expect(empty).toContain(`毛利金额 ${formatMoney(0)} · 毛利率（不含税） 0.00% · 当前完成 ${formatMoney(0)}`)
+  })
+
   it('两个可聚焦金额分别提供赢单、必签、低风险冲刺和精确合计', () => {
     const html = markup(data)
     for (const [won, committed, lowRisk, total] of [[12728000, 3295000, 100000, 16123000], [1700000, 580000, 17000, 2297000]]) {
@@ -51,8 +58,9 @@ describe('项目看板季度预测', () => {
   it('订单受限时不冒充零或只计入未完结项目', () => {
     const html = markup({ ...data, current: { ...current,
       completed: { amount: null, count: 138 }, predicted: { amount: null, count: 172 }, grossProfit: { amount: null, count: 172 },
-      profitBreakdown: { ...current.profitBreakdown, completed: null }, gap: null,
+      profitBreakdown: { ...current.profitBreakdown, completed: null }, completedGrossMargin: null, gap: null,
     } })
+    expect(html).toContain('毛利金额 仅管理员可见 · 毛利率（不含税） 仅管理员可见 · 当前完成 需销售订单权限')
     expect(html).toContain('当前完成（赢单） 需销售订单权限')
     expect(html).toContain('当前完成（赢单） 仅管理员可见')
     expect(html).not.toContain('107.5%')

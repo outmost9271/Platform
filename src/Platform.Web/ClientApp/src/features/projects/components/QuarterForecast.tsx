@@ -51,6 +51,21 @@ function AttainmentRate({ amount, goal }: { amount: number | null; goal: number 
   )
 }
 
+function CompletedFigure({ quarter }: { quarter: ForecastQuarter }) {
+  const text = useBilingualText()
+  const amount = quarter.completed.amount
+  const profit = quarter.profitBreakdown.completed
+  const margin = quarter.completedGrossMargin
+  const restricted = text('仅管理员可见', 'Admins only')
+  return (
+    <AmountFigure label={text('当前完成毛利明细', 'Closed won profit details')} total={amount} rows={[
+      [text('毛利金额', 'Gross profit'), profit === null ? restricted : formatMoney(profit)],
+      [text('毛利率（不含税）', 'Gross margin (excl. tax)'), margin == null ? restricted : `${margin.toFixed(2)}%`],
+      [text('当前完成', 'Closed won'), amount === null ? text('需销售订单权限', 'Order access required') : formatMoney(amount)],
+    ]} />
+  )
+}
+
 function ForecastFigure({ quarter, profit = false }: { quarter: ForecastQuarter; profit?: boolean }) {
   const text = useBilingualText()
   const total = profit ? quarter.grossProfit.amount : quarter.predicted.amount
@@ -64,6 +79,17 @@ function ForecastFigure({ quarter, profit = false }: { quarter: ForecastQuarter;
     [text('冲刺勾选（低风险）', 'Stretch (low risk)'), formatMoney(parts.lowRisk)],
     [text('合计', 'Total'), total === null ? '—' : formatMoney(total)],
   ]
+  const label = profit ? text('预测毛利完成组成', 'Projected gross profit breakdown') : text('预测完成组成', 'Projected close breakdown')
+  return <AmountFigure label={label} total={total} rows={rows} className={profit ? css.subAmount : css.kpiFigure} />
+}
+
+function AmountFigure({ label, total, rows, className = css.kpiFigure }: {
+  label: string
+  total: number | null
+  rows: string[][]
+  className?: string
+}) {
+  const text = useBilingualText()
   const breakdown = (
     <span className={css.breakdown}>
       {rows.map(([label, value]) => <span key={label}>{label}<span>{value}</span></span>)}
@@ -73,9 +99,9 @@ function ForecastFigure({ quarter, profit = false }: { quarter: ForecastQuarter;
     <Tooltip label={breakdown} withArrow events={{ hover: true, focus: true, touch: false }}>
       <span
         tabIndex={0}
-        className={`${profit ? css.subAmount : css.kpiFigure} ${css.breakdownTarget}`}
+        className={`${className} ${css.breakdownTarget}`}
         data-negative={total !== null && total < 0 || undefined}
-        aria-label={profit ? text('预测毛利完成组成', 'Projected gross profit breakdown') : text('预测完成组成', 'Projected close breakdown')}
+        aria-label={label}
         aria-description={rows.map((row) => row.join(' ')).join(' · ')}
       >
         {total === null ? '—' : <>{wanNumber(total, 'fixed2')}<small>{text('万', '×10k')}</small></>}
@@ -152,10 +178,7 @@ export function QuarterForecast({ data }: { data: ProjectForecast }) {
                 <span>{current.completed.count} {countUnit}</span>
               </div>
               <div className={css.kpiNumbers}>
-                <span className={css.kpiFigure} title={current.completed.amount === null
-                  ? text('需销售订单权限', 'Order access required') : formatMoney(current.completed.amount)}>
-                  {current.completed.amount === null ? '—' : <>{wanNumber(current.completed.amount, 'fixed2')}<small>{unitWan}</small></>}
-                </span>
+                <CompletedFigure quarter={current} />
                 <AttainmentRate amount={current.completed.amount} goal={current.performanceGoal} />
               </div>
               <Progress.Root size={5} aria-hidden="true">
