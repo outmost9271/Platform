@@ -9,7 +9,8 @@ import { IconTabsFocus } from './IconTabs'
 import { Watermark } from './Watermark'
 import { rememberNavigation } from '@App/navigation/navigationHistory'
 import { sessionFor } from '@App/session/sessionCache'
-import { type ProfileUserInfoModel, Role } from '@Api'
+import { sessionAccess } from '@App/session/access'
+import type { ProfileUserInfoModel } from '@Api'
 
 export interface AppControlProps {
   openColorModal: () => void
@@ -29,7 +30,7 @@ export const PageShell: FC<PropsWithChildren<{ user: ProfileUserInfoModel }>> = 
   const openColorModal = () => setColorModalOpened(true)
   const [preferencesSession, setPreferencesSession] = useState<number>()
 
-  const adminId = user.role === Role.Admin ? user.userId : undefined
+  const { localAdminId: adminId } = sessionAccess(user)
   useEffect(() => {
     if (adminId) rememberNavigation(adminId, location)
   }, [adminId, location])

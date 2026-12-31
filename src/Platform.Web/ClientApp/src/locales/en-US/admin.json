@@ -192,6 +192,7 @@
   },
   "atrust": {
     "title": "Zero Trust accounts",
+    "built_in_warning": "An enabled link grants this Zero Trust account the built-in administrator’s full business permissions, but not access to the admin workspace. Double-check the directory and login name.",
     "immediate": "New links are enabled by default. Changes take effect immediately. Closing this window does not undo them.",
     "shared": "A user can link multiple Zero Trust accounts. If a Zero Trust account is linked to multiple platform users, choose a user at sign-in.",
     "empty": "No Zero Trust accounts linked yet",

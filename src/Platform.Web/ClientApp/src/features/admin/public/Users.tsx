@@ -49,7 +49,7 @@ import { RoleColorMap, UserEditModal } from '../components/UserEditModal'
 import { showErrorMsg, tryGetErrorMsg } from '@Shared/api/clientErrors'
 import { useExitSnapshot } from '@Shared/hooks/useExitSnapshot'
 import { usePagedSearch } from '@Shared/hooks/usePagedSearch'
-import { useUser } from '@App/session/useUser'
+import { usePermission } from '@App/session/useUser'
 import api, { DepartmentModel, Role, UserInfoModel } from '@Api'
 import adminTable from '../AdminListTable.module.css'
 import classes from '../Users.module.css'
@@ -78,10 +78,10 @@ const Users: FC = () => {
   const [pendingUsers, setPendingUsers] = useState<ReadonlySet<string>>(() => new Set())
 
   const confirmAction = useActionConfirmation()
-  const { user: currentUser, error: authError } = useUser()
+  const { user: currentUser, localAdminId, aTrustBindingTarget } = usePermission()
   const clipboard = useClipboard()
   const { t } = useTranslation()
-  const canFetch = !authError && currentUser?.role === Role.Admin
+  const canFetch = !!localAdminId
   const listOptions = useAdminReadOptions(() => {
     setSelectedUserId(undefined)
     setResetResult(undefined)
@@ -171,8 +171,7 @@ const Users: FC = () => {
   const selected = selectedUserId && !search.pending ? users?.find(({ user }) => user.id === selectedUserId) : undefined
   if (selectedUserId && !selected) setSelectedUserId(undefined)
   const protectedUser = selected?.user.id === currentUser?.userId || selected?.user.isBuiltInAdministrator
-  const bindingTarget = canFetch && currentUser?.canManageATrustBindings === true && !protectedUser && selected?.user.role === Role.User
-    ? selected.user.id : undefined
+  const bindingTarget = aTrustBindingTarget(selected?.user)
   if (bindingsUserId && bindingsUserId !== bindingTarget) setBindingsUserId(undefined)
 
   const refreshAll = () => Promise.allSettled([reloadUsers(), reloadDepartments()])
@@ -464,7 +463,7 @@ const Users: FC = () => {
       )}
       {selected && bindingsUserId && bindingsUserId === bindingTarget && (
         <ATrustBindingsModal key={bindingsUserId} userId={bindingsUserId} name={selected.identity}
-          onClose={() => setBindingsUserId(undefined)} />
+          builtIn={selected.user.isBuiltInAdministrator === true} onClose={() => setBindingsUserId(undefined)} />
       )}
       <DraggableModal
         appearance="compact"
