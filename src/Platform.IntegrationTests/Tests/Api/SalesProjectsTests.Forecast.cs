@@ -17,6 +17,11 @@ public sealed partial class SalesProjectsTests
     private static DateTimeOffset BeijingMidnight(DateOnly date) =>
         new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(8)).ToUniversalTime();
 
+    private static object Metric(decimal amount, int count) => new { amount, count };
+    private static MarketingPlan Plan(Session owner, DateOnly date, decimal performance, long profit) => new() {
+        UserId = owner.UserId, Kind = "quarter", Start = date, PerformanceGoal = performance, GrossProfitGoal = profit, Version = 1
+    };
+
     [Fact]
     public async Task ProjectBoardForecastSeparatesSigningAndClosingQuartersAndCountsEachEffectiveQuoteOnce()
     {
@@ -57,7 +62,6 @@ public sealed partial class SalesProjectsTests
         var forecast = board.GetProperty("forecast");
         Assert.Equal(["createdAndWon", "current", "monthNew", "next", "nextSigning", "weekNew"],
             forecast.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
-        static object Metric(decimal amount, int count) => new { amount, count };
         AssertJson(forecast.GetProperty("current"), new {
             start, performanceGoal = (decimal?)null, grossProfitGoal = (decimal?)null,
             completed = Metric(100.02m, 2), predicted = Metric(425.13m, 5), important = Metric(400.09m, 2), grossProfit = Metric(25.03m, 4),
@@ -72,6 +76,113 @@ public sealed partial class SalesProjectsTests
         });
         AssertJson(forecast.GetProperty("createdAndWon"), Metric(80.01m, 1));
         AssertJson(forecast.GetProperty("nextSigning"), Metric(1460, 4));
+    }
+
+    [Fact]
+    public async Task ProjectBoardForecastUsesSelectedSigningQuarterAndNextAcrossYearsWithoutExpandingBoardTotals()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        var today = BeijingToday;
+        var start = new DateOnly(today.Year - 2, 10, 1);
+        var next = start.AddMonths(3);
+        var after = next.AddMonths(3);
+        var input = (await Input(sales)) with { ExpectedSigningDate = start, ProjectStatus = "committed",
+            OpportunityAmount = 100, IsImportant = true };
+        SalesProject Win(DateOnly signing, DateOnly completed, decimal total)
+        {
+            var row = BoardRow(input with { ExpectedSigningDate = signing }, "won", BoardQuote(total));
+            row.CompletedDate = completed;
+            row.CreatedAt = BeijingMidnight(start).AddSeconds(-1);
+            return row;
+        }
+        var early = Win(start.AddDays(-1), start, 40);
+        early.CreatedAt = BeijingMidnight(start);
+        var excluded = Win(next, start, 1000);
+        excluded.IsImportant = false;
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.MarketingPlans.AddRange(Plan(sales, start, 100, 11), Plan(sales, next, 200, 22));
+        db.SalesProjects.AddRange(BoardRow(input, "open"), Win(next.AddDays(-1), next, 24), early, excluded,
+            Win(next, next.AddDays(-1), 30), Win(after, after.AddDays(-1), 36),
+            BoardRow(input with { ExpectedSigningDate = next, OpportunityAmount = 200 }, "open"),
+            BoardRow(input with { ExpectedSigningDate = after.AddDays(-1), OpportunityAmount = 57 }, "lost"));
+        await db.SaveChangesAsync(Token);
+
+        var query = $"?mine=true&customerId={input.CustomerId}&starred=true&dateField=expectedSigningDate&from={start:O}&to={next.AddDays(-1):O}";
+        var board = await Read(client, "/api/sales-projects/board" + query);
+        Assert.InRange(board.GetProperty("today").Deserialize<DateOnly>(), today, BeijingToday);
+        var summary = board.GetProperty("summary");
+        Assert.Equal(2, summary.GetProperty("count").GetInt32());
+        Assert.Equal(1, summary.GetProperty("overdue").GetInt32());
+        Assert.Equal(24m, summary.GetProperty("contractAmount").GetDecimal());
+        AssertJson(BoardMetrics(board, "statuses", "committed"), summary);
+        Assert.Equal(1, BoardMetrics(board, "results", "won").GetProperty("count").GetInt32());
+        Assert.Equal(2, board.GetProperty("months").GetArrayLength());
+        var list = await Read(client, "/api/sales-projects" + query);
+        Assert.Equal(2, list.GetProperty("total").GetInt32());
+        Assert.Equal(new[] { 0, 0, 0, 1, 0, 0, 1 }, list.GetProperty("stageCounts").Deserialize<int[]>());
+
+        var forecast = board.GetProperty("forecast");
+        var current = forecast.GetProperty("current");
+        var following = forecast.GetProperty("next");
+        Assert.Equal(start, current.GetProperty("start").Deserialize<DateOnly>());
+        Assert.Equal(next, following.GetProperty("start").Deserialize<DateOnly>());
+        Assert.Equal(100m, current.GetProperty("performanceGoal").GetDecimal());
+        Assert.Equal(22m, following.GetProperty("grossProfitGoal").GetDecimal());
+        Assert.Equal(200m, current.GetProperty("gap").GetDecimal());
+        Assert.Equal(1200m, following.GetProperty("gap").GetDecimal());
+        AssertJson(current.GetProperty("completed"), Metric(70, 2));
+        AssertJson(current.GetProperty("predicted"), Metric(170, 3));
+        AssertJson(following.GetProperty("completed"), Metric(60, 2));
+        AssertJson(following.GetProperty("pipeline"), Metric(200, 1));
+        AssertJson(forecast.GetProperty("createdAndWon"), Metric(40, 1));
+        AssertJson(forecast.GetProperty("nextSigning"), Metric(357, 3));
+        AssertJson(forecast.GetProperty("weekNew"), Metric(100, 1));
+        AssertJson(forecast.GetProperty("monthNew"), Metric(100, 1));
+    }
+
+    [Fact]
+    public async Task ProjectBoardForecastAnchorsFullYearsAndRespectsExplicitDateFieldsAndPartialRanges()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        var today = BeijingToday;
+        var year = new DateOnly(today.Year - 2, 1, 1);
+        var end = year.AddYears(1).AddDays(-1);
+        var start = QuarterStart(today).AddYears(-2);
+        var next = start.AddMonths(3);
+        var input = (await Input(sales)) with { ExpectedSigningDate = next, OpportunityAmount = 80 };
+        var won = BoardRow(input with { ExpectedSigningDate = year.AddDays(-1) }, "won", BoardQuote(31));
+        won.CreatedAt = BeijingMidnight(start).AddSeconds(-1);
+        won.UpdatedAt = BeijingMidnight(start);
+        won.CompletedDate = start;
+        var open = BoardRow(input, "open");
+        open.CreatedAt = BeijingMidnight(start);
+        await SaveBoardRows(won, open, BoardRow(input with { ExpectedSigningDate = end }, "lost"));
+
+        async Task<JsonElement> Forecast(string field, DateOnly from, DateOnly to, int count)
+        {
+            var board = await Read(client, $"/api/sales-projects/board?customerId={input.CustomerId}&dateField={field}&from={from:O}&to={to:O}");
+            Assert.Equal(count, board.GetProperty("summary").GetProperty("count").GetInt32());
+            return board.GetProperty("forecast");
+        }
+        var annual = await Forecast("expectedSigningDate", year, end, next.Year == year.Year ? 2 : 1);
+        Assert.Equal(start, annual.GetProperty("current").GetProperty("start").Deserialize<DateOnly>());
+        AssertJson(annual.GetProperty("current").GetProperty("completed"), Metric(31, 1));
+        AssertJson(annual.GetProperty("next").GetProperty("pipeline"), Metric(80, 1));
+        var created = await Forecast("createdAt", start, next.AddDays(-1), 1);
+        Assert.Equal(start, created.GetProperty("current").GetProperty("start").Deserialize<DateOnly>());
+        AssertJson(created.GetProperty("current").GetProperty("completed"), Metric(0, 0));
+        AssertJson(created.GetProperty("nextSigning"), Metric(80, 1));
+        foreach (var field in new[] { "updatedAt", "completedDate" })
+        {
+            var filtered = await Forecast(field, year, end, 1);
+            AssertJson(filtered.GetProperty("current").GetProperty("completed"), Metric(31, 1));
+            AssertJson(filtered.GetProperty("nextSigning"), Metric(0, 0));
+        }
+        var partial = await Forecast("expectedSigningDate", year.AddDays(1), end, next.Year == year.Year ? 2 : 1);
+        Assert.Equal(QuarterStart(today), partial.GetProperty("current").GetProperty("start").Deserialize<DateOnly>());
+        var last = await Forecast("expectedSigningDate", new(9999, 7, 1), new(9999, 9, 30), 0);
+        Assert.Equal(new DateOnly(9999, 10, 1), last.GetProperty("next").GetProperty("start").Deserialize<DateOnly>());
     }
 
     [Fact]
@@ -166,9 +277,6 @@ public sealed partial class SalesProjectsTests
         (await db.Users.SingleAsync(u => u.Id == admin.UserId, Token)).PrimaryDepartmentId = child.Id;
         var employee = await db.Users.SingleAsync(u => u.Id == member.UserId, Token);
         employee.PrimaryDepartmentId = led.Id;
-        static MarketingPlan Plan(Session owner, DateOnly date, decimal performance, long profit) => new() {
-            UserId = owner.UserId, Kind = "quarter", Start = date, PerformanceGoal = performance, GrossProfitGoal = profit, Version = 1
-        };
         db.MarketingPlans.AddRange(Plan(viewer, start, 0, 15), Plan(peer, start, 30.25m, 6), Plan(member, start, 5.50m, 4),
             Plan(admin, start, 100, 20), Plan(peer, next, 100.01m, 2),
             new MarketingPlan { UserId = viewer.UserId, Kind = "quarter", Start = next },
