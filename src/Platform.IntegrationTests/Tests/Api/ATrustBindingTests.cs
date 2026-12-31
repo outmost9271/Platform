@@ -68,7 +68,7 @@ public sealed class ATrustBindingTests : IDisposable
     };
 
     [Fact]
-    public async Task ManagementRequiresExplicitOptInAdminAndAntiforgeryAndRejectsAdminTargets()
+    public async Task ManagementRequiresExplicitOptInAdminAndAntiforgeryAndRejectsNonBuiltInAdminTargets()
     {
         var (admin, actor, _) = await IntegrationTestClient.CreateAdminClientAsync(_factory);
         var (client, user, _) = await IntegrationTestClient.CreateUserClientAsync(_factory, Role.User);
@@ -102,6 +102,53 @@ public sealed class ATrustBindingTests : IDisposable
         await Expect(HttpStatusCode.BadRequest, admin.PostAsJsonAsync(url,
             new { input.directoryName, input.loginName, userId = actor.Id }, Token));
         Assert.Empty((await admin.GetFromJsonAsync<Binding[]>(url, Token))!);
+    }
+
+    internal static async Task<ProfileUserInfoModel> LoginBuiltIn(HttpClient client)
+    {
+        // The development-only initializer creates this account in the test container.
+        await Expect(HttpStatusCode.OK, client.PostAsJsonAsync("/api/Account/LogIn",
+            new LoginModel { UserName = UserInfo.BuiltInAdministratorName, Password = "Admin@2022" }, Token));
+        var profile = await client.GetFromJsonAsync<ProfileUserInfoModel>("/api/Account/Profile", Token);
+        Assert.True(profile!.IsBuiltInAdministrator);
+        Assert.True(profile.CanManageATrustBindings);
+        Assert.False(profile.ATrustLogin);
+        return profile;
+    }
+
+    [Fact]
+    public async Task OnlyTheBuiltInAdministratorMayReadAndChangeItsOwnBindings()
+    {
+        using var self = _factory.CreateClient();
+        var owner = await LoginBuiltIn(self);
+        var (admin, other, _) = await IntegrationTestClient.CreateAdminClientAsync(_factory);
+        await AddCsrf(admin);
+        var url = Url(owner.UserId);
+        var input = new { directoryName = "Staff", loginName = TestDataSeeder.RandomName() };
+        await Expect(HttpStatusCode.BadRequest, self.PostAsJsonAsync(url, input, Token));
+        await AddCsrf(self);
+        await Expect(HttpStatusCode.BadRequest, self.PostAsJsonAsync(Url(other.Id), input, Token));
+        var binding = await Saved(self.PostAsJsonAsync(url, input, Token));
+        var second = await Saved(self.PostAsJsonAsync(url, new { directoryName = "West", input.loginName }, Token));
+        await Expect(HttpStatusCode.Conflict, self.PostAsJsonAsync(url, input, Token));
+        Assert.Equal(new[] { binding, second }, await self.GetFromJsonAsync<Binding[]>(url, Token));
+
+        var item = $"{url}/{binding.Id}";
+        var disable = new { enabled = false, binding.Revision };
+        await Expect(HttpStatusCode.Forbidden, admin.GetAsync(url, Token));
+        await Expect(HttpStatusCode.Forbidden, admin.PostAsJsonAsync(url, input, Token));
+        await Expect(HttpStatusCode.Forbidden, admin.PutAsJsonAsync(item, disable, Token));
+        await Expect(HttpStatusCode.Forbidden, admin.DeleteAsync($"{item}?revision={binding.Revision}", Token));
+        await Expect(HttpStatusCode.BadRequest, admin.DeleteAsync($"/api/admin/users/{owner.UserId}/password", Token));
+        await Expect(HttpStatusCode.BadRequest, admin.PutAsJsonAsync($"/api/admin/users/{owner.UserId}",
+            new { email = "other@example.local" }, Token));
+
+        var disabled = await Saved(self.PutAsJsonAsync(item, disable, Token));
+        Assert.False(disabled.Enabled);
+        await Expect(HttpStatusCode.Conflict, self.DeleteAsync($"{item}?revision={binding.Revision}", Token));
+        await Expect(HttpStatusCode.NoContent, self.DeleteAsync($"{item}?revision={disabled.Revision}", Token));
+        Assert.Equal(second, Assert.Single((await self.GetFromJsonAsync<Binding[]>(url, Token))!));
+        await Expect(HttpStatusCode.NoContent, self.DeleteAsync($"{url}/{second.Id}?revision={second.Revision}", Token));
     }
 
     [Fact]

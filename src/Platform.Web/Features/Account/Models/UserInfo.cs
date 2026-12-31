@@ -14,12 +14,13 @@ public class UserInfo : IdentityUser<Guid>
     internal const string BuiltInAdministratorAvatarUrl = "/assets/builtin-admin-avatar.png";
 
     [NotMapped]
-    public bool IsBuiltInAdministrator =>
-        string.Equals(UserName, BuiltInAdministratorName, StringComparison.OrdinalIgnoreCase);
+    public bool IsBuiltInAdministrator => IsBuiltInAdministratorName(UserName);
+
+    internal static bool IsBuiltInAdministratorName(string? userName) =>
+        string.Equals(userName, BuiltInAdministratorName, StringComparison.OrdinalIgnoreCase);
 
     internal static bool IsReservedUserName(string userName) =>
-        userName.Contains("admin", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(userName, BuiltInAdministratorName, StringComparison.OrdinalIgnoreCase);
+        userName.Contains("admin", StringComparison.OrdinalIgnoreCase) || IsBuiltInAdministratorName(userName);
 
     internal bool ChangesBuiltInIdentity(string? userName, string? realName) =>
         IsBuiltInAdministrator && (userName is not null && userName != UserName ||
@@ -112,6 +113,9 @@ public class UserInfo : IdentityUser<Guid>
     {
         // use SetUserNameAsync and SetEmailAsync to update UserName and Email
         Bio = model.Bio ?? Bio;
+        // Reactivation or restoring the previous role must not revive sessions or pending identity choices.
+        if (model.Active is false || model.Role is { } role && role != Role)
+            SecurityStamp = Guid.NewGuid().ToString();
         Role = model.Role ?? Role;
         Position = model.Position ?? Position;
         RealName = model.RealName ?? RealName;
@@ -121,7 +125,6 @@ public class UserInfo : IdentityUser<Guid>
         {
             IsDisabled = !active;
             if (active) EmailConfirmed = true; // Admin approval also activates pending registrations.
-            else SecurityStamp = Guid.NewGuid().ToString(); // Revoke sessions even after reactivation.
         }
 
         if (model.PrimaryDepartmentIdSet)
