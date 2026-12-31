@@ -126,6 +126,31 @@
   }
 }
 
+.breakdownTarget {
+  cursor: help;
+  text-decoration: underline dotted var(--mantine-color-dimmed) 1px;
+  text-underline-offset: 4px;
+}
+
+.breakdown {
+  display: grid;
+  gap: 4px;
+  padding: 4px;
+  font-variant-numeric: tabular-nums;
+
+  & > span {
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
+  }
+
+  & > span:last-child {
+    padding-block-start: 4px;
+    border-block-start: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+    font-weight: 650;
+  }
+}
+
 .rate {
   font-size: var(--mantine-font-size-sm);
   font-weight: 650;

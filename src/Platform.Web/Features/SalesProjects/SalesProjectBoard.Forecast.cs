@@ -1,7 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Platform.Web.Features.Customers;
+using Platform.Web.Features.DirectorySync;
 using Platform.Web.Features.MarketingPlans;
+using Platform.Web.Features.SalesOrders;
 using Platform.Web.Features.SalesProjects.Models;
+using Platform.Web.Security;
 
 namespace Platform.Web.Features.SalesProjects;
 
@@ -28,9 +31,8 @@ internal static partial class SalesProjectBoard
     private sealed record Goals(decimal Performance, decimal GrossProfit);
 
     private static async Task<Dictionary<DateOnly, Goals>> LoadGoals(AppDbContext db, SalesProjectListQuery filter,
-        Guid actorId, DateOnly current, DateOnly next, CancellationToken token)
+        Guid actorId, MarketingAccess? access, DateOnly current, DateOnly next, CancellationToken token)
     {
-        var access = await MarketingAccess.ForActor(db, actorId, token);
         if (access == null) return [];
 
         // Authorize the entire selection, even people without a matching project or a filled plan.
@@ -55,16 +57,54 @@ internal static partial class SalesProjectBoard
         return await goals.ToDictionaryAsync(g => g.Start, g => new Goals(g.Performance, g.GrossProfit), token);
     }
 
+    private readonly record struct OrderTotals(decimal? Amount, decimal? Profit)
+    {
+        public static OrderTotals Zero => new(0, 0);
+    }
+
+    // Keep the project stream one row per project even when a win owns several orders.
+    // A restricted value is null, never a zero that would silently understate the forecast.
+    private static async Task<Dictionary<Guid, OrderTotals>> LoadOrders(AppDbContext db, IQueryable<SalesProject> projects,
+        ForecastSelection selection, SyncHistory history, bool canReadAmounts, bool admin, CancellationToken token)
+    {
+        var orders = from p in projects
+            where p.Result == "won" && p.CompletedDate >= selection.Current.Start && p.CompletedDate <= selection.Next.End
+            join link in db.Set<SalesProjectOrder>() on p.Id equals link.ProjectId
+            join order in db.Set<SalesOrder>() on link.OrderId equals order.Id
+            join customer in db.Customers on p.CustomerId equals customer.Id
+            where order.Active && order.CustomerName == customer.FullName
+            select new { p.Id, Amount = canReadAmounts ? order.Amount : null, Fields = admin ? order.WebFields : null };
+        var totals = new Dictionary<Guid, OrderTotals>();
+        await foreach (var order in orders.AsAsyncEnumerable().WithCancellation(token))
+        {
+            var prior = totals.GetValueOrDefault(order.Id, OrderTotals.Zero);
+            totals[order.Id] = new(canReadAmounts ? prior.Amount + (order.Amount ?? 0) : null,
+                admin ? prior.Profit + SalesOrder.GrossProfit(history, order.Fields) : null);
+        }
+        return totals;
+    }
+
+    private readonly record struct ForecastTotal(decimal? Amount, int Count);
+    private sealed class ProfitBreakdown
+    {
+        public decimal? Completed { get; set; } = 0;
+        public decimal Committed { get; set; }
+        public decimal LowRisk { get; set; }
+    }
+
     private sealed class Quarter(MarketingPeriod period, Goals? goals)
     {
         private readonly DateOnly end = period.End;
         public DateOnly Start { get; } = period.Start;
         public decimal? PerformanceGoal => goals?.Performance;
         public decimal? GrossProfitGoal => goals?.GrossProfit;
-        public AmountCount Completed { get; private set; }
-        public AmountCount Predicted => Completed + Committed + LowRisk;
+        public ForecastTotal Completed { get; private set; } = new(0, 0);
+        public ForecastTotal Predicted => new(Completed.Amount + Committed.Amount + LowRisk.Amount,
+            Completed.Count + Committed.Count + LowRisk.Count);
         public AmountCount Important { get; private set; }
-        public AmountCount GrossProfit { get; private set; }
+        public ProfitBreakdown ProfitBreakdown { get; } = new();
+        public ForecastTotal GrossProfit => new(ProfitBreakdown.Completed + ProfitBreakdown.Committed + ProfitBreakdown.LowRisk,
+            Predicted.Count);
         public AmountCount Committed { get; private set; }
         public AmountCount LowRisk { get; private set; }
         public AmountCount OtherSprint { get; private set; }
@@ -74,15 +114,10 @@ internal static partial class SalesProjectBoard
 
         public bool Contains(DateOnly date) => date >= Start && date <= end;
 
-        private void AddProfit(ProjectQuote? quote)
+        public void AddWin(OrderTotals orders)
         {
-            if (quote != null) GrossProfit += quote.Total - quote.CostTotal;
-        }
-
-        public void AddWin(ProjectQuote quote)
-        {
-            Completed += quote.Total;
-            AddProfit(quote);
+            Completed = new(Completed.Amount + orders.Amount, Completed.Count + 1);
+            ProfitBreakdown.Completed += orders.Profit;
         }
 
         public void AddOpen(Row row)
@@ -90,18 +125,23 @@ internal static partial class SalesProjectBoard
             if (row.IsImportant) Important += row.Amount;
             switch (row.Status)
             {
-                case "committed": Committed += row.Amount; break;
-                case "sprint" when row.IsLowRisk: LowRisk += row.Amount; break;
-                case "sprint": OtherSprint += row.Amount; return;
-                case "highRisk": HighRisk += row.Amount; return;
+                case "committed":
+                    Committed += row.Amount;
+                    ProfitBreakdown.Committed += row.EstimatedGrossProfit;
+                    break;
+                case "sprint" when row.IsLowRisk:
+                    LowRisk += row.Amount;
+                    ProfitBreakdown.LowRisk += row.EstimatedGrossProfit;
+                    break;
+                case "sprint": OtherSprint += row.Amount; break;
+                case "highRisk": HighRisk += row.Amount; break;
                 default: throw new InvalidOperationException("未知项目状态");
             }
-            // Only predicted projects with an effective quote contribute to profit coverage.
-            AddProfit(row.Quote.Approved);
         }
     }
 
-    private sealed class Forecast(MarketingPeriod week, MarketingPeriod month, Quarter current, Quarter next)
+    private sealed class Forecast(MarketingPeriod week, MarketingPeriod month, Quarter current, Quarter next,
+        Dictionary<Guid, OrderTotals> orders)
     {
         public Quarter Current { get; } = current;
         public Quarter Next { get; } = next;
@@ -110,14 +150,18 @@ internal static partial class SalesProjectBoard
         public AmountCount CreatedAndWon { get; private set; }
         public AmountCount NextSigning { get; private set; }
 
-        public static async Task<Forecast> Create(AppDbContext db, SalesProjectListQuery filter, Guid actorId,
-            DateOnly today, ForecastSelection? selection, CancellationToken token)
+        public static async Task<Forecast> Create(AppDbContext db, IQueryable<SalesProject> projects, SalesProjectListQuery filter,
+            Guid actorId, DateOnly today, ForecastSelection? selection, SyncHistory history, CancellationToken token)
         {
             selection ??= new(MarketingPeriod.Containing("quarter", today), null);
-            var goals = await LoadGoals(db, filter, actorId, selection.Current.Start, selection.Next.Start, token);
+            var access = await MarketingAccess.ForActor(db, actorId, token);
+            var goals = await LoadGoals(db, filter, actorId, access, selection.Current.Start, selection.Next.Start, token);
+            var admin = access?.IsAdmin == true;
+            var canReadAmounts = admin || await PermissionCatalog.HasGrantAsync(db, actorId, PermissionCatalog.SalesOrdersAccess, token);
+            var orders = await LoadOrders(db, projects, selection, history, canReadAmounts, admin, token);
             Quarter WithGoals(MarketingPeriod period) => new(period, goals.GetValueOrDefault(period.Start));
             return new(MarketingPeriod.Containing("week", today), MarketingPeriod.Containing("month", today),
-                WithGoals(selection.Current), WithGoals(selection.Next));
+                WithGoals(selection.Current), WithGoals(selection.Next), orders);
         }
 
         private Quarter? At(DateOnly date) => Current.Contains(date) ? Current : Next.Contains(date) ? Next : null;
@@ -131,10 +175,10 @@ internal static partial class SalesProjectBoard
             var signing = At(row.SigningDate);
             if (signing == Next) NextSigning += row.Amount;
             if (row.Result == "open") signing?.AddOpen(row);
-            if (row.Result == "won" && row.Quote.Approved is { } quote && row.CompletedDate is { } date && At(date) is { } won)
+            if (row.Result == "won" && row.CompletedDate is { } date && At(date) is { } won)
             {
-                won.AddWin(quote);
-                if (won == Current && Current.Contains(created)) CreatedAndWon += quote.Total;
+                won.AddWin(orders.GetValueOrDefault(row.Facts.Id, OrderTotals.Zero));
+                if (won == Current && Current.Contains(created) && row.Quote.Approved is { } quote) CreatedAndWon += quote.Total;
             }
         }
     }

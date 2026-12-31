@@ -3,7 +3,6 @@ using System.Data;
 using System.Net.Mime;
 using System.Security.Claims;
 using System.Security.Cryptography;
-using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
@@ -83,7 +82,7 @@ public sealed class SalesOrdersController(AppDbContext db) : ControllerBase
             // The source project name is not an identity. Only follow a confirmed local link.
             linkedProjectId = canReadProjects ? db.Set<SalesProjectOrder>().Where(link => link.OrderId == o.Id)
                 .Select(link => (Guid?)link.ProjectId).SingleOrDefault() : null,
-            webFields = ReadProtected<Dictionary<string, string?>>(history, admin ? o.WebFields : null),
+            webFields = SalesOrder.ReadForDisplay<Dictionary<string, string?>>(history, admin ? o.WebFields : null),
             contractFiles = ContractList(history, admin ? o.ContractFiles : null)
         }).SingleOrDefaultAsync(token);
         return order == null ? NotFound() : Ok(order);
@@ -126,17 +125,9 @@ public sealed class SalesOrdersController(AppDbContext db) : ControllerBase
 
     private static SalesOrderContract[]? ReadContracts(SyncHistory history, string? snapshot)
     {
-        var files = ReadProtected<SalesOrderContract[]>(history, snapshot);
+        var files = SalesOrder.ReadForDisplay<SalesOrderContract[]>(history, snapshot);
         if (files is not { Length: > 0 }) return null;
         var ids = new HashSet<string>(StringComparer.Ordinal);
         return files.All(f => f is { IsValid: true } && ids.Add(f.Id)) ? files : null;
-    }
-
-    // A damaged supplement is unavailable for display/download; sync still reads snapshots strictly.
-    private static T? ReadProtected<T>(SyncHistory history, string? snapshot) where T : class
-    {
-        if (snapshot == null) return null;
-        try { return history.Read<T>(snapshot); }
-        catch (Exception ex) when (ex is CryptographicException or JsonException or FormatException) { return null; }
     }
 }

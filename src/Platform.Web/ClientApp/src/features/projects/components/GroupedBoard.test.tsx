@@ -20,7 +20,8 @@ const metric = (amount: number, count: number) => ({ amount, count })
 const quarter: ForecastQuarter = {
   start: '2026-10-01', performanceGoal: 1000000, grossProfitGoal: 200000,
   completed: metric(400000, 2), predicted: metric(900000, 4), important: metric(500000, 1),
-  grossProfit: metric(220000, 3), committed: metric(300000, 1), lowRisk: metric(200000, 1),
+  grossProfit: metric(220000, 4), profitBreakdown: { completed: 120000, committed: 70000, lowRisk: 30000 },
+  committed: metric(300000, 1), lowRisk: metric(200000, 1),
   otherSprint: metric(100000, 1), highRisk: metric(150000, 1), pipeline: metric(750000, 4), gap: 5250000,
 }
 

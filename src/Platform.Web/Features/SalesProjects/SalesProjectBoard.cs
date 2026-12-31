@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Platform.Web.Features.DirectorySync;
 using Platform.Web.Features.SalesProjects.Models;
 
 namespace Platform.Web.Features.SalesProjects;
@@ -39,7 +40,7 @@ internal static partial class SalesProjectBoard
         return (pending, approved is { Total: > 0, CostTotal: >= 0 } ? approved : null);
     }
 
-    private sealed record Row(Guid CustomerId, decimal Amount, int Stage, string Status, string Type, string Result,
+    private sealed record Row(Guid CustomerId, decimal Amount, decimal EstimatedGrossProfit, int Stage, string Status, string Type, string Result,
         DateOnly SigningDate, DateOnly? CompletedDate, DateTimeOffset CreatedAt, bool IsImportant, bool IsLowRisk,
         Guid OwnerId, string OwnerName, Facts Facts)
     {
@@ -133,9 +134,9 @@ internal static partial class SalesProjectBoard
         keys.ToDictionary(key => key, key => new Group(key));
 
     internal static async Task<object> Load(AppDbContext db, IQueryable<SalesProject> projects, SalesProjectListQuery filter,
-        Guid actorId, DateOnly today, ForecastSelection? selection, CancellationToken token)
+        Guid actorId, DateOnly today, ForecastSelection? selection, SyncHistory history, CancellationToken token)
     {
-        var forecast = await Forecast.Create(db, filter, actorId, today, selection, token);
+        var forecast = await Forecast.Create(db, projects, filter, actorId, today, selection, history, token);
         var signingRange = selection?.SigningRange;
         var summary = new Metrics();
         var stages = Enumerable.Range(1, SalesProjectRules.ClosedStage).Select(n => new Group(n.ToString(CultureInfo.InvariantCulture))).ToArray();
@@ -147,7 +148,7 @@ internal static partial class SalesProjectBoard
         var rows = from p in projects
             join u in db.Users on p.OwnerId equals u.Id
             join facts in ContentFacts(db) on p.Id equals facts.Id
-            select new Row(p.CustomerId, p.OpportunityAmount, p.Stage, p.ProjectStatus, p.ProjectType, p.Result,
+            select new Row(p.CustomerId, p.OpportunityAmount, p.EstimatedGrossProfit, p.Stage, p.ProjectStatus, p.ProjectType, p.Result,
                 p.ExpectedSigningDate, p.CompletedDate, p.CreatedAt, p.IsImportant, p.IsLowRisk,
                 p.OwnerId, u.RealName == "" ? u.UserName! : u.RealName, facts);
         await foreach (var row in rows.AsAsyncEnumerable().WithCancellation(token))

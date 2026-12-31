@@ -1,4 +1,4 @@
-import { Progress, Table } from '@mantine/core'
+import { Progress, Table, Tooltip } from '@mantine/core'
 import { mdiStar } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { planAttainment } from '@Features/marketing/public/attainment'
@@ -13,8 +13,8 @@ function quarterLabel(start: string) {
   return `${start.slice(0, 4)} ${quarterOf(start)}`
 }
 
-function attainment(amount: number, goal: number | null) {
-  if (goal === null || goal <= 0) return null
+function attainment(amount: number | null, goal: number | null) {
+  if (amount === null || goal === null || goal <= 0) return null
   return (amount * 100) / goal
 }
 
@@ -43,6 +43,47 @@ function rateTone(rate: number | null, amount: number): 'positive' | 'negative' 
   return undefined
 }
 
+function AttainmentRate({ amount, goal }: { amount: number | null; goal: number | null }) {
+  return (
+    <span className={css.rate} data-tone={amount === null ? 'muted' : rateTone(attainment(amount, goal), amount)}>
+      {amount === null ? '—' : planAttainment(amount, goal)}
+    </span>
+  )
+}
+
+function ForecastFigure({ quarter, profit = false }: { quarter: ForecastQuarter; profit?: boolean }) {
+  const text = useBilingualText()
+  const total = profit ? quarter.grossProfit.amount : quarter.predicted.amount
+  const parts = profit ? quarter.profitBreakdown : {
+    completed: quarter.completed.amount, committed: quarter.committed.amount, lowRisk: quarter.lowRisk.amount,
+  }
+  const unavailable = profit ? text('仅管理员可见', 'Admins only') : text('需销售订单权限', 'Order access required')
+  const rows = [
+    [text('当前完成（赢单）', 'Closed won'), parts.completed === null ? unavailable : formatMoney(parts.completed)],
+    [text('必签', 'Committed'), formatMoney(parts.committed)],
+    [text('冲刺勾选（低风险）', 'Stretch (low risk)'), formatMoney(parts.lowRisk)],
+    [text('合计', 'Total'), total === null ? '—' : formatMoney(total)],
+  ]
+  const breakdown = (
+    <span className={css.breakdown}>
+      {rows.map(([label, value]) => <span key={label}>{label}<span>{value}</span></span>)}
+    </span>
+  )
+  return (
+    <Tooltip label={breakdown} withArrow events={{ hover: true, focus: true, touch: false }}>
+      <span
+        tabIndex={0}
+        className={`${profit ? css.subAmount : css.kpiFigure} ${css.breakdownTarget}`}
+        data-negative={total !== null && total < 0 || undefined}
+        aria-label={profit ? text('预测毛利完成组成', 'Projected gross profit breakdown') : text('预测完成组成', 'Projected close breakdown')}
+        aria-description={rows.map((row) => row.join(' ')).join(' · ')}
+      >
+        {total === null ? '—' : <>{wanNumber(total, 'fixed2')}<small>{text('万', '×10k')}</small></>}
+      </span>
+    </Tooltip>
+  )
+}
+
 function MetricPairCell({ metric }: { metric: ForecastMetric }) {
   return (
     <span title={formatMoney(metric.amount)}>
@@ -60,12 +101,8 @@ export function QuarterForecast({ data }: { data: ProjectForecast }) {
   const unitWan = text('万', '×10k')
   const countUnit = text('个', '')
 
-  const completedRate = attainment(current.completed.amount, current.performanceGoal)
-  const predictedRate = attainment(current.predicted.amount, current.performanceGoal)
-  const profitRate = attainment(current.grossProfit.amount, current.grossProfitGoal)
-
-  const completedBar = clampPercent(completedRate)
-  const predictedBar = clampPercent(predictedRate)
+  const completedBar = clampPercent(attainment(current.completed.amount, current.performanceGoal))
+  const predictedBar = clampPercent(attainment(current.predicted.amount, current.performanceGoal))
   const incrementalBar = Math.max(0, predictedBar - completedBar)
 
   const formatGoal = (goal: number | null) =>
@@ -109,19 +146,17 @@ export function QuarterForecast({ data }: { data: ProjectForecast }) {
           <div className={css.primaryPair}>
             <div className={css.kpiWell}>
               <div className={css.kpiTop}>
-                <span className={css.kpiLabel} title={text('按实际完结日期统计赢单业绩', 'Won sales by closing date')}>
+                <span className={css.kpiLabel} title={text('按实际完结日期汇总赢单关联的销售订单金额', 'Linked order amounts by closing date')}>
                   {text('当前完成', 'Closed won')}
                 </span>
                 <span>{current.completed.count} {countUnit}</span>
               </div>
               <div className={css.kpiNumbers}>
-                <span className={css.kpiFigure} title={formatMoney(current.completed.amount)}>
-                  {wanNumber(current.completed.amount, 'fixed2')}
-                  <small>{unitWan}</small>
+                <span className={css.kpiFigure} title={current.completed.amount === null
+                  ? text('需销售订单权限', 'Order access required') : formatMoney(current.completed.amount)}>
+                  {current.completed.amount === null ? '—' : <>{wanNumber(current.completed.amount, 'fixed2')}<small>{unitWan}</small></>}
                 </span>
-                <span className={css.rate} data-tone={rateTone(completedRate, current.completed.amount)}>
-                  {planAttainment(current.completed.amount, current.performanceGoal)}
-                </span>
+                <AttainmentRate amount={current.completed.amount} goal={current.performanceGoal} />
               </div>
               <Progress.Root size={5} aria-hidden="true">
                 {completedBar > 0 && <Progress.Section value={completedBar} color="var(--app-measure)" />}
@@ -139,13 +174,8 @@ export function QuarterForecast({ data }: { data: ProjectForecast }) {
                 <span>{current.predicted.count} {countUnit}</span>
               </div>
               <div className={css.kpiNumbers}>
-                <span className={css.kpiFigure} title={formatMoney(current.predicted.amount)}>
-                  {wanNumber(current.predicted.amount, 'fixed2')}
-                  <small>{unitWan}</small>
-                </span>
-                <span className={css.rate} data-tone={rateTone(predictedRate, current.predicted.amount)}>
-                  {planAttainment(current.predicted.amount, current.performanceGoal)}
-                </span>
+                <ForecastFigure quarter={current} />
+                <AttainmentRate amount={current.predicted.amount} goal={current.performanceGoal} />
               </div>
               <Progress.Root size={5} aria-hidden="true">
                 {completedBar > 0 && <Progress.Section value={completedBar} color="var(--app-measure)" />}
@@ -185,21 +215,10 @@ export function QuarterForecast({ data }: { data: ProjectForecast }) {
                 </span>
               </div>
               <div className={css.subValueRow}>
-                <span
-                  className={css.subAmount}
-                  data-negative={current.grossProfit.amount < 0 || undefined}
-                  title={formatMoney(current.grossProfit.amount)}
-                >
-                  {wanNumber(current.grossProfit.amount, 'fixed2')}
-                  <small>{unitWan}</small>
-                </span>
+                <ForecastFigure quarter={current} profit />
                 <span className={css.subMeta}>
-                  <span className={css.rate} data-tone={rateTone(profitRate, current.grossProfit.amount)}>
-                    {planAttainment(current.grossProfit.amount, current.grossProfitGoal)}
-                  </span>
-                  <span title={text('含生效报价项目数 / 预测项目数', 'Approved quotes / projected projects')}>
-                    {current.grossProfit.count} / {current.predicted.count} {countUnit}
-                  </span>
+                  <AttainmentRate amount={current.grossProfit.amount} goal={current.grossProfitGoal} />
+                  <span>{current.grossProfit.count} {countUnit}</span>
                 </span>
               </div>
             </div>

@@ -8,6 +8,7 @@ using Npgsql;
 using Platform.Web.Features.Account.Models;
 using Platform.Web.Features.Channels.Models;
 using Platform.Web.Features.Customers;
+using Platform.Web.Features.DirectorySync;
 using Platform.Web.Features.SalesProjects.Models;
 using Platform.Web.Security;
 
@@ -151,7 +152,8 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
         var today = BusinessDate.Today;
         if (FilterProjects(filter, out var projects, out _, out var selection, today) is { } error) return error;
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
-        return Ok(await SalesProjectBoard.Load(db, projects, filter, ActorId, today, selection, token));
+        var history = HttpContext.RequestServices.GetRequiredService<SyncHistory>();
+        return Ok(await SalesProjectBoard.Load(db, projects, filter, ActorId, today, selection, history, token));
     }
 
     [HttpGet]

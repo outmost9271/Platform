@@ -17,15 +17,17 @@ export interface OpenMetrics {
 }
 
 export type ForecastMetric = { amount: number; count: number }
+type ForecastTotal = { amount: number | null; count: number }
 
 export interface ForecastQuarter {
   start: string
   performanceGoal: number | null
   grossProfitGoal: number | null
-  completed: ForecastMetric
-  predicted: ForecastMetric
+  completed: ForecastTotal
+  predicted: ForecastTotal
   important: ForecastMetric
-  grossProfit: ForecastMetric
+  grossProfit: ForecastTotal
+  profitBreakdown: { completed: number | null; committed: number; lowRisk: number }
   committed: ForecastMetric
   lowRisk: ForecastMetric
   otherSprint: ForecastMetric

@@ -23,7 +23,8 @@ const orders: ProjectSalesOrder[] = [
 function boardForecast(sprintCount: number, amount: number, riskCount = 0) {
   const zero = { count: 0, amount: 0 }
   const next = { start: '2027-01-01', performanceGoal: null, grossProfitGoal: null, completed: zero, predicted: zero,
-    important: zero, grossProfit: zero, committed: zero, lowRisk: zero, otherSprint: zero, highRisk: zero, pipeline: zero, gap: null }
+    important: zero, grossProfit: zero, profitBreakdown: { completed: 0, committed: 0, lowRisk: 0 },
+    committed: zero, lowRisk: zero, otherSprint: zero, highRisk: zero, pipeline: zero, gap: null }
   const current = { ...next, start: '2026-10-01', otherSprint: { count: sprintCount, amount: sprintCount * amount },
     highRisk: { count: riskCount, amount: riskCount * amount }, pipeline: { count: sprintCount + riskCount, amount: (sprintCount + riskCount) * amount } }
   return { current, next, weekNew: zero, monthNew: zero, createdAndWon: zero, nextSigning: zero }
@@ -294,6 +295,16 @@ test('project-views', { tag: '@默认项目看板；只看星标与阶段筛选�
   await quarters.getByText('Q4', { exact: true }).click()
   await expect(page.getByText('2025-10-01 – 2025-12-31')).toBeVisible()
   const board = page.getByRole('region', { name: '项目看板', exact: true })
+  for (const label of ['预测完成组成', '预测毛利完成组成']) {
+    await board.getByLabel(label, { exact: true }).hover()
+    const tip = page.getByRole('tooltip')
+    await expect(tip).toContainText('当前完成（赢单）')
+    await expect(tip).toContainText('必签')
+    await expect(tip).toContainText('冲刺勾选（低风险）')
+    await expect(tip).toContainText('合计')
+    await board.getByText('季度业绩预测', { exact: true }).hover()
+    await expect(tip).toBeHidden()
+  }
   const starred = page.getByRole('button', { name: '只看星标' })
   await expect(board.getByRole('region', { name: '冲刺项目' }).getByRole('img', { name: '重要项目' })).toBeVisible()
   await expect(board.getByRole('region', { name: '高风险项目' })).toContainText('暂无项目')

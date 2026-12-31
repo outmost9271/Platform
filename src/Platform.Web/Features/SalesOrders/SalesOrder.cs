@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Platform.Web.Features.DirectorySync;
 
@@ -30,6 +33,21 @@ internal sealed class SalesOrder
 
     internal static Dictionary<string, string?>? ReadWebFields(SyncHistory history, string? snapshot) =>
         snapshot == null ? null : history.Read<Dictionary<string, string?>>(snapshot);
+
+    // A damaged supplement is unavailable for display; sync still reads snapshots strictly.
+    internal static T? ReadForDisplay<T>(SyncHistory history, string? snapshot) where T : class
+    {
+        if (snapshot == null) return null;
+        try { return history.Read<T>(snapshot); }
+        catch (Exception ex) when (ex is CryptographicException or JsonException or FormatException) { return null; }
+    }
+
+    internal static decimal GrossProfit(SyncHistory history, string? snapshot)
+    {
+        var value = ReadForDisplay<Dictionary<string, string?>>(history, snapshot)?.GetValueOrDefault("grossProfit");
+        return decimal.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+            CultureInfo.InvariantCulture, out var amount) ? amount : 0m;
+    }
 
     internal static void Configure(ModelBuilder model)
     {
