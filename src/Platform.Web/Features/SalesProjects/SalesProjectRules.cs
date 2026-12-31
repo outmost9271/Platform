@@ -112,7 +112,10 @@ public static class SalesProjectRules
     {
         var result = data.Fields.GetValueOrDefault("项目结果", "");
         if (earlyClosing && result == "won") return "提前完结只能选择输单或无效，赢单请回退后按正常流程推进";
-        return result.Length > 0 && !IsCompletionResult(result) ? "请选择有效的项目结果" : null;
+        if (result.Length > 0 && !IsCompletionResult(result)) return "请选择有效的项目结果";
+        if (result != "won") return data.SalesOrderIds == null ? null : "仅赢单可以关联销售订单";
+        if (data.SalesOrderIds is not { Length: > 0 } ids) return "赢单请至少选择一张销售订单";
+        return ids.Contains(Guid.Empty) || ids.Distinct().Count() != ids.Length ? "请选择有效的销售订单，不能重复" : null;
     }
 
     internal static bool BlocksSubmission(ProjectQuote quote) => quote.Status is "pending" or "approved";
