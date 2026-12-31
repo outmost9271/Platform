@@ -232,7 +232,7 @@ export function stageRollback(project: ProjectDetail, meta: ProjectMetadata) {
   const targets = projectSteps(project, meta).filter(step => !step.current && !step.future).map(step => step.stage)
   if (!targets.length) return null
   const { pending, approved } = projectQuotes(project.content.quotes)
-  return { targets, pending: !!pending, approved: !!approved }
+  return { targets, pending: !!pending, approved }
 }
 
 export function stageGaps(stage: StageDefinition, draft: StageDraft) {

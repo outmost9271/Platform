@@ -14,7 +14,7 @@ import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { useProjectResults, useQuoteLabels, useStageFieldLabel, useStageText } from '../model/projectLabels'
 import { formatMoney } from '@Shared/utils/currency'
-import { activeBid, quoteStage } from '../model/bidDraft'
+import { activeBid, approvedWithdrawalHint, quoteStage } from '../model/bidDraft'
 import { computeGrossProfit } from '../model/quoteMath'
 import { useProjectMutation } from '../hooks/useProjectMutation'
 import { closingStage, projectQuotes, projectSteps, stageCommand, stageDraft, stageGaps, stageRollback, type StageDraft } from '../model/workflow'
@@ -110,8 +110,10 @@ function RollbackDialog({ project, meta, onChange, current, selected, options, d
       </>}
       <Text size="sm" c="dimmed">{text('已保存的内容和勾选会保留。回退后，项目需从该阶段重新逐步推进。',
         'Saved details and checks are kept. Advance through the stages again from the selected stage.')}</Text>
-      {options.approved && <Alert color="orange">{text('回退不会撤回已通过的报价单。如需更换，请由原提交人在引导采购阶段撤回，再提交其他报价单。',
-        'Moving back keeps the approved quote. To replace it, the original submitter must withdraw it at procurement guidance before another quote can be submitted.')}</Alert>}
+      {options.approved && <Alert color="orange">
+        {text('回退后原报价单仍然生效，更换前须先撤回。', 'Moving back keeps the approved quote. Withdraw it before submitting a replacement. ')}
+        {approvedWithdrawalHint(options.approved, text)}
+      </Alert>}
       {feedback}
       <FormActions cancelLabel={text('取消', 'Cancel')} onCancel={dismiss} submitLabel={text('确认回退', 'Confirm move')}
         submitColor="orange" onSubmitClick={confirm} saving={busy} cancelDisabled={busy} submitDisabled={conflict} />
@@ -150,8 +152,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
   const { quotes } = project.content
   const { latestSaved, approved, pending } = projectQuotes(quotes)
   const editing = !closed && viewingCurrent && (meta.isAdmin || meta.userId === project.ownerId)
-  const awaitingVerification = pending?.historicalReview === true
-  const canStartEarly = editing && !awaitingVerification && project.stage >= 1 && project.stage < closingStage
+  const canStartEarly = editing && project.stage >= 1 && project.stage < closingStage
   const shown = viewingCurrent ? draft : stageDraft(project, step)
   const gaps = stageGaps(step, shown)
   const fieldLabel = useStageFieldLabel()
@@ -163,7 +164,7 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
     ? computeGrossProfit(approved.total, approved.costTotal) : null
   const quoteLabels = useQuoteLabels()
   const [quoteLabel, quoteColor] = quote ? quoteLabels[quote.status] : [text('未编制', 'Not created'), 'gray']
-  const needsApproval = awaitingVerification || (project.stage === quoteStage && !approved)
+  const needsApproval = project.stage === quoteStage && !approved
   const tasks = step.tasks
   function changeTask(task: string, checked: boolean) {
     if (!editing || busy || !tasks.includes(task)) return
@@ -213,8 +214,6 @@ export default function ProjectJourney({ project, meta, onChange, onLock, onQuot
 
   function approvalHint() {
     if (!needsApproval) return null
-    if (awaitingVerification) return text('请由指定管理员在「报价审批 → 历史核价」核实此单后再推进。',
-      'The assigned administrator must verify this historical quote in Quote reviews before advancing.')
     if (quote?.status === 'pending') {
       if (dirty || gaps.fields || gaps.tasks) return text(
         `${quote.code} 审批中，还需等待全部通过。`, `${quote.code} is in review. Wait for all approvals.`)

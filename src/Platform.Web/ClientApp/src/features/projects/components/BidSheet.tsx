@@ -1,4 +1,4 @@
-import { Alert, Anchor, Group, Stack, Text, Textarea, TextInput, Title } from '@mantine/core'
+import { Anchor, Group, Stack, Text, Textarea, TextInput, Title } from '@mantine/core'
 import { mdiCashMinus, mdiChartLine, mdiPercentOutline, mdiReceiptTextOutline } from '@mdi/js'
 import type { ReactNode } from 'react'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
@@ -8,6 +8,7 @@ import { formatDateTime } from '@Shared/utils/businessDate'
 import { formatMoney } from '@Shared/utils/currency'
 import type { ProjectDetail, ProjectQuote } from '../api/projectApi'
 import type { BidDraft, BidReport, SimpleBidDraft, SimpleBidReport } from '../model/bidDraft'
+import { quoteSubmitterLabel } from '../model/projectLabels'
 import { replaceProducts } from '../model/quotePricing'
 import { ContractChain, type QuoteChannels } from './ContractChain'
 import { QuotePricing } from './QuotePricing'
@@ -63,7 +64,7 @@ function BidOverview({ project, quote, report, renderInput }: {
         <div><dt>{submitted ? text('提交时项目名称', 'Project at submission') : text('项目名称', 'Project')}</dt><dd>{submitted ? quote.projectName : project.name}</dd></div>
         <div><dt>{text('客户', 'Customer')}</dt><dd>{submitted ? quote.customerName : project.customerName}</dd></div>
         {submitted ? <>
-          <div><dt>{text('提交人', 'Submitted by')}</dt><dd>{quote.submittedByName}</dd></div>
+          <div><dt>{text('提交人', 'Submitted by')}</dt><dd>{quoteSubmitterLabel(quote)}</dd></div>
           <div><dt>{text('提交时间', 'Submitted at')}</dt><dd>{formatDateTime(quote.submittedAt)}</dd></div>
         </> : <>
           <div><dt>{text('负责销售', 'Sales owner')}</dt><dd>{project.ownerName}</dd></div>
@@ -122,13 +123,6 @@ export function SimpleBidSheet({ project, quote, draft, report, change, attempte
     <BidOverview project={project} quote={quote} report={report} renderInput={change ? renderInput : undefined} />
     {change && <Text size="sm" c="dimmed">{text('修改毛利金额或毛利率时，出货价格不变，拿货成本自动换算到分。毛利率按实际金额计算。',
       'Changing profit or margin keeps the sale price fixed. Cost is rounded to cents and the actual margin is recalculated.')}</Text>}
-    {quote.historicalReview && <Alert title={text('AI 助手手动补录', 'Entered manually by the AI assistant')}>
-      <Stack gap="xs">
-        <Text size="sm" className={styles.prose}>{quote.note}</Text>
-        {quote.status === 'pending' && <Text size="sm" fw={600}>{text('请管理员到「报价审批」核价确认。',
-          'An administrator must verify the price in Quote approvals.')}</Text>}
-      </Stack>
-    </Alert>}
   </>
 }
 

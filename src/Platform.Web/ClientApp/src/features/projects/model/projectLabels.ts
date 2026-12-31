@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { useLanguage } from '@Shared/i18n/I18n'
 import { formatMoney } from '@Shared/utils/currency'
-import type { Choice, ProjectStatus, ProjectSummary, ProjectType, QuoteStatus, StageDefinition } from '../api/projectApi'
+import type { Choice, ProjectQuote, ProjectStatus, ProjectSummary, ProjectType, QuoteStatus, StageDefinition } from '../api/projectApi'
 import { closedStage } from './workflow'
 
 export const formatOpportunityAmount = (value: number) => Number.isFinite(value) ? formatMoney(value) : '—'
@@ -18,6 +18,10 @@ export function useProjectResults(): Record<string, string> {
   if (language === 'zh-TW') return { open: '進行中', won: '贏單', lost: '輸單', invalid: '無效' }
   if (locale === 'zh') return { open: '进行中', won: '赢单', lost: '输单', invalid: '无效' }
   return { open: 'Open', won: 'Won', lost: 'Lost', invalid: 'Invalid' }
+}
+
+export function quoteSubmitterLabel({ submittedBy, submittedByName }: ProjectQuote) {
+  return submittedBy === null ? '—' : submittedByName || '—'
 }
 
 export function useQuoteLabels(): Record<QuoteStatus, [string, string]> {

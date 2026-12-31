@@ -360,9 +360,9 @@ describe('项目建档与阶段边界', () => {
   it('回退时按整组单据识别审批锁和仍生效的已通过报价，不受新建草稿影响', () => {
     const withQuote = (status: 'pending' | 'approved' | 'withdrawn') => ({ ...standard, stage: status === 'approved' ? 5 : 4,
       content: { ...standard.content, quotes: [{ ...approvedQuote, status }, draftQuote] } })
-    expect(stageRollback(withQuote('approved'), meta)).toMatchObject({ pending: false, approved: true })
-    expect(stageRollback(withQuote('pending'), meta)).toMatchObject({ pending: true, approved: false })
-    expect(stageRollback(withQuote('withdrawn'), meta)).toMatchObject({ pending: false, approved: false })
+    expect(stageRollback(withQuote('approved'), meta)).toMatchObject({ pending: false, approved: approvedQuote })
+    expect(stageRollback(withQuote('pending'), meta)).toMatchObject({ pending: true, approved: undefined })
+    expect(stageRollback(withQuote('withdrawn'), meta)).toMatchObject({ pending: false, approved: undefined })
   })
 })
 

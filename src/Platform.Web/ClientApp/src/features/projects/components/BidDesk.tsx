@@ -15,7 +15,7 @@ import { ExportQuote } from './ExportQuote'
 import { externalQuote, type ExternalQuote } from '../model/quoteExport'
 import { BidList, type BidListPosition } from './BidList'
 import {
-  bidKindLabel, draftFromSheet, firstBidIssue, quoteStage, sameDraft, selectBid, simpleDraftFromSheet,
+  approvedWithdrawalHint, bidKindLabel, draftFromSheet, firstBidIssue, quoteStage, sameDraft, selectBid, simpleDraftFromSheet,
   validateSheet, validateSimpleBid, type BidDraft, type SimpleBidDraft,
 } from '../model/bidDraft'
 import { useQuoteLabels } from '../model/projectLabels'
@@ -287,21 +287,16 @@ export default function BidDesk({
   }
 
   function guidance() {
-    if (quote?.historicalReview) return null
     if (quote?.status === 'draft' && project.result === 'open' && !canEdit) return text(
       '仅项目负责人或管理员可提交报价。', 'Only the project owner or an administrator can submit a quote.')
     if (canEdit && project.stage !== quoteStage) return project.stage > quoteStage
       ? text('请先回退到「引导采购」再提交报价。', 'Move back to Procurement before submitting a quote.')
       : text('仅在引导采购阶段可提交审批。', 'Submit quotes only at procurement guidance.')
-    if (canEdit && active?.historicalReview) return active.status === 'pending'
-      ? text(`${active.code} 待核价，请管理员到「报价审批」核价确认。`, `${active.code} needs price verification by an administrator in Quote approvals.`)
-      : text(`${active.code} 已核价通过，不能提交其他报价单。`, `${active.code} is verified. No other quote can be submitted.`)
     if (canEdit && active) return active.status === 'approved'
-      ? text(`${active.code} 已通过，须由原提交人撤回后才能提交其他报价单。`, `${active.code} is approved. Its submitter must withdraw it before another submission.`)
+      ? text(`${active.code} 已通过，撤回后才能提交其他报价单。`, `${active.code} is approved and must be withdrawn before another submission. `) +
+        approvedWithdrawalHint(active, text)
       : text(`${active.code} 正在审批，暂不能提交其他报价单。`, `${active.code} is in review. No other quote can be submitted yet.`)
-    if (quote?.status === 'approved' && project.result === 'open') return project.stage > quoteStage
-      ? text('如需更换报价单，请先退回引导采购阶段，再由原提交人撤回。', 'To replace this quote, move back to procurement guidance. Only its submitter can withdraw it.')
-      : text('仅原提交人可在引导采购阶段撤回已通过的报价单。', 'Only the original submitter can withdraw an approved quote at procurement guidance.')
+    if (quote?.status === 'approved' && project.result === 'open') return approvedWithdrawalHint(quote, text, project.stage)
     if (canCopy && (quote?.status === 'rejected' || quote?.status === 'withdrawn')) {
       return text('该单已结束。如需重新提交，请复制报价后编辑新单。', 'This review has ended. Copy the quote to prepare a new submission.')
     }
@@ -397,7 +392,7 @@ export default function BidDesk({
               <Title order={1} fz="1.5rem">{text('报价单', 'Quote')}{quote && ` ${quote.code}`}</Title>
               {quote && <Badge size="lg" variant="light" color="gray">{bidKindLabel(quote.kind, text)}</Badge>}
               {quote && <Badge size="lg" variant="light" color={statuses[quote.status][1]}>
-                {quote.historicalReview && quote.status === 'pending' ? text('待核价', 'Awaiting verification') : statuses[quote.status][0]}
+                {statuses[quote.status][0]}
               </Badge>}
               {dirty && <Badge size="lg" color="orange">{text('未保存', 'Unsaved')}</Badge>}
               {quote && !simple && <QuoteShortcuts />}

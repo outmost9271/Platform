@@ -22,6 +22,21 @@ export function activeBid(quotes: readonly ProjectQuote[]) {
   return quotes.find(({ status }) => status === 'approved' || status === 'pending')
 }
 
+function soleApproverId({ steps }: ProjectQuote) {
+  const [step] = steps
+  return steps.length === 1 && step.status === 'approved' && step.decidedAt != null ? step.userId : null
+}
+
+export function approvedWithdrawalHint(quote: ProjectQuote, text: BidText, stage = quoteStage) {
+  if (quote.submittedBy === null && !soleApproverId(quote)) return text(
+    '该单未记录提交人，也无法确认唯一批准人，不能撤回。', 'This quote cannot be withdrawn because neither a submitter nor a sole approver is recorded.')
+  const hint = quote.submittedBy === null
+    ? text('仅实际批准人可在引导采购阶段撤回该单，且须为项目负责人或管理员。',
+      'Only the person who approved this quote can withdraw it at procurement guidance, and only as the project owner or an administrator.')
+    : text('仅原提交人可在引导采购阶段撤回该单。', 'Only the original submitter can withdraw this quote at procurement guidance.')
+  return stage > quoteStage ? text('如需更换报价单，请先回退项目阶段。', 'To replace this quote, move the project back first. ') + hint : hint
+}
+
 export function selectBid(
   project: BidProject,
   meta: Pick<ProjectMetadata, 'userId' | 'isAdmin' | 'canApprove'>,
@@ -34,24 +49,25 @@ export function selectBid(
   const open = project.result === 'open'
   const procurement = open && project.stage === quoteStage
   const author = open && (meta.isAdmin || project.ownerId === meta.userId)
-  // Historical entries are verified separately by an administrator, never via ordinary quote commands.
-  const regular = !!quote && !quote.historicalReview
-  const canEdit = author && regular && quote.status === 'draft'
+  const canEdit = author && quote?.status === 'draft'
   const active = activeBid(quotes)
   const submitter = quote?.submittedBy === meta.userId
+  const canWithdraw = procurement && (
+    (quote?.status === 'pending' && (author || submitter)) ||
+    (quote?.status === 'approved' && (quote.submittedBy === null ? author && soleApproverId(quote) === meta.userId : submitter))
+  )
   const pending = quote?.steps.findIndex((step) => step.status === 'pending') ?? -1
-  const assigned = procurement && regular && quote.status === 'pending' && meta.canApprove &&
+  const assigned = procurement && quote?.status === 'pending' && meta.canApprove &&
     (!submitter || quote.allowSelfApproval === true) && quote.steps.length <= maxLevels &&
     quote.steps[pending]?.userId === meta.userId && quote.steps.slice(0, pending).every(step => step.status === 'approved')
 
   return {
     quote, missing, active,
     canCreate: author && !missing,
-    canCopy: author && regular,
+    canCopy: author && !!quote,
     canEdit,
     canSubmit: canEdit && procurement && !active,
-    canWithdraw: procurement && regular && ((quote.status === 'pending' && (author || submitter)) ||
-      (quote.status === 'approved' && submitter)),
+    canWithdraw,
     decisionStep: assigned ? pending : null,
   }
 }

@@ -13,7 +13,7 @@ import { formatDateTime } from '@Shared/utils/businessDate'
 import { formatMoney } from '@Shared/utils/currency'
 import type { ProjectQuote } from '../api/projectApi'
 import { bidKindLabel } from '../model/bidDraft'
-import { useQuoteLabels } from '../model/projectLabels'
+import { quoteSubmitterLabel, useQuoteLabels } from '../model/projectLabels'
 import { projectQuotes } from '../model/workflow'
 import styles from './BidDesk.module.css'
 
@@ -35,9 +35,7 @@ export function BidList({ quotes, create, position, remember }: {
   const input = useRef<HTMLInputElement>(null)
   const term = query.trim().toLowerCase()
   const { approved } = projectQuotes(quotes)
-  const statusLabel = (quote: ProjectQuote) => quote.historicalReview && quote.status === 'pending'
-    ? text('待核价', 'Awaiting verification') : statuses[quote.status][0]
-  const rows = quotes.filter((quote) => !term || [quote.code, bidKindLabel(quote.kind, text), statusLabel(quote), quote.submittedByName]
+  const rows = quotes.filter((quote) => !term || [quote.code, bidKindLabel(quote.kind, text), statuses[quote.status][0], quoteSubmitterLabel(quote)]
     .some((value) => value.toLowerCase().includes(term)) || (quote.kind !== 'simple' && quote.lines.some(({ product, name }) =>
       product.toLowerCase().includes(term) || name.toLowerCase().includes(term)))).reverse()
   useLayoutEffect(() => {
@@ -96,7 +94,6 @@ export function BidList({ quotes, create, position, remember }: {
               </Table.Td>
               <Table.Td data-label={items}>
                 <Text size="sm">{bidKindLabel(quote.kind, text)}</Text>
-                {quote.historicalReview && <Text size="xs" c="dimmed">{text('AI 助手手动补录', 'Entered manually by the AI assistant')}</Text>}
                 {!simple && hasAmounts && <Group gap={6} wrap="nowrap" c="dimmed">
                   <Text size="xs" miw={0} lineClamp={1} title={quote.lines[0].product}>{quote.lines[0].product}</Text>
                   {quote.lines.length > 1 && <Text size="xs" flex="none">
@@ -108,11 +105,11 @@ export function BidList({ quotes, create, position, remember }: {
               <Table.Td data-label={amount} ta="end"><span className={styles.amount}>{hasAmounts ? formatMoney(quote.total) : '—'}</span></Table.Td>
               <Table.Td data-label={status}>
                 <Group gap={6}>
-                  <Badge variant="light" color={statuses[quote.status][1]}>{statusLabel(quote)}</Badge>
+                  <Badge variant="light" color={statuses[quote.status][1]}>{statuses[quote.status][0]}</Badge>
                   {approved === quote && <Text size="xs" className={styles.secondary}>{text('已生效', 'Effective')}</Text>}
                 </Group>
               </Table.Td>
-              <Table.Td data-label={submitter}>{quote.submittedByName || '—'}</Table.Td>
+              <Table.Td data-label={submitter}>{quoteSubmitterLabel(quote)}</Table.Td>
               <Table.Td data-label={time} className={styles.secondary}>{quote.submittedAt ? formatDateTime(quote.submittedAt) : '—'}</Table.Td>
             </Table.Tr>
           })}</Table.Tbody>
