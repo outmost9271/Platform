@@ -22,7 +22,9 @@ import { useAdminReadOptions } from '../hooks/useAdminReadOptions'
 import { firstLineSwitchStyles, SwitchLabel } from './SwitchLabel'
 import classes from '../Users.module.css'
 
-export function ATrustBindingsModal({ userId, name, onClose }: { userId: string; name: string; onClose: () => void }) {
+export function ATrustBindingsModal({ userId, name, builtIn, onClose }: {
+  userId: string; name: string; builtIn: boolean; onClose: () => void
+}) {
   const { t } = useTranslation()
   const { modals } = useModals()
   const [denied, setDenied] = useState(false)
@@ -92,6 +94,7 @@ export function ATrustBindingsModal({ userId, name, onClose }: { userId: string;
     </RetryNotice>}
     {!blocked && !error && !data && <WorkspacePending />}
     {!blocked && !error && data && <>
+      {builtIn && <Alert color="orange">{t('admin.atrust.built_in_warning')}</Alert>}
       <Stack gap={4}>
         <Group gap="xs" wrap="nowrap">
           <Text size="sm" fw={500}>{t('admin.atrust.immediate')}</Text>

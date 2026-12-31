@@ -17,7 +17,7 @@ public sealed partial class SalesProjectsController
     // Read the current role, not the tracked user from before a possible wait for the project lock.
     private async Task<(bool Admin, bool Channels, bool SalesOrders)> RelatedAccess(CancellationToken token)
     {
-        var role = await db.Users.Where(u => u.Id == ActorId && !u.IsDisabled)
+        var role = await ContextHelper.ActiveActor(db, ActorId)
             .Select(u => (Role?)u.Role).SingleOrDefaultAsync(token);
         if (role == Role.Admin) return (true, true, true);
         if (role != Role.User) return (false, false, false);

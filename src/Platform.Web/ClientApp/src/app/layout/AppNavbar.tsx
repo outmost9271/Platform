@@ -28,7 +28,6 @@ import { useBilingualText } from '@Shared/hooks/useBilingualText'
 import { LanguageMap, SupportedLanguages, useLanguage } from '@Shared/i18n/I18n'
 import { useConfig } from '@Hooks/useConfig'
 import { useLogOut, usePermission } from '@App/session/useUser'
-import { Role } from '@Api'
 import classes from './AppNavbar.module.css'
 
 // Mantine UI · NavbarMinimal. The router owns selection; placeholders reserve the same space as links.
@@ -71,7 +70,7 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal, openPreferences
 
   const logout = useLogOut()
   const session = usePermission()
-  const { status, role, mutate, isValidating } = session
+  const { status, localAdminId: adminId, mutate, isValidating } = session
   const { config } = useConfig()
   const publicItems = usePublicNavigation(session)
   const { t } = useTranslation()
@@ -79,7 +78,6 @@ export const AppNavbar: FC<AppControlProps> = ({ openColorModal, openPreferences
 
   const user = status === 'authenticated' ? session.user : undefined
   const unresolved = status === 'pending' || status === 'unavailable'
-  const adminId = role === Role.Admin ? user?.userId : undefined
   const activeGroup = getAdminGroup(location.pathname)
   const adminMode = activeGroup !== undefined
   const adminLabel = t('common.tab.admin')

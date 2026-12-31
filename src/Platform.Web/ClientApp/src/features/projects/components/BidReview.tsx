@@ -8,6 +8,7 @@ import { RetryNotice } from '@Shared/ui/RetryNotice'
 import { approvalChainState, type ApprovalChain } from '../model/approvalChain'
 import { opinionError, submissionIssue } from '../model/bidDraft'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { usePermission } from '@App/session/useUser'
 import { approvalSettingsKey, loadProjectsData } from '../api/projectApi'
 import { formatDateTime } from '@Shared/utils/businessDate'
 import { resolveUserName } from '../model/projectLabels'
@@ -32,6 +33,8 @@ type Preview = ReturnType<typeof useBidChain>
 function ApprovalPreview({ preview, meta }: { preview: Preview; meta: ProjectMetadata }) {
   const text = useBilingualText()
   const { chain, issue } = preview
+  const { localAdminId } = usePermission()
+  const canConfigure = meta.isAdmin && localAdminId === meta.userId
   const retryLabel = text('重新读取审批链', 'Reload reviewers')
   if (chain.status === 'pending') {
     return (
@@ -52,11 +55,11 @@ function ApprovalPreview({ preview, meta }: { preview: Preview; meta: ProjectMet
   }
   if (!chain.route) {
     return (
-      <Empty appearance="compact" description={meta.isAdmin
+      <Empty appearance="compact" description={canConfigure
         ? text('提交前需配置至少一级审批。', 'Set up at least one approval level before submitting.')
         : text('尚未配置审批链，请联系管理员设置至少一级审批。', 'Ask an administrator to configure at least one approval level.')}
         action={<Group gap="xs" justify="center">
-          {meta.isAdmin && <Button component={Link} to="/projects/settings" variant="light">{text('去审批设置', 'Set up approvals')}</Button>}
+          {canConfigure && <Button component={Link} to="/projects/settings" variant="light">{text('去审批设置', 'Set up approvals')}</Button>}
           <Button type="button" variant="default" onClick={chain.retry}>{retryLabel}</Button>
         </Group>} />
     )

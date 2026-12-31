@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Platform.Web.Features.Account.Models;
+using Platform.Web.Features.ATrust;
 using Platform.Web.Features.Channels.Models;
 using Platform.Web.Features.Customers;
 using Platform.Web.Features.DirectorySync;
@@ -801,7 +802,8 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
         var actor = await Actor(token);
         var c = await db.SalesApprovalConfigurations.AsNoTracking().SingleAsync(c => c.Id == 1, token);
         var settings = c.Read();
-        var assignments = actor.Role == Role.Admin ? settings.Assignments : settings.Assignments.FindAll(a => a.UserId == actor.Id);
+        var assignments = actor.Role == Role.Admin && !HttpContext.FromATrust()
+            ? settings.Assignments : settings.Assignments.FindAll(a => a.UserId == actor.Id);
         return Ok(new SalesConfigurationInput(c.Version, settings.Routes, settings.DefaultRouteId, assignments));
     }
 

@@ -2,11 +2,19 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
+using Platform.Web.Features.Account.Models;
 using StackExchange.Redis;
+using Role = Platform.Web.Shared.Role;
 
 namespace Platform.Web.Features.ATrust;
 
-internal sealed record PortalTarget(Guid Id, Guid Revision, Guid UserId, string Stamp, string Title);
+internal sealed record PortalTarget(Guid Id, Guid Revision, Guid UserId, Role Role, string Stamp, string Title)
+{
+    internal bool Matches(UserInfo user) => UserId == user.Id && Role == user.Role && Stamp == user.SecurityStamp &&
+        ATrustBinding.Supports(user.Role, user.UserName, user.NormalizedUserName) && !user.IsDisabled && user.EmailConfirmed &&
+        (!user.LockoutEnabled || user.LockoutEnd == null || user.LockoutEnd <= DateTimeOffset.UtcNow);
+}
+
 internal sealed record PortalTicket(string Status, string ReturnTo = "/reports", ATrustIdentity? Actor = null,
     Guid? Grant = null, PortalTarget? Selected = null, PortalTarget[]? Offered = null)
 {
@@ -34,7 +42,7 @@ internal sealed class PortalTickets : IDisposable
             if (!options.UseTestMemoryStore) throw new InvalidOperationException("零信任会话缓存不可用。");
             _test = new();
         }
-        _prefix = "platform:atrust:v1:" + GrantSnapshot.Fingerprint(options.Origin, options.AppId, options.AuthorizationMode) + ":";
+        _prefix = "platform:atrust:v2:" + GrantSnapshot.Fingerprint(options.Origin, options.AppId, options.AuthorizationMode) + ":";
         _protector = provider.CreateProtector(_prefix);
     }
 

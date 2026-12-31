@@ -64,6 +64,7 @@ internal sealed class ATrustRequest
     public string Version { get; set; } = "anonymous";
     public DateTimeOffset? ExpiresAt { get; set; }
     public bool CanSwitch { get; set; }
+    public PortalTarget? Selected { get; set; }
 }
 
 internal static class ATrustPortalExtensions
@@ -84,6 +85,8 @@ internal static class ATrustPortalExtensions
             return new ATrustClient(client, options.Endpoint, options.AppId, options.AppSecret,
                 stage => logger.LogWarning("零信任身份兑换失败，阶段 {Stage}", stage));
         });
+        services.AddSingleton<IDirectGrants>(sp => new FileGrants(sp.GetRequiredService<ATrustPortal>().ResourceName,
+            "/run/atrust-grants/direct.json", TimeProvider.System));
         services.AddSingleton<PortalTickets>(sp =>
         {
             var options = sp.GetRequiredService<ATrustPortal>();

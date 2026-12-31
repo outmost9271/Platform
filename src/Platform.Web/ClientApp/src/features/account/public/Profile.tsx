@@ -41,7 +41,7 @@ import { showErrorMsg, tryGetErrorMsg } from '@Shared/api/clientErrors'
 import { useExitSnapshot } from '@Shared/hooks/useExitSnapshot'
 import { usePageTitle } from '@App/navigation/usePageTitle'
 import { useUser } from '@App/session/useUser'
-import { aTrustView } from '@App/session/atrust'
+import { sessionAccess } from '@App/session/access'
 import api, { ProfileUpdateModel, ProfileUserInfoModel } from '@Api'
 import misc from '@Shared/styles/Misc.module.css'
 import classes from './Profile.module.css'
@@ -73,7 +73,8 @@ const Profile: FC = () => {
 }
 
 function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: ReturnType<typeof useUser>['mutate'] }) {
-  const identityLocked = user.isBuiltInAdministrator ?? false
+  const { localAccount } = sessionAccess(user)
+  const identityLocked = !localAccount || !!user.isBuiltInAdministrator
   // Keep only edits locally so session and avatar refreshes cannot replace unsaved fields.
   const [draft, setDraft] = useState<ProfileUpdateModel>({})
   const [savingProfile, setSavingProfile] = useState(false)
@@ -148,7 +149,7 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
 
   const onChangeProfile = async (event: React.SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (savingProfile) return
+    if (!localAccount || savingProfile) return
     const { userName, realName, phone, bio } = profile
     const update: ProfileUpdateModel = identityLocked ? { phone, bio } : { userName, realName, phone, bio }
     setSavingProfile(true)
@@ -169,7 +170,7 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
   }
 
   const onChangeEmail = async () => {
-    if (!email || savingEmail) return
+    if (!localAccount || !email || savingEmail) return
 
     setSavingEmail(true)
     try {
@@ -244,6 +245,7 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
               <TextInput
                 label={t('account.label.phone')}
                 type="tel"
+                readOnly={!localAccount}
                 value={profile.phone ?? ''}
                 onChange={(event) => setDraft({ ...draft, phone: event.currentTarget.value })}
               />
@@ -256,6 +258,7 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
             </SimpleGrid>
             <Textarea
               label={t('account.label.bio')}
+              readOnly={!localAccount}
               value={profile.bio ?? ''}
               placeholder={t('account.placeholder.bio')}
               autosize
@@ -264,13 +267,15 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
               onChange={(event) => setDraft({ ...draft, bio: event.currentTarget.value })}
             />
           </Stack>
-          <Group justify="flex-end" mt="md">
-            <Button type="submit" h="var(--app-toolbar-field-size)" loading={savingProfile}>
-              {t('account.button.save_profile')}
-            </Button>
-          </Group>
+          {localAccount ? (
+            <Group justify="flex-end" mt="md">
+              <Button type="submit" h="var(--app-toolbar-field-size)" loading={savingProfile}>
+                {t('account.button.save_profile')}
+              </Button>
+            </Group>
+          ) : <Text size="sm" c="dimmed" mt="md">{t('account.atrust.profile_read_only')}</Text>}
         </form>
-        {!aTrustView && <Stack component="section">
+        {localAccount && <Stack component="section">
           <Group gap="xs" wrap="nowrap">
             <Icon path={mdiShieldLockOutline} size={0.95} color="var(--mantine-color-anchor)" aria-hidden />
             <Title order={2} fz="var(--app-section-title-size)">{t('account.title.security')}</Title>
@@ -310,16 +315,16 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
         </Stack>}
       </div>
 
-      {!aTrustView && (
+      {localAccount && (
         <PasswordChangeModal
           opened={pwdChangeOpened}
           onClose={() => setPwdChangeOpened(false)}
           title={t('account.button.change_password')}
         />
       )}
-      {!aTrustView && <PasskeyModal opened={passkeysOpened} onClose={() => setPasskeysOpened(false)} userId={user.userId} />}
+      {localAccount && <PasskeyModal opened={passkeysOpened} onClose={() => setPasskeysOpened(false)} userId={user.userId} />}
 
-      {!aTrustView && <DraggableModal
+      {localAccount && <DraggableModal
         opened={mailEditOpened}
         onClose={() => !savingEmail && setMailEditOpened(false)}
         title={t('account.button.update_email')}
@@ -353,7 +358,7 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
         </Stack>
       </DraggableModal>}
 
-      <DraggableModal
+      {!identityLocked && <DraggableModal
         appearance="compact"
         opened={dropzoneOpened}
         onClose={closeAvatar}
@@ -398,10 +403,10 @@ function ProfileEditor({ user, mutate }: { user: ProfileUserInfoModel; mutate: R
             )}
           </Group>
         </Dropzone>
-        <Button fullWidth disabled={identityLocked} loading={uploadingAvatar} onClick={onChangeAvatar}>
+        <Button fullWidth loading={uploadingAvatar} onClick={onChangeAvatar}>
           {t('common.avatar.save')}
         </Button>
-      </DraggableModal>
+      </DraggableModal>}
     </>
   )
 }

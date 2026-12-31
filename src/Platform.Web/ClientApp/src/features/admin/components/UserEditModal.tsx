@@ -146,6 +146,7 @@ export const UserEditModal: FC<UserEditModalProps> = (props) => {
             required
             label={t('account.label.email')}
             type="email"
+            disabled={user.isBuiltInAdministrator && !isSelf}
             value={profile.email ?? ''}
             onChange={(event) => setProfile({ ...profile, email: event.currentTarget.value })}
           />

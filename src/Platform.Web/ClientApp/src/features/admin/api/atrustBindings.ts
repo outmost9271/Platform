@@ -28,7 +28,7 @@ export async function readBindings(path: string) {
     if (!Array.isArray(data)) throw new Error('Invalid binding list')
     return data
   } catch (error) {
-    // Only a GET for an existing standard user identifies a disabled feature.
+    // Only a GET for an eligible user identifies a disabled feature.
     if (isNotFoundError(error)) return null
     throw error
   }

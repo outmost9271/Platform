@@ -4,7 +4,6 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import useSWR from 'swr'
-import { Role } from '@Api'
 import { usePermission } from '@App/session/useUser'
 import { isForbiddenError, isNotFoundError, isUnauthorizedError } from '@Shared/api/httpError'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
@@ -185,7 +184,7 @@ export function SalesOrderDialog({ id, close, onError }: { id: string; close: ()
     onSuccess: () => setVerified(true), onError,
   })
   const detail = verified ? data : undefined
-  const details = detail ? orderFields(detail, t, session.role === Role.Admin, onError) : undefined
+  const details = detail ? orderFields(detail, t, !!session.localAdminId, onError) : undefined
   return <RecordDialog title={t('salesOrders.detail')} onClose={close} fields={details?.fields}
     size={details?.sections ? '64rem' : undefined}
     actions={detail?.linkedProjectId && session.allows('projects.access') && (

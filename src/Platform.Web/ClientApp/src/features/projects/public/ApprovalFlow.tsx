@@ -23,6 +23,7 @@ import {
   type EditableRoute, type RouteDraft,
 } from '../model/approvalRoutes'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { usePermission } from '@App/session/useUser'
 import { useWorkspaceGuard } from '@Shared/layout/WorkspaceGuard'
 import { WorkspaceToolbar } from '@Shared/layout/WorkspaceToolbar'
 import {
@@ -86,7 +87,8 @@ function Settings({ meta }: { meta: ProjectMetadata }) {
   const busy = saving || conflict === 'refreshing'
   const dirty = draft !== null
   const { confirmLeave } = useWorkspaceGuard(dirty, busy)
-  const editable = meta.isAdmin && !revoked
+  const { localAdminId } = usePermission()
+  const editable = meta.isAdmin && localAdminId === meta.userId && !revoked
   const denied = isResourceUnavailable(error)
   const base = draft?.base ?? stored
   const settings = draft?.value ?? stored

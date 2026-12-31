@@ -1,11 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Mvc.Testing.Handlers;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Platform.IntegrationTests.Base;
@@ -13,6 +15,7 @@ using Platform.Web.Features.Account.Models;
 using Platform.Web.Features.Admin.Models;
 using Platform.Web.Features.ATrust;
 using Platform.Web.Features.Organization.Models;
+using Platform.Web.Infrastructure.Database;
 using Platform.Web.Security;
 using Platform.Web.Shared;
 using Xunit;
@@ -63,11 +66,13 @@ public sealed class ATrustPlatformTests(WebApplicationTestFactory factory) : IAs
     private readonly List<Guid> _users = [];
     private readonly LoginModel _login = new() { UserName = TestDataSeeder.RandomName(), Password = $"Aa1!{Guid.NewGuid():N}" };
     private HttpClient _admin = null!;
+    private Guid? _builtInBindingId;
 
     // The browser sees HTTPS (and sends Secure cookies); the gateway's connection to Platform is HTTP.
-    private HttpClient Browser(CookieContainer? cookies = null, string origin = Origin, string peer = Gateway)
+    private HttpClient Browser(CookieContainer? cookies = null, string origin = Origin, string peer = Gateway,
+        WebApplicationFactory<global::Program>? app = null)
     {
-        var transport = _app.Server.CreateHandler(context =>
+        var transport = (app ?? _app).Server.CreateHandler(context =>
         {
             context.Connection.RemoteIpAddress = IPAddress.Parse(peer);
             context.Connection.LocalPort = 8080;
@@ -96,6 +101,12 @@ public sealed class ATrustPlatformTests(WebApplicationTestFactory factory) : IAs
     {
         await using var app = _app;
         using var admin = _admin;
+        if (_builtInBindingId is { } bindingId)
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.ATrustBindings.Where(b => b.Id == bindingId).ExecuteDeleteAsync(Token);
+        }
         foreach (var id in _users)
         {
             using var deleted = await admin.DeleteAsync($"/api/admin/users/{id}", Token);
@@ -120,11 +131,23 @@ public sealed class ATrustPlatformTests(WebApplicationTestFactory factory) : IAs
 
     private static string Bindings(UserInfo user) => $"/api/admin/users/{user.Id}/atrust-bindings";
 
-    private async Task<Binding> Bind(UserInfo user, string directoryName = "East")
+    private async Task<Binding> Bind(UserInfo user, string directoryName = "East", HttpClient? owner = null)
     {
-        using var response = await _admin.PostAsJsonAsync(Bindings(user), new { directoryName, loginName = "alex" }, Token);
+        using var response = await (owner ?? _admin).PostAsJsonAsync(Bindings(user), new { directoryName, loginName = "alex" }, Token);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<Binding>(Token))!;
+    }
+
+    private async Task<(UserInfo User, Binding Binding)> BindBuiltIn(HttpClient owner)
+    {
+        var profile = await ATrustBindingTests.LoginBuiltIn(owner);
+        await AddCsrf(owner);
+        using var scope = _app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var user = await db.Users.AsNoTracking().SingleAsync(u => u.Id == profile.UserId, Token);
+        var binding = await Bind(user, owner: owner);
+        _builtInBindingId = binding.Id;
+        return (user, binding);
     }
 
     private static async Task Rejected(Task<HttpResponseMessage> request)
@@ -165,9 +188,230 @@ public sealed class ATrustPlatformTests(WebApplicationTestFactory factory) : IAs
     {
         var profile = await client.GetFromJsonAsync<ProfileUserInfoModel>(Profile, Token);
         Assert.Equal(user.Id, profile!.UserId);
-        Assert.Equal(Role.User, profile.Role);
+        Assert.Equal(user.Role, profile.Role);
+        Assert.Equal(user.IsBuiltInAdministrator, profile.IsBuiltInAdministrator);
+        Assert.True(profile.ATrustLogin);
         Assert.False(profile.CanManageATrustBindings);
         return profile;
+    }
+
+    private static async Task Choose(HttpClient client, Session picker, Binding binding, string destination)
+    {
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+            { ["nonce"] = picker.Nonce!, ["choice"] = binding.Id.ToString("N") });
+        await Redirect(client.PostAsync("/sso/atrust/choose", form, Token), destination);
+    }
+
+    [Fact]
+    public async Task BuiltInAdministratorGetsBusinessAccessButNeverManagementOrSecurityEndpoints()
+    {
+        using var owner = Browser(origin: Internal, peer: Direct);
+        var (user, _) = await BindBuiltIn(owner);
+        var cookies = new CookieContainer();
+        using var client = Browser(cookies);
+        await Redirect(client.GetAsync(await Start(client), Token), "/reports");
+        var session = await Current(client, "authenticated");
+        client.DefaultRequestHeaders.Add("Origin", Origin);
+        client.DefaultRequestHeaders.Add("X-ATrust-View", session.Version);
+        var profile = await Identity(client, user);
+        Assert.Equal(Role.Admin, profile.Role);
+        Assert.False(profile.CanSwitchATrust);
+        Assert.NotNull(profile.ATrustExpiresAt);
+        using var business = await client.GetAsync("/api/sales-projects", Token);
+        Assert.Equal(HttpStatusCode.OK, business.StatusCode);
+
+        static async Task Forbidden(Task<HttpResponseMessage> request)
+        {
+            using var response = await request;
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        }
+        foreach (var path in new[] { "/admin/users", "/api/Admin/Users", Bindings(user), "/hub/admin", "/api/tokens",
+            "/api/passkey/token", "/api/captcha", $"/api/sales-orders/{Guid.NewGuid()}/contracts/file" })
+            await Forbidden(client.GetAsync(path, Token));
+        await Forbidden(client.PostAsJsonAsync("/api/tokens", new { name = "must not issue" }, Token));
+        await Forbidden(client.PostAsJsonAsync("/api/Account/LogIn", _login, Token));
+        await Forbidden(client.PutAsJsonAsync("/api/Account/ChangePassword", new { }, Token));
+        await Forbidden(client.PutAsJsonAsync("/api/Account/Update", new { bio = "blocked" }, Token));
+        await Forbidden(client.PutAsJsonAsync("/api/sales-projects/approval-settings", new { }, Token));
+        await Forbidden(client.DeleteAsync($"/api/assets/{new string('a', 64)}", Token));
+        await Identity(client, user);
+
+        // Reissue the same protected session at its absolute deadline without sleeping or changing the server clock.
+        var tickets = _app.Services.GetRequiredService<PortalTickets>();
+        var context = new DefaultHttpContext();
+        context.Request.Headers.Cookie = cookies.GetCookieHeader(new Uri(Origin));
+        var ticket = await tickets.ReadAsync(context, consume: true);
+        Assert.NotNull(ticket);
+        Assert.Equal(ticket.ExpiresAt.ToString("O"), profile.ATrustExpiresAt);
+        await tickets.IssueAsync(context, ticket, seconds: 0);
+        using var expired = Browser();
+        expired.DefaultRequestHeaders.Add("Cookie", context.Response.Headers.SetCookie.ToString().Split(';')[0]);
+        await Current(expired, "expired");
+        await Rejected(expired.GetAsync(Profile, Token));
+    }
+
+    private sealed class SnapshotGrants : IDirectGrants
+    {
+        public GrantSnapshot Snapshot { get; } = new("test-app", 1, new());
+        public long Now { get; set; } = 1;
+        public ValueTask<Guid?> RevisionAsync(string directory, string login, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(Snapshot.Lookup("test-app", GrantSnapshot.Fingerprint(directory, login), Now)?.Revision);
+    }
+
+    [Fact]
+    public async Task BuiltInAdministratorCannotBypassChangedExpiredOrOversizedDirectGrants()
+    {
+        using var owner = Browser(origin: Internal, peer: Direct);
+        var (user, _) = await BindBuiltIn(owner);
+        var grants = new SnapshotGrants();
+        await using var app = _app.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ATrust:AuthorizationMode"] = "DirectSnapshot", ["ATrust:ResourceName"] = "test-app"
+            }));
+            builder.ConfigureTestServices(services => services.AddSingleton<IDirectGrants>(grants));
+        });
+        using var client = Browser(app: app);
+        var key = GrantSnapshot.Fingerprint("East", "alex");
+        var entry = new GrantEntry("direct", 2, Guid.NewGuid());
+        grants.Snapshot.Users.Add(key, entry);
+        await Redirect(client.GetAsync(await Start(client), Token), "/reports");
+        await Identity(client, user);
+        grants.Snapshot.Users[key] = entry with { Revision = Guid.NewGuid() };
+        await Rejected(client.GetAsync(Profile, Token));
+        await Redirect(client.GetAsync(await Start(client), Token), "/reports");
+        grants.Now = entry.Until;
+        await Rejected(client.GetAsync(Profile, Token));
+        await Redirect(client.GetAsync(await Start(client), Token), "/account/login");
+        grants.Snapshot.Users[key] = entry with { Until = long.MaxValue, Revision = Guid.NewGuid() };
+        for (var i = 0; i < GrantSnapshot.MaxRows; i++) grants.Snapshot.Users.Add($"another-{i}", entry);
+        await Redirect(client.GetAsync(await Start(client), Token), "/account/login");
+        await Current(client, "denied");
+    }
+
+    [Fact]
+    public async Task MixedPickerNeverCombinesPrivilegesOrRevivesARevokedAdministratorChoice()
+    {
+        using var owner = Browser(origin: Internal, peer: Direct);
+        var (admin, elevated) = await BindBuiltIn(owner);
+        var user = await User();
+        var ordinary = await Bind(user);
+        using var client = Browser();
+        using var stale = Browser();
+        async Task<Session> Pick(HttpClient browser)
+        {
+            await Redirect(browser.GetAsync(await Start(browser), Token), "/account/login");
+            var picker = await Current(browser, "choose");
+            Assert.Equal(2, picker.Choices!.Length);
+            Assert.Contains(picker.Choices, c => c.Id == elevated.Id.ToString("N") && c.Title.Contains(admin.UserName!));
+            return picker;
+        }
+        client.DefaultRequestHeaders.Add("Origin", Origin);
+        stale.DefaultRequestHeaders.Add("Origin", Origin);
+        var oldChoice = await Pick(stale);
+        await Choose(client, await Pick(client), ordinary, "/reports");
+        Assert.True((await Identity(client, user)).CanSwitchATrust);
+        await Rejected(client.GetAsync("/api/sales-projects", Token));
+        var previous = await Current(client, "authenticated");
+        await Choose(client, await Pick(client), elevated, "/reports");
+        Assert.True((await Identity(client, admin)).CanSwitchATrust);
+        using var oldRequest = new HttpRequestMessage(HttpMethod.Get, Profile);
+        oldRequest.Headers.Add("X-ATrust-View", previous.Version);
+        await Rejected(client.SendAsync(oldRequest, Token));
+
+        var item = $"{Bindings(admin)}/{elevated.Id}";
+        using var disabled = await owner.PutAsJsonAsync(item, new { enabled = false, elevated.Revision }, Token);
+        disabled.EnsureSuccessStatusCode();
+        var revision = (await disabled.Content.ReadFromJsonAsync<Binding>(Token))!.Revision;
+        using var enabled = await owner.PutAsJsonAsync(item, new { enabled = true, revision }, Token);
+        enabled.EnsureSuccessStatusCode();
+        await Choose(stale, oldChoice, elevated, "/account/login");
+        await Current(stale, "denied");
+        await Rejected(client.GetAsync(Profile, Token));
+        await Current(client, "denied");
+        await Choose(client, await Pick(client), elevated, "/reports");
+        revision = (await enabled.Content.ReadFromJsonAsync<Binding>(Token))!.Revision;
+        using var deleted = await owner.DeleteAsync($"{item}?revision={revision}", Token);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        await Rejected(client.GetAsync(Profile, Token));
+        await Redirect(client.GetAsync(await Start(client), Token), "/reports");
+        Assert.False((await Identity(client, user)).CanSwitchATrust);
+    }
+
+    [Fact]
+    public async Task PromotionNeverConvertsAnExistingBindingChoiceOrSessionIntoAdministratorAccess()
+    {
+        var user = await User();
+        var binding = await Bind(user);
+        using var active = Browser();
+        using var untouched = Browser();
+        foreach (var browser in new[] { active, untouched })
+            await Redirect(browser.GetAsync(await Start(browser), Token), "/reports");
+        var other = await User();
+        await Bind(other);
+        using var picker = Browser();
+        picker.DefaultRequestHeaders.Add("Origin", Origin);
+        await Redirect(picker.GetAsync(await Start(picker), Token), "/account/login");
+        var choices = await Current(picker, "choose");
+        var url = $"/api/admin/users/{user.Id}";
+        using var scope = _app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Users.SingleAsync(u => u.Id == user.Id, Token); // Simulate a request authorized before a lock wait.
+        using var promoted = await _admin.PutAsJsonAsync(url, new { role = Role.Admin }, Token);
+        promoted.EnsureSuccessStatusCode();
+        Assert.False(await ContextHelper.ActiveActor(db, user.Id).AnyAsync(Token));
+        await Rejected(active.GetAsync(Profile, Token));
+        await Rejected(active.GetAsync("/api/sales-projects", Token));
+        await Choose(picker, choices, binding, "/account/login");
+        await Current(picker, "denied");
+        await Redirect(active.GetAsync(await Start(active), Token), "/reports");
+        Assert.False((await Identity(active, other)).CanSwitchATrust);
+        using var demoted = await _admin.PutAsJsonAsync(url, new { role = Role.User }, Token);
+        demoted.EnsureSuccessStatusCode();
+        await Rejected(untouched.GetAsync(Profile, Token));
+    }
+
+    [Fact]
+    public async Task BuiltInSessionAndFreshLoginRequireTheReservedAdministratorAndAnEligibleAccount()
+    {
+        using var owner = Browser(origin: Internal, peer: Direct);
+        var (admin, _) = await BindBuiltIn(owner);
+        using var scope = _app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var account = await db.Users.SingleAsync(u => u.Id == admin.Id, Token);
+        using var client = Browser();
+        foreach (var invalidate in new Action<UserInfo>[]
+        {
+            u => u.Role = Role.User, u => u.UserName = TestDataSeeder.RandomName(),
+            u => u.NormalizedUserName = TestDataSeeder.RandomName().ToUpperInvariant(),
+            u => u.IsDisabled = true, u => u.EmailConfirmed = false, u => u.SecurityStamp = null,
+            u => { u.LockoutEnabled = true; u.LockoutEnd = DateTimeOffset.UtcNow.AddHours(1); }
+        })
+        {
+            await Redirect(client.GetAsync(await Start(client), Token), "/reports");
+            await Identity(client, admin);
+            try
+            {
+                invalidate(account);
+                await db.SaveChangesAsync(Token);
+                await Rejected(client.GetAsync(Profile, Token));
+                await Redirect(client.GetAsync(await Start(client), Token), "/account/login");
+                await Current(client, "denied");
+            }
+            finally
+            {
+                account.Role = admin.Role;
+                account.UserName = admin.UserName;
+                account.NormalizedUserName = admin.NormalizedUserName;
+                account.SecurityStamp = admin.SecurityStamp;
+                account.IsDisabled = admin.IsDisabled;
+                account.EmailConfirmed = admin.EmailConfirmed;
+                account.LockoutEnabled = admin.LockoutEnabled;
+                account.LockoutEnd = admin.LockoutEnd;
+                await db.SaveChangesAsync(Token);
+            }
+        }
     }
 
     [Fact]
