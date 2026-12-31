@@ -51,6 +51,21 @@ describe('项目看板', () => {
     expect(laneQuery('committed', 2, '', emptyFilters)).toBe('page=2&projectStatus=committed&result=open')
     expect(filters.projectStatus).toEqual(['sprint', 'highRisk'])
   })
+  it('仅冲刺栏传低风险条件，未勾选显式传 false，全部和其他查询不传', () => {
+    const filters = { ...emptyFilters, starred: true, stage: ['1'], result: ['open', 'won'] }
+    for (const risk of [true, false]) {
+      expect(Object.fromEntries(new URLSearchParams(laneQuery('sprint', 2, '园区', filters, risk)!))).toEqual({
+        page: '2', search: '园区', starred: 'true', stage: '1', projectStatus: 'sprint', result: 'open', isLowRisk: String(risk),
+      })
+      for (const status of ['committed', 'highRisk'] as const) {
+        expect(laneQuery(status, 1, '', filters, risk)).toBe(laneQuery(status, 1, '', filters))
+      }
+      expect(laneQuery('sprint', 1, '', { ...filters, projectStatus: ['highRisk'] }, risk)).toBeNull()
+    }
+    for (const query of [laneQuery('sprint', 1, '', filters, null), projectQuery(1, '', filters), projectQuery(null, '', filters)]) {
+      expect(query).not.toContain('isLowRisk')
+    }
+  })
   it('三栏先取进行中的交集再分页，混选结果不影响列表和汇总', () => {
     const filters = { ...emptyFilters, result: ['won', 'open', 'lost', 'invalid'], stage: ['6', '7'] }
     for (const status of ['sprint', 'highRisk', 'committed'] as const) {

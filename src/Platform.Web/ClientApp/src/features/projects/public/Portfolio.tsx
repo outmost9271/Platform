@@ -60,7 +60,7 @@ function usePortfolio(grouped: boolean) {
   const text = useBilingualText()
   const refresh = () => { void request.mutate(); groups.refresh() }
   const apply = (next: ProjectFilters) => { search.apply(); setFilters(next); groups.reset() }
-  const reset = () => { setFilters(emptyFilters); setPage(1); search.setInput(''); groups.reset() }
+  const reset = () => { setFilters(emptyFilters); setPage(1); search.setInput(''); groups.reset({ clearSprintRisk: true }) }
   const changeSearch = (next: string) => {
     if (next.trim() !== search.query) groups.reset()
     search.setInput(next)

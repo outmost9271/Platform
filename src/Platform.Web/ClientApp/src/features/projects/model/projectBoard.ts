@@ -67,9 +67,10 @@ export function isProjectBoard(params: URLSearchParams) {
 }
 
 // Intersect with open projects before pagination without changing the shared list/summary filters.
-export function laneQuery(status: ProjectStatus, page: number, search: string, filters: ProjectFilters) {
+export function laneQuery(status: ProjectStatus, page: number, search: string, filters: ProjectFilters, sprintLowRisk: boolean | null = null) {
   if (!includesOpenProjects(filters) || (filters.projectStatus.length && !filters.projectStatus.includes(status))) return null
-  return projectQuery(page, search, { ...filters, projectStatus: [status], result: ['open'] })
+  const query = projectQuery(page, search, { ...filters, projectStatus: [status], result: ['open'] })
+  return status === 'sprint' && sprintLowRisk !== null ? `${query}&isLowRisk=${sprintLowRisk}` : query
 }
 
 export function leadingSigningMonths(months: ProjectGroup[]) {

@@ -355,16 +355,23 @@ test('grouped-board', { tag: '@项目看板独立翻页，进入详情后恢复�
     expect(query.getAll('result')).toEqual(['open'])
     const status = query.get('projectStatus')
     const current = Number(query.get('page'))
+    const lowRisk = query.get('isLowRisk')
+    if (lowRisk !== null) expect(status).toBe('sprint')
+    if (lowRisk === 'true') {
+      expect(current).toBe(1)
+      return route.fulfill({ json: { items: [], total: 0, totalOpportunityAmount: 0, page: current } })
+    }
     const total = status === 'sprint' ? 40 : status === 'highRisk' ? 1 : 0
     const items = Array.from({ length: Math.min(total, 20) }, (_, i) => ({
       ...project, projectStatus: status, opportunityAmount: 10000, id: `${status}-${current}-${i}`,
       name: `${status}-${current}-${i}`,
     }))
     if (current === 2) items[6] = { ...items[6], id: project.id, name: project.name }
-    return route.fulfill({ json: { items, total, page: current } })
+    return route.fulfill({ json: { items, total, page: current, totalOpportunityAmount: lowRisk === 'false' ? total * 10000 : undefined } })
   })
   await page.goto('/projects')
   const lane = page.getByRole('region', { name: '冲刺项目', exact: true })
+  const risk = lane.getByRole('combobox', { name: '冲刺项目风险筛选' })
   const pipeline = page.getByRole('table', { name: '季度商机保有量' })
   await expect(pipeline.getByRole('row', { name: /商机保有量/ })).toContainText('41.00 / 41')
   const markers = pipeline.getByRole('rowheader').locator('i')
@@ -377,8 +384,23 @@ test('grouped-board', { tag: '@项目看板独立翻页，进入详情后恢复�
   await expect(lane).toContainText('40.00 万元')
   await expect(page.getByRole('link', { name: /highRisk-1-0/ })).toBeVisible()
   await expect(pipeline.getByRole('row', { name: /冲刺未勾选/ })).toContainText('40.00 / 40')
+  await expect(risk).toHaveValue('全部')
+  await risk.click()
+  await expect(page.getByRole('option')).toHaveText(['全部', '冲刺勾选（低风险）', '冲刺未勾选'])
+  await page.getByRole('option', { name: '冲刺勾选（低风险）' }).click()
+  await expect(lane).toContainText('暂无项目')
+  await expect(lane.getByText('0.00 万元', { exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: '项目结果' }).getByRole('button', { name: /进行中/ })).toContainText('41.00')
+  await expect(page.getByRole('link', { name: /highRisk-1-0/ })).toBeVisible()
   await lane.getByRole('button', { name: '展开冲刺项目' }).click()
   await expect(pipeline).toHaveCount(0)
+  await expect(risk).toHaveValue('冲刺勾选（低风险）')
+  await risk.click()
+  await page.getByRole('option', { name: '冲刺未勾选' }).click()
+  await expect(lane).toContainText('第 1 / 2 页 · 共 40 条')
+  await lane.getByRole('button', { name: '下一页' }).click()
+  await expect(row).toBeVisible()
+  await expect(lane).toContainText('40.00 万元')
   // Navigate in the same frame, before the browser dispatches a deferred scroll event.
   await row.evaluate(link => {
     if (!(link instanceof HTMLAnchorElement)) throw new Error('项目行必须是详情链接')
@@ -388,8 +410,12 @@ test('grouped-board', { tag: '@项目看板独立翻页，进入详情后恢复�
   await page.getByRole('link', { name: '返回项目看板' }).click()
   await expect(page).toHaveURL('/projects')
   await expect(lane.getByRole('button', { name: '收起冲刺项目' })).toBeVisible()
+  await expect(risk).toHaveValue('冲刺未勾选')
   await expect(row).toBeVisible()
   expect(await row.evaluate(link => link.closest('ul')!.parentElement!.scrollTop)).toBeCloseTo(240, 0)
+  await page.getByRole('button', { name: '清空筛选' }).click()
+  await expect(risk).toHaveValue('全部')
+  await expect(lane).toContainText('第 1 / 2 页 · 共 40 条')
 })
 
 test('combined-filters', { tag: '@组合筛选按确认生效，支持多选、快捷日期、移除和详情返回' }, async ({ page }) => {

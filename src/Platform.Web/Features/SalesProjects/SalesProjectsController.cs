@@ -160,13 +160,29 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
     public async Task<IActionResult> List([FromQuery] SalesProjectListQuery filter, CancellationToken token)
     {
         if (FilterProjects(filter, out var q, out var distribution, out _) is { } error) return error;
+        // This lane-local filter applies to the list only, never to the board summary or forecast.
+        if (filter.IsLowRisk is { } lowRisk)
+        {
+            q = q.Where(p => p.IsLowRisk == lowRisk);
+            distribution = distribution.Where(p => p.IsLowRisk == lowRisk);
+        }
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         var stageCounts = new int[SalesProjectRules.ClosedStage];
         var counts = await distribution.GroupBy(p => p.Stage).Select(g => new { Stage = g.Key, Count = g.Count() }).ToArrayAsync(token);
         foreach (var group in counts) stageCounts[group.Stage - 1] = group.Count;
 
         var page = filter.Page;
-        var total = await q.CountAsync(token);
+        int total;
+        decimal? totalOpportunityAmount = null;
+        if (filter.IsLowRisk.HasValue)
+        {
+            var totals = await q.GroupBy(_ => 1)
+                .Select(g => new { Count = g.Count(), Amount = g.Sum(p => p.OpportunityAmount) })
+                .SingleOrDefaultAsync(token);
+            total = totals?.Count ?? 0;
+            totalOpportunityAmount = totals?.Amount ?? 0m;
+        }
+        else total = await q.CountAsync(token);
         var canReadChannels = await CanReadChannels(token);
         var items = await (from p in q orderby p.UpdatedAt descending, p.Id
             join c in db.Customers on p.CustomerId equals c.Id
@@ -179,6 +195,7 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
                 stagePath = SalesProjectRules.StagePath(SalesProjectRules.IsSimplifiedType(p.ProjectType)),
                 customerName = c.FullName, ownerName = u.RealName == "" ? u.UserName : u.RealName })
             .Skip((page - 1) * 20).Take(20).ToArrayAsync(token);
+        if (totalOpportunityAmount.HasValue) return Ok(new { items, total, page, stageCounts, totalOpportunityAmount });
         return Ok(new { items, total, page, stageCounts });
     }
 

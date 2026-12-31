@@ -1405,6 +1405,36 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
     }
 
     [Fact]
+    public async Task ProjectListFiltersSprintRiskAndTotalsAllMatchingPages()
+    {
+        var sales = await Login(); using var client = sales.Client;
+        var input = (await Input(sales)) with { OpportunityAmount = 100.01m };
+        var lowRisk = input with { IsLowRisk = true };
+        var other = ProjectRow(input with { OpportunityAmount = 123.45m });
+        await SaveBoardRows([.. Enumerable.Range(1, 21).Select(_ => ProjectRow(lowRisk)), other,
+            ProjectRow(lowRisk, 2), ProjectRow(lowRisk, 7, "won"), ProjectRow(input with { ProjectStatus = "highRisk" })]);
+
+        var path = $"/api/sales-projects?customerId={input.CustomerId}&projectStatus=sprint&result=open&stage=1";
+        var all = await Read(client, path);
+        Assert.Equal(22, all.GetProperty("total").GetInt32());
+        Assert.False(all.TryGetProperty("totalOpportunityAmount", out _));
+
+        var second = await Read(client, path + "&isLowRisk=true&page=2");
+        Assert.Equal(21, second.GetProperty("total").GetInt32());
+        Assert.Equal(2100.21m, second.GetProperty("totalOpportunityAmount").GetDecimal());
+        Assert.True(Assert.Single(second.GetProperty("items").EnumerateArray()).GetProperty("isLowRisk").GetBoolean());
+        Assert.Equal(new[] { 21, 1, 0, 0, 0, 0, 1 }, second.GetProperty("stageCounts").Deserialize<int[]>());
+
+        var uncheckedSprint = await Read(client, path + "&isLowRisk=false");
+        Assert.Equal(1, uncheckedSprint.GetProperty("total").GetInt32());
+        Assert.Equal(123.45m, uncheckedSprint.GetProperty("totalOpportunityAmount").GetDecimal());
+        Assert.Equal(other.Id, Assert.Single(uncheckedSprint.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
+        var empty = await Read(client, path + "&isLowRisk=false&starred=true");
+        Assert.Equal(0, empty.GetProperty("total").GetInt32());
+        Assert.Equal(0m, empty.GetProperty("totalOpportunityAmount").GetDecimal());
+    }
+
+    [Fact]
     public async Task ProjectListCombinesRepeatedFiltersBeforeCountingAndPaging()
     {
         var sales = await Login(); using var client = sales.Client;
@@ -1675,7 +1705,7 @@ public sealed partial class SalesProjectsTests(WebApplicationTestFactory factory
             "minAmount=0", "maxAmount=-1", "minAmount=1.001", "maxAmount=1.230", "maxAmount=10000000000",
             "minAmount=1.02&maxAmount=1.01", "minAmount=1e2", "maxAmount=1,000", "minAmount=1.", "minAmount=.01", "maxAmount=%2B1",
             "minAmount=", "minAmount=0x10", "maxAmount=1&maxAmount=2", "filter.minAmount=1.001", "page=0", "mine=true&mine=false",
-            "starred=", "starred=bad", "starred=true&starred=false"
+            "starred=", "starred=bad", "starred=true&starred=false", "isLowRisk=", "isLowRisk=bad", "isLowRisk=true&isLowRisk=false"
         }) {
             using var response = await client.GetAsync("/api/sales-projects?" + query, Token);
             Assert.True(response.StatusCode == HttpStatusCode.BadRequest, $"{query}: {response.StatusCode}");
