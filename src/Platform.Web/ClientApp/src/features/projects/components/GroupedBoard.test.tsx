@@ -9,7 +9,7 @@ import { formatMoney } from '@Shared/utils/currency'
 import type { ProjectStatus, ProjectSummary } from '../api/projectApi'
 import type { ProjectLane, useProjectLanes } from '../hooks/useProjectLanes'
 import type { ForecastQuarter, ProjectBoardData } from '../model/projectBoard'
-import { emptyFilters } from '../model/projectFilters'
+import { emptyFilters, type ProjectFilters } from '../model/projectFilters'
 import { projectContactsLabel } from '../model/projectLabels'
 import { GroupedBoard } from './GroupedBoard'
 
@@ -37,9 +37,9 @@ const boardData: ProjectBoardData = {
   },
   months: [{ key: '2026-12', metrics: { count: 3, opportunityAmount: 650000.09 } }],
   statuses: [
-    { key: 'sprint', metrics: { count: 2, opportunityAmount: 300000 } },
-    { key: 'highRisk', metrics: { count: 1, opportunityAmount: 150000.09 } },
-    { key: 'committed', metrics: { count: 1, opportunityAmount: 300000 } },
+    { key: 'sprint', metrics: { count: 2, opportunityAmount: 700000, open: 1, openAmount: 300000 } },
+    { key: 'highRisk', metrics: { count: 1, opportunityAmount: 150000.09, open: 1, openAmount: 150000.09 } },
+    { key: 'committed', metrics: { count: 1, opportunityAmount: 300000, open: 1, openAmount: 300000 } },
   ],
   results: [
     { key: 'open', metrics: { count: 3, opportunityAmount: 750000.09 } },
@@ -66,11 +66,15 @@ function makeLane(status: ProjectStatus, items: (ProjectSummary & { analysisCoun
   }
 }
 
-function renderBoard(expanded: ProjectStatus | null = null, disabledStatus?: ProjectStatus) {
+function renderBoard({ expanded = null, disabledStatus, filters = emptyFilters, mixedRows = false }: {
+  expanded?: ProjectStatus | null
+  disabledStatus?: ProjectStatus
+  filters?: ProjectFilters
+  mixedRows?: boolean
+} = {}) {
   const lanes = [
     makeLane('sprint', [
-      summaryItem({ id: '1', name: '冲刺核心单', projectStatus: 'sprint', contacts: [], contactsUnknown: true, isImportant: true, isLowRisk: true, expectedSigningDate: '2026-12-01' }),
-      summaryItem({ id: '2', name: '已成交项目', projectStatus: 'sprint', isLowRisk: true, result: 'won', expectedSigningDate: '2026-12-15', opportunityAmount: 100000 }),
+      summaryItem({ id: '1', name: '冲刺核心单', projectStatus: 'sprint', contacts: [], contactsUnknown: true, isImportant: true, isLowRisk: true, expectedSigningDate: '2026-12-01', opportunityAmount: 300000 }),
     ], disabledStatus !== 'sprint'),
     makeLane('highRisk', [
       summaryItem({ id: '3', name: '高风险预警单', projectStatus: 'highRisk', contacts: [], contactsUnknown: true, projectType: 'other', expectedSigningDate: '2026-12-05', opportunityAmount: 150000.09 }),
@@ -79,6 +83,12 @@ function renderBoard(expanded: ProjectStatus | null = null, disabledStatus?: Pro
       summaryItem({ id: '4', name: '必签大单', projectStatus: 'committed', expectedSigningDate: '2026-12-28', opportunityAmount: 300000 }),
     ], disabledStatus !== 'committed'),
   ]
+  if (mixedRows) {
+    const results = ['won', 'lost', 'invalid'] as const
+    lanes.forEach((lane, index) => lane.data?.items.push(summaryItem({
+      id: `closed-${index}`, name: '已完结项目样例', projectStatus: lane.status, result: results[index], stage: 7,
+    })))
+  }
   const groups: ReturnType<typeof useProjectLanes> = {
     lanes, expanded, setExpanded: () => {}, reset: () => {}, unavailable: undefined, loading: false, refresh: () => {},
     position: () => ({ expanded, sprint: { page: 1, top: 0 }, highRisk: { page: 1, top: 0 },
@@ -89,7 +99,7 @@ function renderBoard(expanded: ProjectStatus | null = null, disabledStatus?: Pro
       <I18nextProvider i18n={i18n}>
         <LanguageProvider>
           <MantineProvider>
-            <GroupedBoard data={boardData} groups={groups} filters={emptyFilters} apply={() => {}}
+            <GroupedBoard data={boardData} groups={groups} filters={filters} apply={() => {}}
               steps={['项目总数', '需求识别', '价值认可', '推动立项', '引导采购', '制定投标策略', '项目完结', '已完结']}
               link={{}} />
           </MantineProvider>
@@ -114,21 +124,34 @@ describe('项目看板布局与字段', () => {
       '商机总额（万元）115.00', '进行中商机75.00', '合同金额40.00',
       '项目总数', '进行中375.00', '赢单140.00', '2026-1265.00·3个',
       '重点关注2026-12-10', '进行中高风险1个', '预签已逾期1个', '进行中未跟进2个', '报价审批中1个',
-      '冲刺项目230.00万元', '冲刺核心单', '客户-1', '低风险', '2026-12-01', '已成交项目', '赢单',
+      '冲刺项目130.00万元', '冲刺核心单', '客户-1', '低风险', '2026-12-01',
       '高风险项目115.00万元', '高风险预警单', '必签项目130.00万元', '必签大单',
     ]) {
       expect(text).toContain(expected)
     }
     expect(text.match(/联系人：未知/g)).toHaveLength(2)
-    expect(text).toContain('已成交项目客户-2·XM-2赢单低风险')
+    expect(html.slice(sprintIndex)).not.toMatch(/赢单|输单|无效/)
     expect(text).toContain('价值认可·王晓')
     expect(html.match(/data-status="[^"]+"/g)).toEqual(['data-status="sprint"', 'data-status="highRisk"', 'data-status="committed"'])
     expect(html).toContain('title="预签已逾期"')
     for (const amount of [1150000.09, 750000.09, 650000.09, 150000.09]) expect(html).toContain(`title="${formatMoney(amount)}"`)
   })
 
+  it('即使明细混入已完结记录，三栏和展开视图均不展示', () => {
+    for (const expanded of [null, 'sprint', 'highRisk', 'committed'] as const) {
+      expect(renderBoard({ expanded, mixedRows: true })).not.toContain('已完结项目样例')
+    }
+  })
+
+  it('仅筛选完结结果时保留上方汇总，引导去列表查看，不展示分栏项目', () => {
+    const html = renderBoard({ filters: { ...emptyFilters, result: ['won', 'lost', 'invalid'] } })
+    expect(html).toContain('aria-label="项目结果"')
+    expect(html).toContain('请切换到项目列表查看已完结项目')
+    expect(html).not.toContain('冲刺核心单')
+  })
+
   it('展开单栏时隐藏汇总并显示项目类型列', () => {
-    const html = renderBoard('highRisk')
+    const html = renderBoard({ expanded: 'highRisk' })
     expect(html).not.toContain('aria-label="季度商机保有量"')
     expect(html).not.toContain('aria-label="项目结果"')
     expect(html).not.toContain('aria-label="冲刺项目"')
@@ -148,7 +171,7 @@ describe('项目看板布局与字段', () => {
   })
 
   it('被状态筛选排除的分栏展示排除说明，不提供展开按钮', () => {
-    const html = renderBoard(null, 'committed')
+    const html = renderBoard({ disabledStatus: 'committed' })
     expect(html).toContain('已按状态筛选排除')
     expect(html).not.toContain('展开必签项目')
   })

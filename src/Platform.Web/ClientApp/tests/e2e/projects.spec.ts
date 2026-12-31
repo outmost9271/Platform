@@ -113,7 +113,7 @@ async function setup(page: Page, stage = 1) {
       }
       if (action === '/metadata') return route.fulfill({ json: metadata })
       if (action === '/board') {
-        const metrics = { count: 1, opportunityAmount: 100, openAmount: 100, contractAmount: 0, highRisk: 0, overdue: 0, unfollowed: 0, pending: 0 }
+        const metrics = { count: 1, open: 1, opportunityAmount: 100, openAmount: 100, contractAmount: 0, highRisk: 0, overdue: 0, unfollowed: 0, pending: 0 }
         return route.fulfill({ json: { today: date, forecast: boardForecast(1, 100), summary: metrics, results: [{ key: 'open', metrics }],
           months: [], statuses: [{ key: 'sprint', metrics }] } })
       }
@@ -292,7 +292,7 @@ test('project-views', { tag: '@默认项目看板；只看星标与阶段筛选�
 test('grouped-board', { tag: '@项目看板独立翻页，进入详情后恢复展开栏和栏内滚动' }, async ({ page }) => {
   const { project } = await setup(page)
   await page.setViewportSize({ width: desktopMinWidth, height: 768 })
-  const metrics = (count: number) => ({ count, opportunityAmount: count * 10000, openAmount: count * 10000,
+  const metrics = (count: number) => ({ count, open: count, opportunityAmount: count * 10000, openAmount: count * 10000,
     contractAmount: 0, highRisk: 1, overdue: 0, unfollowed: 0, pending: 0 })
   await page.route(url => url.pathname === `${api}/board`, route => route.fulfill({ json: {
     today: date, forecast: boardForecast(40, 10000, 1), summary: metrics(41), results: [{ key: 'open', metrics: metrics(41) }], months: [],
@@ -300,6 +300,7 @@ test('grouped-board', { tag: '@项目看板独立翻页，进入详情后恢复�
   } }))
   await page.route(url => url.pathname === api && url.searchParams.has('projectStatus'), route => {
     const query = new URL(route.request().url()).searchParams
+    expect(query.getAll('result')).toEqual(['open'])
     const status = query.get('projectStatus')
     const current = Number(query.get('page'))
     const total = status === 'sprint' ? 40 : status === 'highRisk' ? 1 : 0

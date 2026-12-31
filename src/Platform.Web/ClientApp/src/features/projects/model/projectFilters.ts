@@ -25,6 +25,11 @@ function matchesStage(stages: string[], outcome: string) {
   return !stages.length || stages.some(stage => (stage === String(closedStage)) === (outcome !== 'open'))
 }
 
+export function includesOpenProjects({ result, stage, dateField, from, to }: ProjectFilters) {
+  return (!result.length || result.includes('open')) && matchesStage(stage, 'open') &&
+    !(dateField === 'completedDate' && from && to)
+}
+
 // The stage strip is a shortcut. Only discard outcomes that cannot occur in the new selection.
 export function selectStage(filters: ProjectFilters, stage: number): ProjectFilters {
   if (!stage) return { ...filters, stage: [], result: [] }

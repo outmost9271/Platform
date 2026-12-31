@@ -1,14 +1,19 @@
 import type { ProjectStatus } from '../api/projectApi'
-import { projectPeriods, projectQuery, type ProjectFilters } from './projectFilters'
+import { includesOpenProjects, projectPeriods, projectQuery, type ProjectFilters } from './projectFilters'
 
 export interface ProjectMetrics {
   count: number
   opportunityAmount: number
 }
 
-interface ProjectGroup<Key extends string = string> {
-  key: Key
+interface ProjectGroup {
+  key: string
   metrics: ProjectMetrics
+}
+
+export interface OpenMetrics {
+  open: number
+  openAmount: number
 }
 
 export type ForecastMetric = { amount: number; count: number }
@@ -51,7 +56,7 @@ export interface ProjectBoardData {
     pending: number
   }
   months: ProjectGroup[]
-  statuses: ProjectGroup<ProjectStatus>[]
+  statuses: { key: ProjectStatus; metrics: ProjectMetrics & OpenMetrics }[]
   results: ProjectGroup[]
 }
 
@@ -59,10 +64,10 @@ export function isProjectBoard(params: URLSearchParams) {
   return params.get('view') !== 'list'
 }
 
-// Never broaden a multi-status filter when reading a column independently.
+// Intersect with open projects before pagination without changing the shared list/summary filters.
 export function laneQuery(status: ProjectStatus, page: number, search: string, filters: ProjectFilters) {
-  if (filters.projectStatus.length && !filters.projectStatus.includes(status)) return null
-  return projectQuery(page, search, { ...filters, projectStatus: [status] })
+  if (!includesOpenProjects(filters) || (filters.projectStatus.length && !filters.projectStatus.includes(status))) return null
+  return projectQuery(page, search, { ...filters, projectStatus: [status], result: ['open'] })
 }
 
 export function leadingSigningMonths(months: ProjectGroup[]) {

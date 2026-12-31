@@ -32,8 +32,28 @@ describe('项目看板', () => {
     expect(laneQuery('committed', 1, '园区', filters)).toBeNull()
     expect(laneQuery('sprint', 3, '园区', filters)).toBe(projectQuery(3, '园区', { ...filters, projectStatus: ['sprint'] }))
     expect(laneQuery('highRisk', 1, '园区', filters)).toBe(projectQuery(1, '园区', { ...filters, projectStatus: ['highRisk'] }))
-    expect(laneQuery('committed', 2, '', emptyFilters)).toBe('page=2&projectStatus=committed')
+    expect(laneQuery('committed', 2, '', emptyFilters)).toBe('page=2&projectStatus=committed&result=open')
     expect(filters.projectStatus).toEqual(['sprint', 'highRisk'])
+  })
+  it('三栏先取进行中的交集再分页，混选结果不影响列表和汇总', () => {
+    const filters = { ...emptyFilters, result: ['won', 'open', 'lost', 'invalid'], stage: ['6', '7'] }
+    for (const status of ['sprint', 'highRisk', 'committed'] as const) {
+      const params = new URLSearchParams(laneQuery(status, 2, '', filters)!)
+      expect(params.getAll('result')).toEqual(['open'])
+      expect(params.get('page')).toBe('2')
+      expect(params.getAll('projectStatus')).toEqual([status])
+      for (const result of ['won', 'lost', 'invalid']) {
+        expect(laneQuery(status, 1, '', { ...emptyFilters, result: [result] })).toBeNull()
+      }
+    }
+    for (const page of [null, 1]) {
+      expect(new URLSearchParams(projectQuery(page, '', filters)).getAll('result')).toEqual(['invalid', 'lost', 'open', 'won'])
+    }
+  })
+  it('仅选已完结阶段或限定完结日期时不请求分栏，项目完结草稿仍为进行中', () => {
+    expect(laneQuery('sprint', 1, '', { ...emptyFilters, stage: ['7'] })).toBeNull()
+    expect(laneQuery('sprint', 1, '', { ...emptyFilters, dateField: 'completedDate', from: '2026-01-01', to: '2026-12-31' })).toBeNull()
+    expect(laneQuery('sprint', 1, '', { ...emptyFilters, stage: ['6'] })).toContain('stage=6&projectStatus=sprint&result=open')
   })
   it('预签月份按未舍入的商机金额取前四，同额先列较早月份，不改变原顺序', () => {
     const months = [0.01, 10001.01, 20000.02, 20000.02, 10001.02].map((opportunityAmount, index) => ({
