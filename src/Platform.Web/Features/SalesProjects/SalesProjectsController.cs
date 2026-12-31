@@ -90,11 +90,15 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
     }
 
     private BadRequestObjectResult? FilterProjects(SalesProjectListQuery filter, out IQueryable<SalesProject> q,
-        out IQueryable<SalesProject> stageDistribution)
+        out IQueryable<SalesProject> stageDistribution, out SalesProjectBoard.ForecastSelection? selection,
+        DateOnly? boardToday = null)
     {
+        selection = null;
         q = stageDistribution = db.SalesProjects.AsNoTracking();
         if (filter.Validate(Request.Query) is { } error) return BadRequest(Error(error));
         if (!CustomerRecordRange.TryParse(filter.From, filter.To, out var range)) return BadRequest(Error("请选择有效的起止日期"));
+        if (boardToday is { } today && range != null)
+            selection = SalesProjectBoard.ForecastSelection.From(range, filter.DateField, today);
 
         switch (filter.DateField)
         {
@@ -105,7 +109,15 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
                 if (range != null) q = q.Where(p => p.UpdatedAt >= range.StartUtc && p.UpdatedAt < range.UntilUtc);
                 break;
             case "expectedSigningDate":
-                if (range != null) q = q.Where(p => p.ExpectedSigningDate >= range.From && p.ExpectedSigningDate <= range.To);
+                if (range != null && selection is { } forecast)
+                {
+                    // Keep the full selection, next-quarter signings and wins closed in either quarter in one query.
+                    var through = forecast.Next.End;
+                    var lastSigning = range.To > through ? range.To : through;
+                    q = q.Where(p => p.ExpectedSigningDate >= range.From && p.ExpectedSigningDate <= lastSigning ||
+                        p.Result == "won" && p.CompletedDate >= forecast.Current.Start && p.CompletedDate <= through);
+                }
+                else if (range != null) q = q.Where(p => p.ExpectedSigningDate >= range.From && p.ExpectedSigningDate <= range.To);
                 break;
             case "completedDate":
                 if (range != null) q = q.Where(p => p.CompletedDate >= range.From && p.CompletedDate <= range.To);
@@ -135,15 +147,16 @@ public sealed partial class SalesProjectsController(AppDbContext db, IAntiforger
     [HttpGet("board")]
     public async Task<IActionResult> Board([FromQuery] SalesProjectListQuery filter, CancellationToken token)
     {
-        if (FilterProjects(filter, out var projects, out _) is { } error) return error;
+        var today = BusinessDate.Today;
+        if (FilterProjects(filter, out var projects, out _, out var selection, today) is { } error) return error;
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
-        return Ok(await SalesProjectBoard.Load(db, projects, filter, ActorId, BusinessDate.Today, token));
+        return Ok(await SalesProjectBoard.Load(db, projects, filter, ActorId, today, selection, token));
     }
 
     [HttpGet]
     public async Task<IActionResult> List([FromQuery] SalesProjectListQuery filter, CancellationToken token)
     {
-        if (FilterProjects(filter, out var q, out var distribution) is { } error) return error;
+        if (FilterProjects(filter, out var q, out var distribution, out _) is { } error) return error;
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         var stageCounts = new int[SalesProjectRules.ClosedStage];
         var counts = await distribution.GroupBy(p => p.Stage).Select(g => new { Stage = g.Key, Count = g.Count() }).ToArrayAsync(token);

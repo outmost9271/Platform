@@ -133,9 +133,10 @@ internal static partial class SalesProjectBoard
         keys.ToDictionary(key => key, key => new Group(key));
 
     internal static async Task<object> Load(AppDbContext db, IQueryable<SalesProject> projects, SalesProjectListQuery filter,
-        Guid actorId, DateOnly today, CancellationToken token)
+        Guid actorId, DateOnly today, ForecastSelection? selection, CancellationToken token)
     {
-        var forecast = await Forecast.Create(db, filter, actorId, today, token);
+        var forecast = await Forecast.Create(db, filter, actorId, today, selection, token);
+        var signingRange = selection?.SigningRange;
         var summary = new Metrics();
         var stages = Enumerable.Range(1, SalesProjectRules.ClosedStage).Select(n => new Group(n.ToString(CultureInfo.InvariantCulture))).ToArray();
         var statuses = Groups(SalesProjectRules.ProjectStatuses);
@@ -151,11 +152,14 @@ internal static partial class SalesProjectBoard
                 p.OwnerId, u.RealName == "" ? u.UserName! : u.RealName, facts);
         await foreach (var row in rows.AsAsyncEnumerable().WithCancellation(token))
         {
+            var inRange = signingRange == null || row.SigningDate >= signingRange.From && row.SigningDate <= signingRange.To;
+            forecast.Add(row, inRange);
+            if (!inRange) continue;
+
             var month = row.SigningDate.ToString("yyyy-MM", CultureInfo.InvariantCulture);
             if (!months.TryGetValue(month, out var period)) months[month] = period = new(month);
             if (!owners.TryGetValue(row.OwnerId, out var owner))
                 owners[row.OwnerId] = owner = new(row.OwnerId.ToString(), row.OwnerName);
-            forecast.Add(row);
             summary.Add(row, today);
             stages[row.Stage - 1].Metrics.Add(row, today);
             statuses[row.Status].Metrics.Add(row, today);
