@@ -18,6 +18,7 @@ interface LanePosition {
 
 export type GroupedPosition = {
   expanded: ProjectStatus | null
+  sprintLowRisk: boolean | null
 } & Record<ProjectStatus, LanePosition>
 
 export interface ProjectLane {
@@ -43,12 +44,13 @@ function useLane(
   status: ProjectStatus,
   { enabled, filters, search }: LaneOptions,
   initial?: LanePosition,
+  sprintLowRisk?: boolean | null,
 ): ProjectLane & { reset: () => void } {
   const [page, setPage] = useState(initial?.page ?? 1)
   const container = useRef<HTMLElement | null>(null)
   const pendingTop = useRef(initial?.top ?? 0)
 
-  const query = enabled ? laneQuery(status, page, search, filters) : null
+  const query = enabled ? laneQuery(status, page, search, filters, sprintLowRisk) : null
   const key = query ? `${projectsBaseUrl}?${query}` : null
 
   const request = useSWR<ProjectListResponse>(key, loadProjectsData, {
@@ -104,7 +106,8 @@ function useLane(
 
 export function useProjectLanes(options: LaneOptions, initial?: GroupedPosition) {
   const [expanded, setExpanded] = useState<ProjectStatus | null>(initial?.expanded ?? null)
-  const sprint = useLane('sprint', options, initial?.sprint)
+  const [sprintLowRisk, setSprintLowRisk] = useState(initial?.sprintLowRisk ?? null)
+  const sprint = useLane('sprint', options, initial?.sprint, sprintLowRisk)
   const highRisk = useLane('highRisk', options, initial?.highRisk)
   const committed = useLane('committed', options, initial?.committed)
 
@@ -112,7 +115,14 @@ export function useProjectLanes(options: LaneOptions, initial?: GroupedPosition)
   const unavailable = lanes.find((lane) => isResourceUnavailable(lane.error))?.error
   const loading = lanes.some((lane) => lane.loading)
 
-  const reset = useCallback(() => {
+  const changeSprintRisk = (value: boolean | null) => {
+    if (value === sprintLowRisk) return
+    setSprintLowRisk(value)
+    sprint.reset()
+  }
+
+  const reset = useCallback(({ clearSprintRisk = false } = {}) => {
+    if (clearSprintRisk) setSprintLowRisk(null)
     setExpanded(null)
     sprint.reset()
     highRisk.reset()
@@ -127,10 +137,14 @@ export function useProjectLanes(options: LaneOptions, initial?: GroupedPosition)
 
   const position = useCallback((): GroupedPosition => ({
     expanded,
+    sprintLowRisk,
     sprint: sprint.position(),
     highRisk: highRisk.position(),
     committed: committed.position(),
-  }), [expanded, sprint.position, highRisk.position, committed.position])
+  }), [expanded, sprintLowRisk, sprint.position, highRisk.position, committed.position])
 
-  return { lanes, expanded, setExpanded, reset, unavailable, loading, refresh, position }
+  return {
+    lanes, expanded, setExpanded, reset, unavailable, loading, refresh, position,
+    sprintRisk: { value: sprintLowRisk, onChange: changeSprintRisk },
+  }
 }

@@ -66,8 +66,10 @@ function makeLane(status: ProjectStatus, items: (ProjectSummary & { analysisCoun
   }
 }
 
-function renderBoard({ expanded = null, disabledStatus, filters = emptyFilters, mixedRows = false }: {
+function renderBoard({ expanded = null, disabledStatus, filters = emptyFilters, mixedRows = false, sprintLowRisk = null, sprintData }: {
   expanded?: ProjectStatus | null
+  sprintLowRisk?: boolean | null
+  sprintData?: ProjectLane['data'] | null
   disabledStatus?: ProjectStatus
   filters?: ProjectFilters
   mixedRows?: boolean
@@ -83,6 +85,11 @@ function renderBoard({ expanded = null, disabledStatus, filters = emptyFilters, 
       summaryItem({ id: '4', name: '必签大单', projectStatus: 'committed', expectedSigningDate: '2026-12-28', opportunityAmount: 300000 }),
     ], disabledStatus !== 'committed'),
   ]
+  if (sprintData !== undefined) {
+    lanes[0].data = sprintData ?? undefined
+    lanes[0].page = sprintData?.page ?? 1
+    lanes[0].loading = sprintData === null
+  }
   if (mixedRows) {
     const results = ['won', 'lost', 'invalid'] as const
     lanes.forEach((lane, index) => lane.data?.items.push(summaryItem({
@@ -91,7 +98,8 @@ function renderBoard({ expanded = null, disabledStatus, filters = emptyFilters, 
   }
   const groups: ReturnType<typeof useProjectLanes> = {
     lanes, expanded, setExpanded: () => {}, reset: () => {}, unavailable: undefined, loading: false, refresh: () => {},
-    position: () => ({ expanded, sprint: { page: 1, top: 0 }, highRisk: { page: 1, top: 0 },
+    sprintRisk: { value: sprintLowRisk, onChange: () => {} },
+    position: () => ({ expanded, sprintLowRisk, sprint: { page: lanes[0].page, top: 0 }, highRisk: { page: 1, top: 0 },
       committed: { page: 1, top: 0 } }),
   }
   return renderToStaticMarkup(
@@ -135,6 +143,34 @@ describe('项目看板布局与字段', () => {
     expect(html.match(/data-status="[^"]+"/g)).toEqual(['data-status="sprint"', 'data-status="highRisk"', 'data-status="committed"'])
     expect(html).toContain('title="预签已逾期"')
     for (const amount of [1150000.09, 750000.09, 650000.09, 150000.09]) expect(html).toContain(`title="${formatMoney(amount)}"`)
+  })
+
+  it('冲刺风险下拉只在冲刺栏出现，收起和展开均取筛后跨页数量及精确金额', () => {
+    expect(renderBoard()).toContain('value="全部"')
+    expect(renderBoard({ expanded: 'highRisk' })).not.toContain('冲刺项目风险筛选')
+    const item = summaryItem({ id: '21', name: '最后一项', projectStatus: 'sprint', isLowRisk: true })
+    const sprintData = { items: [item], total: 21, totalOpportunityAmount: 234567.89, page: 2, stageCounts: [] }
+    for (const expanded of [null, 'sprint'] as const) {
+      const html = renderBoard({ expanded, sprintLowRisk: true, sprintData })
+      expect(html.match(/<input[^>]*aria-label="冲刺项目风险筛选"/g)).toHaveLength(1)
+      expect(html).toContain('value="冲刺勾选（低风险）"')
+      expect(html).toContain('>21<')
+      expect(html).toContain('23.46 万元')
+      expect(html).toContain(`title="${formatMoney(234567.89)}"`)
+      expect(html).toContain('第 2 / 2 页 · 共 21 条')
+    }
+  })
+
+  it('冲刺未勾选加载时不显示未筛选总额，确认无匹配后显示零', () => {
+    const pending = renderBoard({ expanded: 'sprint', sprintLowRisk: false, sprintData: null })
+    expect(pending).toContain('value="冲刺未勾选"')
+    expect(pending).not.toContain('万元')
+    expect(pending).not.toContain('暂无项目')
+    const empty = renderBoard({ expanded: 'sprint', sprintLowRisk: false,
+      sprintData: { items: [], total: 0, totalOpportunityAmount: 0, page: 1, stageCounts: [] } })
+    expect(empty).toContain('>0<')
+    expect(empty).toContain('>0.00 万元<')
+    expect(empty).toContain('暂无项目')
   })
 
   it('即使明细混入已完结记录，三栏和展开视图均不展示', () => {

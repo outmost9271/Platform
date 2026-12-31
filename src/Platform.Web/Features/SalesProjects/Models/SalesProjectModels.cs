@@ -10,6 +10,7 @@ public sealed class SalesProjectListQuery
     [StringLength(200)] public string? Search { get; init; }
     public bool Mine { get; init; }
     public bool Starred { get; init; }
+    public bool? IsLowRisk { get; init; }
     public Guid? CustomerId { get; init; }
     public Guid[] OwnerId { get; init; } = [];
     public string[] ProjectStatus { get; init; } = [];
@@ -34,7 +35,7 @@ public sealed class SalesProjectListQuery
                 amount is null || !SalesProjectRules.ValidOpportunityAmount(amount.Value);
         }
 
-        if (InvalidSingle("mine") || InvalidSingle("starred") || InvalidSingle("page") ||
+        if (InvalidSingle("mine") || InvalidSingle("starred") || InvalidSingle("isLowRisk") || InvalidSingle("page") ||
             query["search"].Count > 1 || Search?.Contains('\0') == true)
             return "请检查项目筛选条件";
         if (InvalidSingle("dateField") || InvalidSingle("from") || InvalidSingle("to")) return "请选择有效的日期条件";

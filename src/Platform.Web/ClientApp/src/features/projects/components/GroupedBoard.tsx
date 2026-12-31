@@ -9,6 +9,7 @@ import { Icon } from '@mdi/react'
 import type { MouseEvent } from 'react'
 import { Link } from 'react-router'
 import { useBilingualText } from '@Shared/hooks/useBilingualText'
+import { AppSelect } from '@Shared/ui/AppSelect'
 import { Empty } from '@Shared/ui/Empty'
 import { PageNumbers } from '@Shared/ui/ListFooter'
 import { DistributionRing, MetricLabel } from '@Shared/ui/MetricDisplay'
@@ -252,6 +253,7 @@ function PortfolioPulse({
 
 function StatusLane({
   lane,
+  sprintRisk,
   title,
   metrics,
   today,
@@ -263,6 +265,7 @@ function StatusLane({
   link,
 }: {
   lane: ProjectLane
+  sprintRisk?: Props['groups']['sprintRisk']
   title: string
   metrics: OpenMetrics
   today: string
@@ -284,6 +287,10 @@ function StatusLane({
 
   const { attach } = lane
   const items = lane.data?.items.filter(item => item.result === 'open') ?? []
+  // Never substitute the unfiltered board figures while a filtered page is pending.
+  const filtered = lane.enabled && sprintRisk?.value != null
+  const headerCount = filtered ? lane.data?.total : metrics.open
+  const headerAmount = filtered ? lane.data?.totalOpportunityAmount : metrics.openAmount
   const total = lane.data?.total ?? 0
   const totalPages = Math.max(1, Math.ceil(total / projectsPageSize))
   const isWide = lane.status === 'sprint'
@@ -305,11 +312,29 @@ function StatusLane({
       <header className={css.laneHeader}>
         <div className={css.laneIdentity}>
           <h3 className={css.laneTitle}>{title}</h3>
-          <span className={css.laneCount}>{metrics.open}</span>
+          {sprintRisk && (
+            <AppSelect
+              appearance="toolbar"
+              aria-label={text('冲刺项目风险筛选', 'Sprint risk filter')}
+              w="12.5rem"
+              maw="100%"
+              disabled={!lane.enabled}
+              allowDeselect={false}
+              filterActive={filtered}
+              data={[
+                { value: 'all', label: text('全部', 'All') },
+                { value: 'true', label: text('冲刺勾选（低风险）', 'Checked (low risk)') },
+                { value: 'false', label: text('冲刺未勾选', 'Unchecked') },
+              ]}
+              value={String(sprintRisk.value ?? 'all')}
+              onChange={(value) => sprintRisk.onChange(value === null || value === 'all' ? null : value === 'true')}
+            />
+          )}
+          <span className={css.laneCount}>{headerCount ?? '—'}</span>
         </div>
         <div className={css.laneControls}>
-          <span className={css.laneAmount} title={formatMoney(metrics.openAmount)}>
-            {wanNumber(metrics.openAmount, 'fixed2')} {wanLabel}
+          <span className={css.laneAmount} title={headerAmount === undefined ? undefined : formatMoney(headerAmount)}>
+            {headerAmount === undefined ? '—' : `${wanNumber(headerAmount, 'fixed2')} ${wanLabel}`}
           </span>
           {lane.enabled && (
             <ActionIcon
@@ -540,6 +565,7 @@ export function GroupedBoard({ data, groups, filters, apply, steps, link }: Prop
             <StatusLane
               key={lane.status}
               lane={lane}
+              sprintRisk={lane.status === 'sprint' ? groups.sprintRisk : undefined}
               title={title}
               metrics={metrics}
               today={data.today}

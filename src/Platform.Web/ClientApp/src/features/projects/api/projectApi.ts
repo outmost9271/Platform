@@ -250,6 +250,8 @@ export interface ProjectListResponse {
   items: (ProjectSummary & { analysisCount: number })[]
   stageCounts: number[]
   total: number
+  /** Across all matching pages, only when isLowRisk is specified. */
+  totalOpportunityAmount?: number
   page: number
 }
 

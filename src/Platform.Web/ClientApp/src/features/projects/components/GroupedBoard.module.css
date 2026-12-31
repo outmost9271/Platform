@@ -260,6 +260,7 @@
 
 .laneHeader {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -270,9 +271,11 @@
 
 .laneIdentity {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-inline-size: 0;
+  min-block-size: var(--app-toolbar-field-size);
 }
 
 .laneTitle {
